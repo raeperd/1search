@@ -1,4 +1,50 @@
-# Astro Starter Kit: Minimal
+# bangs.gg
+
+This is an Astro implementation inspired by the [Unduck](https://github.com/t3dotgg/unduck) project by [Theo](https://x.com/theo).
+
+## What is this?
+
+This application provides faster bang redirects than DuckDuckGo. It enables all of DuckDuckGo's bangs but with faster redirects.
+
+## How to use
+
+1. Add `https://your-deployed-url.com?q=%s` as a custom search engine in your browser
+2. Use bangs like `!g search term` to search Google, `!yt search term` to search YouTube, etc.
+
+## Available Bangs
+
+This implementation includes the following bangs:
+
+- `!g` - Google Search
+- `!gi` - Google Images
+- `!w` - Wikipedia
+- `!yt` - YouTube
+- `!gh` - GitHub Search
+- `!ghr` - GitHub Repository
+- `!r` - Reddit
+- `!a` - Amazon
+- `!maps` - Google Maps
+- `!npm` - npm
+- `!so` - Stack Overflow
+- `!twitter` or `!x` - Twitter/X
+- `!ddg` - DuckDuckGo
+
+## Development
+
+This project is built with [Astro](https://astro.build/).
+
+### Commands
+
+| Command                   | Action                                           |
+| :------------------------ | :----------------------------------------------- |
+| `pnpm install`            | Installs dependencies                            |
+| `pnpm run dev`            | Starts local dev server at `localhost:4321`      |
+| `pnpm run build`          | Build your production site to `./dist/`          |
+| `pnpm run preview`        | Preview your build locally, before deploying     |
+
+## License
+
+MIT
 
 ```sh
 pnpm create astro@latest -- --template minimal

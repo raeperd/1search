@@ -1,4 +1,6 @@
 ---
+import { bangs } from "../bang";
+import "../styles/global.css";
 
 ---
 
@@ -8,9 +10,97 @@
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
+		<title>Faster Bang Redirects</title>
 	</head>
 	<body>
-		<h1>Astro</h1>
+		<div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh;">
+			<div class="content-container">
+				<h1>Bang Redirects</h1>
+				<p>DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a href="https://duckduckgo.com/bang.html" target="_blank">all of DuckDuckGo's bangs.</a></p>
+				<div class="url-container"> 
+					<input 
+						type="text" 
+						class="url-input"
+						value=""
+						readonly 
+					/>
+					<button class="copy-button">
+						<img src="/clipboard.svg" alt="Copy" />
+					</button>
+				</div>
+			</div>
+			<footer class="footer">
+				<a href="https://github.com/raeperd/bangs" target="_blank">GitHub</a>
+			</footer>
+		</div>
+
+		<script define:vars={{ bangs }}>
+			document.addEventListener('DOMContentLoaded', () => {
+				const urlInput = document.querySelector('.url-input');
+				if (urlInput) {
+					urlInput.value = `${window.location.origin}?q=%s`;
+				}
+
+				// Handle client-side redirects for search queries
+				const urlParams = new URLSearchParams(window.location.search);
+				const query = urlParams.get('q');
+				
+				if (query && query.trim() !== "") {
+					const redirectUrl = getBangRedirectUrl(query);
+					if (redirectUrl) {
+						window.location.href = redirectUrl;
+					}
+				}
+
+				// Function to get the redirect URL based on the query
+				function getBangRedirectUrl(query) {
+					if (!query || query.trim() === "") {
+						return null;
+					}
+
+					const match = query.match(/!(\S+)/i);
+					if (!match) {
+						return null;
+					}
+
+					const defaultBang = "g";
+					const bangCandidate = match[1].toLowerCase();
+					const selectedBang = bangs.find(b => b.t === bangCandidate) || bangs.find(b => b.t === defaultBang);
+
+					if (!selectedBang) {
+						return null;
+					}
+
+					// Remove the first bang from the query
+					const cleanQuery = query.replace(/!\S+\s*/i, "").trim();
+
+					// Format of the url is:
+					// https://www.google.com/search?q={{{s}}}
+					const searchUrl = selectedBang.u.replace(
+						"{{{s}}}",
+						// Replace %2F with / to fix formats like "!ghr+t3dotgg/unduck"
+						encodeURIComponent(cleanQuery).replace(/%2F/g, "/")
+					);
+					
+					return searchUrl;
+				}
+
+				const copyButton = document.querySelector('.copy-button');
+				if (!copyButton) return;
+				
+				const copyIcon = copyButton.querySelector('img');
+				
+				if (!copyIcon || !urlInput) return;
+
+				copyButton.addEventListener('click', async () => {
+					await navigator.clipboard.writeText(urlInput.value);
+					copyIcon.src = '/clipboard-check.svg';
+
+					setTimeout(() => {
+						copyIcon.src = '/clipboard.svg';
+					}, 2000);
+				});
+			});
+		</script>
 	</body>
 </html>

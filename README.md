@@ -1,15 +1,66 @@
 # bangs.gg
 
-This is an Astro implementation inspired by the [Unduck](https://github.com/t3dotgg/unduck) project by [Theo](https://x.com/theo).
+A faster alternative to DuckDuckGo's bang redirects. This project provides quick access to all of DuckDuckGo's bangs without the overhead of going through DuckDuckGo's search page first.
 
-## What is this?
+## How It Works
 
-This application provides faster bang redirects than DuckDuckGo. It enables all of DuckDuckGo's bangs but with faster redirects.
+1. The project fetches the latest bang definitions from DuckDuckGo during build time
+2. When you use a bang (e.g., `!w cats`), it directly redirects you to the appropriate service (e.g., Wikipedia's search for "cats")
+3. No intermediate redirects = faster searches!
 
-## How to use
+## Development
 
-1. Add `https://your-deployed-url.com?q=%s` as a custom search engine in your browser
-2. Use bangs like `!g search term` to search Google, `!yt search term` to search YouTube, etc.
+### Prerequisites
+- Node.js (v16 or higher recommended)
+- pnpm
+
+### Setup
+
+1. Clone the repository:
+```bash
+git clone https://github.com/raeperd/bangs.git
+cd bangs
+```
+
+2. Install dependencies:
+```bash
+pnpm install
+```
+
+3. Run the development server:
+```bash
+pnpm dev
+```
+
+The development server will:
+- Fetch the latest bangs from DuckDuckGo
+- Generate the bangs data file in `src/data/bangs.js`
+- Start the Astro development server
+
+### Build
+
+To build for production:
+```bash
+pnpm build
+```
+
+The build process:
+1. Fetches fresh bang definitions from `duckduckgo.com/bang.js`
+2. Generates the bangs data file
+3. Builds the static site
+
+## Commands
+
+| Command                   | Action                                           |
+| :------------------------ | :----------------------------------------------- |
+| `pnpm install`           | Installs dependencies                            |
+| `pnpm dev`               | Starts local dev server at `localhost:4321`      |
+| `pnpm build`             | Build your production site to `./dist/`          |
+| `pnpm preview`           | Preview your build locally, before deploying     |
+
+## Usage
+
+Add the following URL as a custom search engine in your browser:
 
 ## Available Bangs
 
@@ -28,19 +79,6 @@ This implementation includes the following bangs:
 - `!so` - Stack Overflow
 - `!twitter` or `!x` - Twitter/X
 - `!ddg` - DuckDuckGo
-
-## Development
-
-This project is built with [Astro](https://astro.build/).
-
-### Commands
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`            | Installs dependencies                            |
-| `pnpm run dev`            | Starts local dev server at `localhost:4321`      |
-| `pnpm run build`          | Build your production site to `./dist/`          |
-| `pnpm run preview`        | Preview your build locally, before deploying     |
 
 ## License
 

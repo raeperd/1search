@@ -68,55 +68,11 @@ import "../styles/global.css";
 			}
 		</style>
 
-		<script define:vars={{ bangs }}>
+		<script>
 			document.addEventListener('DOMContentLoaded', () => {
-				const urlInput = document.querySelector('.url-input');
+				const urlInput = document.querySelector('.url-input') as HTMLInputElement;
 				if (urlInput) {
 					urlInput.value = `${window.location.origin}?q=%s`;
-				}
-
-				// Handle client-side redirects for search queries
-				const urlParams = new URLSearchParams(window.location.search);
-				const query = urlParams.get('q');
-				
-				if (query && query.trim() !== "") {
-					const redirectUrl = getBangRedirectUrl(query);
-					if (redirectUrl) {
-						window.location.href = redirectUrl;
-					}
-				}
-
-				// Function to get the redirect URL based on the query
-				function getBangRedirectUrl(query) {
-					if (!query || query.trim() === "") {
-						return null;
-					}
-
-					const match = query.match(/!(\S+)/i);
-					if (!match) {
-						return null;
-					}
-
-					const defaultBang = "g";
-					const bangCandidate = match[1].toLowerCase();
-					const selectedBang = bangs.find(b => b.t === bangCandidate) || bangs.find(b => b.t === defaultBang);
-
-					if (!selectedBang) {
-						return null;
-					}
-
-					// Remove the first bang from the query
-					const cleanQuery = query.replace(/!\S+\s*/i, "").trim();
-
-					// Format of the url is:
-					// https://www.google.com/search?q={{{s}}}
-					const searchUrl = selectedBang.u.replace(
-						"{{{s}}}",
-						// Replace %2F with / to fix formats like "!ghr+t3dotgg/unduck"
-						encodeURIComponent(cleanQuery).replace(/%2F/g, "/")
-					);
-					
-					return searchUrl;
 				}
 
 				const copyButton = document.querySelector('.copy-button');
@@ -135,6 +91,52 @@ import "../styles/global.css";
 					}, 2000);
 				});
 			});
+		</script>
+
+		<script define:vars={{ bangs }}>
+			// Handle client-side redirects for search queries
+			const urlParams = new URLSearchParams(window.location.search);
+			const query = urlParams.get('q');
+			
+			if (query && query.trim() !== "") {
+				const redirectUrl = getBangRedirectUrl(query);
+				if (redirectUrl) {
+					window.location.href = redirectUrl;
+				}
+			}
+
+			// Function to get the redirect URL based on the query
+			function getBangRedirectUrl(query) {
+				if (!query || query.trim() === "") {
+					return null;
+				}
+
+				const match = query.match(/!(\S+)/i);
+				if (!match) {
+					return null;
+				}
+
+				const defaultBang = "g";
+				const bangCandidate = match[1].toLowerCase();
+				const selectedBang = bangs.find(b => b.t === bangCandidate) || bangs.find(b => b.t === defaultBang);
+
+				if (!selectedBang) {
+					return null;
+				}
+
+				// Remove the first bang from the query
+				const cleanQuery = query.replace(/!\S+\s*/i, "").trim();
+
+				// Format of the url is:
+				// https://www.google.com/search?q={{{s}}}
+				const searchUrl = selectedBang.u.replace(
+					"{{{s}}}",
+					// Replace %2F with / to fix formats like "!ghr+t3dotgg/unduck"
+					encodeURIComponent(cleanQuery).replace(/%2F/g, "/")
+				);
+				
+				return searchUrl;
+			}
 		</script>
 	</body>
 </html>

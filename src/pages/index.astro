@@ -112,13 +112,8 @@ import "../styles/global.css";
 				}
 
 				const match = query.match(/!(\S+)/i);
-				if (!match) {
-					return null;
-				}
-
-				const defaultBang = "g";
-				const bangCandidate = match[1].toLowerCase();
-				const selectedBang = bangs.find(b => b.t === bangCandidate) || bangs.find(b => b.t === defaultBang);
+				const bangCandidate = match ? match[1].toLowerCase() : "g";
+				const selectedBang = bangs.find(b => b.t === bangCandidate);
 
 				if (!selectedBang) {
 					return null;

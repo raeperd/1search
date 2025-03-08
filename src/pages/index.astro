@@ -10,12 +10,12 @@ import "../styles/global.css";
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
-		<title>Faster Bang Redirects</title>
+		<title>bangs.gg - Better Bang Search</title>
 	</head>
 	<body>
 		<div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh;">
 			<div class="content-container">
-				<h1>Bang Redirects</h1>
+				<h1>bangs.gg</h1>
 				<p>DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a href="https://duckduckgo.com/bang.html" target="_blank">all of DuckDuckGo's bangs.</a></p>
 				<div class="url-container"> 
 					<input 
@@ -30,9 +30,43 @@ import "../styles/global.css";
 				</div>
 			</div>
 			<footer class="footer">
-				<a href="https://github.com/raeperd/bangs" target="_blank">GitHub</a>
+				<p>
+					Built by <a href="https://github.com/raeperd" target="_blank">raeperd</a>, inspired by <a href="https://github.com/t3dotgg/unduck" target="_blank">unduck</a>
+				</p>
 			</footer>
 		</div>
+		<style>
+			.footer {
+				margin-top: 2rem;
+				padding: 1rem;
+				text-align: center;
+				color: #666;
+				font-size: 0.9rem;
+				max-width: 500px;
+				line-height: 1.6;
+			}
+
+			.footer p {
+				margin: 0;
+				display: inline-flex;
+				align-items: center;
+				gap: 0.25rem; /* Adds consistent spacing between all elements */
+			}
+
+			.footer a {
+				color: #0066cc;
+				text-decoration: none;
+				transition: color 0.2s ease;
+				white-space: nowrap;
+				margin: 0; /* Remove any default margins */
+				padding: 0; /* Remove any default padding */
+			}
+
+			.footer a:hover {
+				color: #0052a3;
+				text-decoration: underline;
+			}
+		</style>
 
 		<script define:vars={{ bangs }}>
 			document.addEventListener('DOMContentLoaded', () => {

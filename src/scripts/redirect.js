@@ -12,11 +12,6 @@ if (query && query.trim() !== "") {
 }
 
 function getBangRedirectUrl(query) {
-    if (!query || query.trim() === "") {
-        return null;
-    }
-    window.stop();
-
     const match = query.match(/!(\S+)/i);
     const bangCandidate = match ? match[1].toLowerCase() : "g";
     const selectedBang = bangs.find(b => b.t === bangCandidate);

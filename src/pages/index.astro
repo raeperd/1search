@@ -1,5 +1,4 @@
 ---
-import { bangs } from "../data/bangs.js";
 import "../styles/global.css";
 
 const SITE_TITLE = "bangs.gg - Better Bang Search";
@@ -8,6 +7,11 @@ const SITE_DESCRIPTION = "Better bang search alternative. Use all DuckDuckGo ban
 
 <html lang="en">
 	<head>
+		<script is:inline>
+			if (new URLSearchParams(window.location.search).get('q')) {
+				document.documentElement.style.visibility = 'hidden';
+			}
+		</script>
 		<script src="../scripts/searchHandler.js" ></script>
 
 		<meta charset="utf-8" />

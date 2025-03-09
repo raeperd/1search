@@ -11,28 +11,33 @@ A faster alternative to DuckDuckGo's bang redirects. This project provides quick
 ## Development
 
 ### Prerequisites
+
 - Node.js (v16 or higher recommended)
 - pnpm
 
 ### Setup
 
 1. Clone the repository:
+
 ```bash
 git clone https://github.com/raeperd/bangs.git
 cd bangs
 ```
 
 2. Install dependencies:
+
 ```bash
 pnpm install
 ```
 
 3. Run the development server:
+
 ```bash
 pnpm dev
 ```
 
 The development server will:
+
 - Fetch the latest bangs from DuckDuckGo
 - Generate the bangs data file in `src/data/bangs.js`
 - Start the Astro development server
@@ -40,23 +45,25 @@ The development server will:
 ### Build
 
 To build for production:
+
 ```bash
 pnpm build
 ```
 
 The build process:
+
 1. Fetches fresh bang definitions from `duckduckgo.com/bang.js`
 2. Generates the bangs data file
 3. Builds the static site
 
 ## Commands
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`           | Installs dependencies                            |
-| `pnpm dev`               | Starts local dev server at `localhost:4321`      |
-| `pnpm build`             | Build your production site to `./dist/`          |
-| `pnpm preview`           | Preview your build locally, before deploying     |
+| Command        | Action                                       |
+| :------------- | :------------------------------------------- |
+| `pnpm install` | Installs dependencies                        |
+| `pnpm dev`     | Starts local dev server at `localhost:4321`  |
+| `pnpm build`   | Build your production site to `./dist/`      |
+| `pnpm preview` | Preview your build locally, before deploying |
 
 ## Usage
 
@@ -117,9 +124,9 @@ Any static assets, like images, can be placed in the `public/` directory.
 
 All commands are run from the root of the project, from a terminal:
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`             | Installs dependencies                            |
+| Command                | Action                                           |
+| :--------------------- | :----------------------------------------------- |
+| `pnpm install`         | Installs dependencies                            |
 | `pnpm dev`             | Starts local dev server at `localhost:4321`      |
 | `pnpm build`           | Build your production site to `./dist/`          |
 | `pnpm preview`         | Preview your build locally, before deploying     |

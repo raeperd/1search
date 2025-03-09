@@ -1,84 +1,95 @@
 ---
-import "../styles/global.css";
+import '../styles/global.css'
 
-const SITE_TITLE = "bangs.gg - Better Bang Search";
-const SITE_DESCRIPTION = "Better bang search alternative. Use all DuckDuckGo bangs with improved speed and performance.";
+const SITE_TITLE = 'bangs.gg - Better Bang Search'
+const SITE_DESCRIPTION =
+	'Better bang search alternative. Use all DuckDuckGo bangs with improved speed and performance.'
 ---
 
 <html lang="en">
 	<head>
 		<script is:inline>
 			if (new URLSearchParams(window.location.search).get('q')) {
-				document.documentElement.style.visibility = 'hidden';
+				document.documentElement.style.visibility = 'hidden'
 			}
 		</script>
-		<script src="../scripts/redirect.js" ></script>
+		<script src="../scripts/redirect.js"></script>
 
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
 		<meta name="description" content={SITE_DESCRIPTION} />
-		
+
 		<meta property="og:type" content="website" />
 		<meta property="og:url" content={Astro.url} />
 		<meta property="og:title" content={SITE_TITLE} />
 		<meta property="og:description" content={SITE_DESCRIPTION} />
-		
+
 		<meta property="twitter:card" content="summary" />
 		<meta property="twitter:url" content={Astro.url} />
 		<meta property="twitter:title" content={SITE_TITLE} />
 		<meta property="twitter:description" content={SITE_DESCRIPTION} />
-		
+
 		<title>{SITE_TITLE}</title>
 	</head>
 	<body>
-		<main class="flex flex-col items-center justify-center h-screen">
+		<main class="flex h-screen flex-col items-center justify-center">
 			<div class="content-container">
 				<h1>bangs.gg</h1>
-				<p>DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a href="https://duckduckgo.com/bang.html" target="_blank" rel="noopener noreferrer">all of DuckDuckGo's bangs.</a></p>
-				<div class="url-container"> 
-					<input 
-						type="text" 
-						class="url-input"
-						value=""
-						readonly 
-					/>
+				<p>
+					DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine
+					to your browser. Enables <a
+						href="https://duckduckgo.com/bang.html"
+						target="_blank"
+						rel="noopener noreferrer">all of DuckDuckGo's bangs.</a
+					>
+				</p>
+				<div class="url-container">
+					<input type="text" class="url-input" value="" readonly />
 					<button class="copy-button">
 						<img src="/clipboard.svg" alt="Copy" />
 					</button>
 				</div>
 			</div>
-			<footer class="mt-8 p-4 text-center text-gray-600 text-sm max-w-lg">
+			<footer class="mt-8 max-w-lg p-4 text-center text-sm text-gray-600">
 				<p class="m-0 inline-flex items-center gap-1">
-					Built by <a href="https://github.com/raeperd" target="_blank" class="text-blue-800 underline transition-colors hover:text-blue-900">raeperd</a>, inspired by <a href="https://github.com/t3dotgg/unduck" target="_blank" class="text-blue-800 underline transition-colors hover:text-blue-900">unduck</a>
+					Built by <a
+						href="https://github.com/raeperd"
+						target="_blank"
+						class="text-blue-800 underline transition-colors hover:text-blue-900">raeperd</a
+					>, inspired by <a
+						href="https://github.com/t3dotgg/unduck"
+						target="_blank"
+						class="text-blue-800 underline transition-colors hover:text-blue-900">unduck</a
+					>
 				</p>
 			</footer>
 		</main>
 
 		<script>
 			document.addEventListener('DOMContentLoaded', () => {
-				const urlInput = document.querySelector('.url-input') as HTMLInputElement;
+				const urlInput = document.querySelector('.url-input') as HTMLInputElement
 				if (urlInput) {
-					urlInput.value = `${window.location.origin}?q=%s`;
+					urlInput.value = `${window.location.origin}?q=%s`
 				}
 
-				const copyButton = document.querySelector('.copy-button');
-				if (!copyButton) return;
-				
-				const copyIcon = copyButton.querySelector('img');
-				
-				if (!copyIcon || !urlInput) return;
+				const copyButton = document.querySelector('.copy-button')
+				if (!copyButton) return
+
+				const copyIcon = copyButton.querySelector('img')
+
+				if (!copyIcon || !urlInput) return
 
 				copyButton.addEventListener('click', async () => {
-					await navigator.clipboard.writeText(urlInput.value);
-					copyIcon.src = '/clipboard-check.svg';
+					await navigator.clipboard.writeText(urlInput.value)
+					copyIcon.src = '/clipboard-check.svg'
 
 					setTimeout(() => {
-						copyIcon.src = '/clipboard.svg';
-					}, 2000);
-				});
-			});
+						copyIcon.src = '/clipboard.svg'
+					}, 2000)
+				})
+			})
 		</script>
 	</body>
 </html>

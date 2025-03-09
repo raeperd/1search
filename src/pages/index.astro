@@ -6,7 +6,7 @@ const SITE_DESCRIPTION =
 	'Better bang search alternative. Use all DuckDuckGo bangs with improved speed and performance.'
 ---
 
-<html lang="en">
+<html lang="en" class="m-0 box-border p-0">
 	<head>
 		<script is:inline>
 			if (new URLSearchParams(window.location.search).get('q')) {
@@ -33,22 +33,30 @@ const SITE_DESCRIPTION =
 
 		<title>{SITE_TITLE}</title>
 	</head>
-	<body>
+	<body class="bg-[#f5f5f5] font-sans leading-relaxed text-[#333]">
 		<main class="flex h-screen flex-col items-center justify-center">
-			<div class="content-container">
-				<h1>bangs.gg</h1>
-				<p>
+			<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md">
+				<h1 class="mb-4 text-4xl text-[#333]">bangs.gg</h1>
+				<p class="mb-6">
 					DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine
 					to your browser. Enables <a
 						href="https://duckduckgo.com/bang.html"
 						target="_blank"
-						rel="noopener noreferrer">all of DuckDuckGo's bangs.</a
+						rel="noopener noreferrer"
+						class="text-[#0066cc] no-underline hover:underline">all of DuckDuckGo's bangs.</a
 					>
 				</p>
-				<div class="url-container">
-					<input type="text" class="url-input" value="" readonly />
-					<button class="copy-button">
-						<img src="/clipboard.svg" alt="Copy" />
+				<div class="my-6 flex w-full">
+					<input
+						type="text"
+						class="flex-1 rounded-l-md border border-[#ddd] px-3 py-3 text-base"
+						value=""
+						readonly
+					/>
+					<button
+						class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-[#0066cc] px-3 py-3 text-white hover:bg-[#0055aa]"
+					>
+						<img src="/clipboard.svg" alt="Copy" class="h-5 w-5" />
 					</button>
 				</div>
 			</div>
@@ -69,12 +77,12 @@ const SITE_DESCRIPTION =
 
 		<script>
 			document.addEventListener('DOMContentLoaded', () => {
-				const urlInput = document.querySelector('.url-input') as HTMLInputElement
+				const urlInput = document.querySelector('input[type="text"]') as HTMLInputElement
 				if (urlInput) {
 					urlInput.value = `${window.location.origin}?q=%s`
 				}
 
-				const copyButton = document.querySelector('.copy-button')
+				const copyButton = document.querySelector('button')
 				if (!copyButton) return
 
 				const copyIcon = copyButton.querySelector('img')

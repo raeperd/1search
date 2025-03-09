@@ -7,7 +7,7 @@ const query = urlParams.get('q');
 if (query && query.trim() !== "") {
     const redirectUrl = getBangRedirectUrl(query);
     if (redirectUrl) {
-        window.location.href = redirectUrl;
+        window.location.replace(redirectUrl);
     }
 }
 

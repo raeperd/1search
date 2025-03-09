@@ -10,7 +10,7 @@
     "astro": "astro"
   },
   "dependencies": {
-    "astro": "^5.4.1"
+    "astro": "^5.4.2"
   },
   "devDependencies": {
     "@vite-pwa/astro": "^0.5.0"

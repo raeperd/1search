@@ -33,43 +33,48 @@ const SITE_DESCRIPTION =
 
 		<title>{SITE_TITLE}</title>
 	</head>
-	<body class="bg-[#f5f5f5] font-sans leading-relaxed text-[#333]">
+	<body
+		class="bg-[#fff] font-sans leading-relaxed text-[#333] dark:bg-[#101217] dark:text-gray-200"
+	>
 		<main class="flex h-screen flex-col items-center justify-center">
-			<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md">
-				<h1 class="mb-4 text-4xl text-[#333]">bangs.gg</h1>
+			<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-[#303134]">
+				<h1 class="mb-4 text-4xl text-[#333] dark:text-gray-200">bangs.gg</h1>
 				<p class="mb-6">
 					DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine
 					to your browser. Enables <a
 						href="https://duckduckgo.com/bang.html"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="text-[#0066cc] no-underline hover:underline">all of DuckDuckGo's bangs.</a
+						class="text-[#0066cc] no-underline hover:underline dark:text-[#8ab4f8]"
+						>all of DuckDuckGo's bangs.</a
 					>
 				</p>
 				<div class="my-6 flex w-full">
 					<input
 						type="text"
-						class="flex-1 rounded-l-md border border-[#ddd] px-3 py-3 text-base"
+						class="flex-1 rounded-l-md border border-[#ddd] px-3 py-3 text-base dark:border-[#5f6368] dark:bg-[#303134] dark:text-gray-200"
 						value=""
 						readonly
 					/>
 					<button
-						class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-[#0066cc] px-3 py-3 text-white hover:bg-[#0055aa]"
+						class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-[#0066cc] px-3 py-3 text-white hover:bg-[#0055aa] dark:bg-[#8ab4f8] dark:text-[#202124] dark:hover:bg-[#aecbfa]"
 					>
 						<img src="/clipboard.svg" alt="Copy" class="h-5 w-5" />
 					</button>
 				</div>
 			</div>
-			<footer class="mt-8 max-w-lg p-4 text-center text-sm text-gray-600">
+			<footer class="mt-8 max-w-lg p-4 text-center text-sm text-gray-600 dark:text-gray-400">
 				<p class="m-0 inline-flex items-center gap-1">
 					Built by <a
 						href="https://github.com/raeperd"
 						target="_blank"
-						class="text-blue-800 underline transition-colors hover:text-blue-900">raeperd</a
+						class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-[#8ab4f8] dark:hover:text-[#aecbfa]"
+						>raeperd</a
 					>, inspired by <a
 						href="https://github.com/t3dotgg/unduck"
 						target="_blank"
-						class="text-blue-800 underline transition-colors hover:text-blue-900">unduck</a
+						class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-[#8ab4f8] dark:hover:text-[#aecbfa]"
+						>unduck</a
 					>
 				</p>
 			</footer>

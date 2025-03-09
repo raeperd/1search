@@ -49,6 +49,9 @@ export default defineConfig({
           }
         ]
       },
+      devOptions: {
+        enabled: true,
+      },
       workbox: {
         navigateFallback: '/',
         globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}'],

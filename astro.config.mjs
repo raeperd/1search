@@ -2,6 +2,8 @@
 import { defineConfig } from 'astro/config';
 import AstroPWA from '@vite-pwa/astro'
 
+import tailwindcss from '@tailwindcss/vite';
+
 // https://astro.build/config
 export default defineConfig({
   integrations: [
@@ -62,6 +64,8 @@ export default defineConfig({
   vite: {
     build: {
       sourcemap: true,
-    }
+    },
+
+    plugins: [tailwindcss()]
   }
 });

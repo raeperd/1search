@@ -33,7 +33,7 @@ const SITE_DESCRIPTION = "Better bang search alternative. Use all DuckDuckGo ban
 		<title>{SITE_TITLE}</title>
 	</head>
 	<body>
-		<main style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh;">
+		<main class="flex flex-col items-center justify-center h-screen">
 			<div class="content-container">
 				<h1>bangs.gg</h1>
 				<p>DuckDuckGo's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a href="https://duckduckgo.com/bang.html" target="_blank" rel="noopener noreferrer">all of DuckDuckGo's bangs.</a></p>
@@ -49,43 +49,12 @@ const SITE_DESCRIPTION = "Better bang search alternative. Use all DuckDuckGo ban
 					</button>
 				</div>
 			</div>
-			<footer class="footer">
-				<p>
-					Built by <a href="https://github.com/raeperd" target="_blank">raeperd</a>, inspired by <a href="https://github.com/t3dotgg/unduck" target="_blank">unduck</a>
+			<footer class="mt-8 p-4 text-center text-gray-600 text-sm max-w-lg">
+				<p class="m-0 inline-flex items-center gap-1">
+					Built by <a href="https://github.com/raeperd" target="_blank" class="text-blue-800 underline transition-colors hover:text-blue-900">raeperd</a>, inspired by <a href="https://github.com/t3dotgg/unduck" target="_blank" class="text-blue-800 underline transition-colors hover:text-blue-900">unduck</a>
 				</p>
 			</footer>
 		</main>
-		<style>
-			a {
-				color: #004d99;
-				text-decoration: underline;
-				transition: color 0.2s ease;
-				white-space: nowrap;
-				margin: 0;
-				padding: 0;
-			}
-
-			a:hover {
-				color: #003366;
-			}
-
-			.footer {
-				margin-top: 2rem;
-				padding: 1rem;
-				text-align: center;
-				color: #666;
-				font-size: 0.9rem;
-				max-width: 500px;
-				line-height: 1.6;
-			}
-
-			.footer p {
-				margin: 0;
-				display: inline-flex;
-				align-items: center;
-				gap: 0.25rem;
-			}
-		</style>
 
 		<script>
 			document.addEventListener('DOMContentLoaded', () => {

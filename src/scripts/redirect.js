@@ -14,7 +14,7 @@ if (query && query.trim() !== '') {
 function getBangRedirectUrl(query) {
 	const match = query.match(/!(\S+)/i)
 	const bangCandidate = match ? match[1].toLowerCase() : 'g'
-	const selectedBang = bangs.find((b) => b.t === bangCandidate)
+	const selectedBang = bangs[bangCandidate]
 
 	if (!selectedBang) {
 		return null

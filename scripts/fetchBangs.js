@@ -16,8 +16,12 @@ async function fetchBangs() {
 		}
 
 		const filePath = path.join(dataDir, 'bangs.js')
+		const bangsMap = bangs.reduce((acc, bang) => {
+			acc[bang.t] = bang
+			return acc
+		}, {})
 		const fileContent = `// Auto-generated from DuckDuckGo's bang.js
-export const bangs = ${JSON.stringify(bangs, null, 2)};`
+export const bangs = ${JSON.stringify(bangsMap, null, 2)};`
 
 		fs.writeFileSync(filePath, fileContent)
 		console.log('Bangs data has been saved to src/data/bangs.js')

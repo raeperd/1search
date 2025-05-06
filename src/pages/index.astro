@@ -2,14 +2,10 @@
 import '../styles/global.css'
 
 const SITE_TITLE = 'bangs.gg - Better Bang Search'
-const SITE_DESCRIPTION =
-	'Better bang search alternative. Use all Kagi bangs with improved speed and performance.'
+const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs with improved speed and performance.'
 ---
 
-<html
-	lang="en"
-	class="m-0 box-border p-0"
->
+<html lang="en" class="m-0 box-border p-0">
 	<head>
 		<script is:inline>
 			if (new URLSearchParams(window.location.search).get('q')) {
@@ -19,74 +15,33 @@ const SITE_DESCRIPTION =
 		<script src="../scripts/redirect.js"></script>
 
 		<meta charset="utf-8" />
-		<link
-			rel="icon"
-			type="image/x-icon"
-			href="/favicon.ico"
-		/>
-		<meta
-			name="viewport"
-			content="width=device-width"
-		/>
-		<meta
-			name="generator"
-			content={Astro.generator}
-		/>
-		<meta
-			name="description"
-			content={SITE_DESCRIPTION}
-		/>
+		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="description" content={SITE_DESCRIPTION} />
 
-		<meta
-			property="og:type"
-			content="website"
-		/>
-		<meta
-			property="og:url"
-			content={Astro.url}
-		/>
-		<meta
-			property="og:title"
-			content={SITE_TITLE}
-		/>
-		<meta
-			property="og:description"
-			content={SITE_DESCRIPTION}
-		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={Astro.url} />
+		<meta property="og:title" content={SITE_TITLE} />
+		<meta property="og:description" content={SITE_DESCRIPTION} />
 
-		<meta
-			property="twitter:card"
-			content="summary"
-		/>
-		<meta
-			property="twitter:url"
-			content={Astro.url}
-		/>
-		<meta
-			property="twitter:title"
-			content={SITE_TITLE}
-		/>
-		<meta
-			property="twitter:description"
-			content={SITE_DESCRIPTION}
-		/>
+		<meta property="twitter:card" content="summary" />
+		<meta property="twitter:url" content={Astro.url} />
+		<meta property="twitter:title" content={SITE_TITLE} />
+		<meta property="twitter:description" content={SITE_DESCRIPTION} />
 
 		<title>{SITE_TITLE}</title>
 	</head>
-	<body
-		class="bg-white font-sans leading-relaxed text-gray-800 dark:bg-[#101217] dark:text-gray-200"
-	>
+	<body class="bg-white font-sans leading-relaxed text-gray-800 dark:bg-[#101217] dark:text-gray-200">
 		<main class="flex h-screen flex-col items-center justify-center">
 			<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-gray-800">
 				<h1 class="mb-4 text-4xl text-gray-800 dark:text-gray-200">bangs.gg</h1>
 				<p class="mb-6">
-					Kagi's bang redirects are too slow. Add the following URL as a custom search engine to
-					your browser. Enables <a
+					Kagi's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a
 						href="https://help.kagi.com/kagi/features/bangs.html"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="text-blue-600 no-underline hover:underline dark:text-blue-400"
-						>all of Kagi's bangs.</a
+						class="text-blue-600 no-underline hover:underline dark:text-blue-400">all of Kagi's bangs.</a
 					>
 				</p>
 				<div class="my-6 flex w-full">
@@ -99,11 +54,7 @@ const SITE_DESCRIPTION =
 					<button
 						class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-blue-600 px-3 py-3 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
 					>
-						<img
-							src="/clipboard.svg"
-							alt="Copy"
-							class="h-5 w-5"
-						/>
+						<img src="/clipboard.svg" alt="Copy" class="h-5 w-5" />
 					</button>
 				</div>
 			</div>

@@ -12,7 +12,7 @@ export default defineConfig({
 			manifest: {
 				name: 'Bangs',
 				short_name: 'Bangs',
-				description: 'DuckDuckGo bangs directory',
+				description: 'Kagi bangs directory',
 				theme_color: '#4A90E2',
 				background_color: '#ffffff',
 				display: 'standalone',

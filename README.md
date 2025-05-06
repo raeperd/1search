@@ -1,10 +1,10 @@
 # bangs.gg
 
-A faster alternative to DuckDuckGo's bang redirects. This project provides quick access to all of DuckDuckGo's bangs without the overhead of going through DuckDuckGo's search page first.
+A faster alternative to Kagi's bang redirects. This project provides quick access to all of Kagi's bangs without the overhead of going through Kagi's search page first.
 
 ## How It Works
 
-1. The project fetches the latest bang definitions from DuckDuckGo during build time
+1. The project fetches the latest bang definitions from Kagi during build time
 2. When you use a bang (e.g., `!w cats`), it directly redirects you to the appropriate service (e.g., Wikipedia's search for "cats")
 3. No intermediate redirects = faster searches!
 
@@ -38,7 +38,7 @@ pnpm dev
 
 The development server will:
 
-- Fetch the latest bangs from DuckDuckGo
+- Fetch the latest bangs from Kagi
 - Generate the bangs data file in `src/data/bangs.js`
 - Start the Astro development server
 
@@ -52,7 +52,7 @@ pnpm build
 
 The build process:
 
-1. Fetches fresh bang definitions from `duckduckgo.com/bang.js`
+1. Fetches fresh bang definitions from [kagisearch/bangs](https://github.com/kagisearch/bangs)
 2. Generates the bangs data file
 3. Builds the static site
 

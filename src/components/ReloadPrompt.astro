@@ -1,0 +1,127 @@
+<script>
+	import { registerSW } from 'virtual:pwa-register'
+
+	// Initialize variables
+	let updateServiceWorker: (reloadPage?: boolean) => Promise<void>
+
+	const updateSW = registerSW({
+		onNeedRefresh() {
+			const toast = document.getElementById('pwa-toast')
+			if (toast) {
+				toast.classList.add('show', 'refresh')
+			}
+		},
+		onOfflineReady() {
+			const toast = document.getElementById('pwa-toast')
+			if (toast) {
+				toast.classList.add('show')
+			}
+
+			// Automatically hide the toast after 3 seconds
+			setTimeout(() => {
+				const toast = document.getElementById('pwa-toast')
+				if (toast) {
+					toast.classList.remove('show')
+				}
+			}, 3000)
+		},
+		onRegistered(r) {
+			console.log('SW registered:', r)
+		}
+	})
+
+	// Assign to variable in case we need it later
+	updateServiceWorker = updateSW
+
+	// Add event listeners when the document is loaded
+	document.addEventListener('DOMContentLoaded', () => {
+		const refreshButton = document.getElementById('pwa-refresh')
+		if (refreshButton) {
+			refreshButton.addEventListener('click', () => {
+				updateServiceWorker(true)
+			})
+		}
+
+		const closeButton = document.getElementById('pwa-close')
+		if (closeButton) {
+			closeButton.addEventListener('click', () => {
+				const toast = document.getElementById('pwa-toast')
+				if (toast) {
+					toast.classList.remove('show', 'refresh')
+				}
+			})
+		}
+	})
+</script>
+
+<div id="pwa-toast" role="alert" aria-labelledby="toast-message">
+	<div class="message">
+		<span id="toast-message">App update available</span>
+	</div>
+	<div class="buttons">
+		<button id="pwa-refresh">Update</button>
+		<button id="pwa-close">Close</button>
+	</div>
+</div>
+
+<style>
+	#pwa-toast {
+		position: fixed;
+		right: 0;
+		bottom: 0;
+		margin: 16px;
+		padding: 12px;
+		border: 1px solid rgba(0, 0, 0, 0.1);
+		border-radius: 4px;
+		z-index: 1;
+		text-align: left;
+		box-shadow: 3px 4px 5px 0 rgba(0, 0, 0, 0.1);
+		background-color: white;
+		color: #333;
+		transform: translateY(calc(100% + 16px));
+		transition: transform 0.3s ease;
+		visibility: hidden;
+	}
+
+	#pwa-toast.show {
+		transform: translateY(0);
+		visibility: visible;
+	}
+
+	.dark #pwa-toast {
+		background-color: #333;
+		color: white;
+	}
+
+	.message {
+		margin-bottom: 8px;
+	}
+
+	.buttons {
+		display: flex;
+		gap: 8px;
+	}
+
+	button {
+		border: 1px solid #8885;
+		outline: none;
+		padding: 5px 12px;
+		border-radius: 4px;
+		cursor: pointer;
+	}
+
+	button#pwa-refresh {
+		background-color: #4a90e2;
+		color: white;
+		display: none;
+	}
+
+	#pwa-toast.refresh button#pwa-refresh {
+		display: inline-block;
+	}
+
+	.dark button#pwa-close {
+		background-color: #555;
+		color: white;
+	}
+</style>

@@ -9,6 +9,7 @@ export default defineConfig({
 	integrations: [
 		AstroPWA({
 			registerType: 'autoUpdate',
+			injectRegister: 'auto',
 			manifest: {
 				name: 'Bangs',
 				short_name: 'Bangs',
@@ -52,20 +53,34 @@ export default defineConfig({
 				]
 			},
 			devOptions: {
-				enabled: true
+				enabled: true,
+				type: 'module'
 			},
-			workbox: {
-				navigateFallback: '/',
+			strategies: 'injectManifest',
+			injectManifest: {
+				injectionPoint: undefined,
 				globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}'],
 				maximumFileSizeToCacheInBytes: 3 * 1024 * 1024
+			},
+			srcDir: 'src',
+			filename: 'sw.js',
+			includeAssets: ['favicon.ico', '*.svg'],
+			// Add a manual navigation fallback
+			workbox: {
+				navigateFallback: '/'
 			}
 		})
 	],
 	vite: {
 		build: {
-			sourcemap: true
+			sourcemap: true,
+			assetsInlineLimit: 0 // Don't inline large assets
 		},
-
-		plugins: [tailwindcss()]
+		plugins: [tailwindcss()],
+		// Ensure large files are supported for the service worker
+		optimizeDeps: {
+			// This helps with the large bangs.js file
+			exclude: []
+		}
 	}
 })

@@ -1,5 +1,7 @@
 ---
 import '../styles/global.css'
+import { pwaInfo } from 'virtual:pwa-info'
+import ReloadPrompt from '../components/ReloadPrompt.astro'
 
 const SITE_TITLE = 'bangs.gg - Better Bang Search'
 const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs with improved speed and performance.'
@@ -31,6 +33,7 @@ const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs wit
 		<meta property="twitter:description" content={SITE_DESCRIPTION} />
 
 		<title>{SITE_TITLE}</title>
+		{pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
 	</head>
 	<body class="bg-white font-sans leading-relaxed text-gray-800 dark:bg-[#101217] dark:text-gray-200">
 		<main class="flex h-screen flex-col items-center justify-center">
@@ -99,5 +102,6 @@ const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs wit
 				})
 			})
 		</script>
+		<ReloadPrompt />
 	</body>
 </html>

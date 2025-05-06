@@ -1,10 +1,37 @@
 import { bangs } from '../data/bangs.js'
 
-// Handle client-side redirects for search queries
-const urlParams = new URLSearchParams(window.location.search)
-const query = urlParams.get('q')
+// First check if service worker is supported and registered
+const checkServiceWorker = async () => {
+	if ('serviceWorker' in navigator) {
+		try {
+			// Check if service worker is already registered and controlling the page
+			const registrations = await navigator.serviceWorker.getRegistrations()
+			return registrations.length > 0 && navigator.serviceWorker.controller != null
+		} catch (error) {
+			console.error('Error checking service worker:', error)
+			return false
+		}
+	}
+	return false
+}
 
-if (query && query.trim() !== '') {
+// Handle client-side redirects for search queries only if service worker is not active
+const handleRedirection = async () => {
+	const urlParams = new URLSearchParams(window.location.search)
+	const query = urlParams.get('q')
+
+	if (!query || query.trim() === '') {
+		return
+	}
+
+	// Skip client-side redirection if service worker is active
+	const isServiceWorkerActive = await checkServiceWorker()
+	if (isServiceWorkerActive) {
+		console.log('Service worker is active, skipping client-side redirection')
+		return
+	}
+
+	// If no service worker, perform client-side redirection
 	const redirectUrl = getBangRedirectUrl(query)
 	if (redirectUrl) {
 		window.location.replace(redirectUrl)
@@ -33,3 +60,6 @@ function getBangRedirectUrl(query) {
 
 	return searchUrl
 }
+
+// Execute redirection
+handleRedirection()

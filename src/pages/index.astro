@@ -36,6 +36,14 @@ const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs wit
 		{pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
 	</head>
 	<body class="bg-white font-sans leading-relaxed text-gray-800 dark:bg-[#101217] dark:text-gray-200">
+		<div class="absolute top-4 right-4">
+			<a
+				href="/settings"
+				class="flex h-10 w-10 items-center justify-center rounded-full p-2 transition-colors hover:bg-gray-200 dark:hover:bg-gray-700"
+			>
+				<img src="/settings.svg" alt="Settings" class="h-6 w-6 dark:invert" />
+			</a>
+		</div>
 		<main class="flex h-screen flex-col items-center justify-center">
 			<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-gray-800">
 				<h1 class="mb-4 text-4xl text-gray-800 dark:text-gray-200">bangs.gg</h1>

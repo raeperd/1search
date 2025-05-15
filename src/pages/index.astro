@@ -2,6 +2,9 @@
 import '../styles/global.css'
 import { pwaInfo } from 'virtual:pwa-info'
 import ReloadPrompt from '../components/ReloadPrompt.astro'
+import Settings from '../images/settings.svg'
+import Clipboard from '../images/clipboard.svg'
+import ClipboardCheck from '../images/clipboard-check.svg'
 
 const SITE_TITLE = 'bangs.gg - Better Bang Search'
 const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs with improved speed and performance.'
@@ -39,9 +42,9 @@ const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs wit
 		<div class="absolute top-4 right-4">
 			<a
 				href="/settings"
-				class="flex h-10 w-10 items-center justify-center rounded-full p-2 transition-colors hover:bg-gray-200 dark:hover:bg-gray-700"
+				class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-700 p-2 transition-colors hover:bg-gray-600"
 			>
-				<img src="/settings.svg" alt="Settings" class="h-6 w-6 dark:invert" />
+				<Settings fill="white" />
 			</a>
 		</div>
 		<main class="flex h-screen flex-col items-center justify-center">
@@ -58,14 +61,22 @@ const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs wit
 				<div class="my-6 flex w-full">
 					<input
 						type="text"
+						id="searchUrl"
 						class="flex-1 rounded-l-md border border-gray-300 px-3 py-3 text-base dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
 						value=""
 						readonly
 					/>
 					<button
+						id="copyButton"
 						class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-blue-600 px-3 py-3 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
+						aria-label="Copy to clipboard"
 					>
-						<img src="/clipboard.svg" alt="Copy" class="h-5 w-5" />
+						<span class="clipboard-icon">
+							<Clipboard class="h-5 w-5" />
+						</span>
+						<span class="clipboard-check-icon hidden">
+							<ClipboardCheck class="h-5 w-5" />
+						</span>
 					</button>
 				</div>
 			</div>
@@ -88,24 +99,30 @@ const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs wit
 
 		<script>
 			document.addEventListener('DOMContentLoaded', () => {
-				const urlInput = document.querySelector('input[type="text"]') as HTMLInputElement
+				const urlInput = document.getElementById('searchUrl') as HTMLInputElement
 				if (urlInput) {
 					urlInput.value = `${window.location.origin}?q=%s`
 				}
 
-				const copyButton = document.querySelector('button')
+				const copyButton = document.getElementById('copyButton')
 				if (!copyButton) return
 
-				const copyIcon = copyButton.querySelector('img')
+				const clipboardIcon = copyButton.querySelector('.clipboard-icon')
+				const clipboardCheckIcon = copyButton.querySelector('.clipboard-check-icon')
 
-				if (!copyIcon || !urlInput) return
+				if (!clipboardIcon || !clipboardCheckIcon || !urlInput) return
 
 				copyButton.addEventListener('click', async () => {
 					await navigator.clipboard.writeText(urlInput.value)
-					copyIcon.src = '/clipboard-check.svg'
+
+					// Show check icon
+					clipboardIcon.classList.add('hidden')
+					clipboardCheckIcon.classList.remove('hidden')
 
 					setTimeout(() => {
-						copyIcon.src = '/clipboard.svg'
+						// Switch back to clipboard icon
+						clipboardIcon.classList.remove('hidden')
+						clipboardCheckIcon.classList.add('hidden')
 					}, 2000)
 				})
 			})

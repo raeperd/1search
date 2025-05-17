@@ -2,6 +2,7 @@
 import { DataTable } from '../components/DataTable'
 import Layout from '../layouts/Layout.astro'
 import SettingsIcon from '../images/settings.svg'
+import { bangs } from '../data/bangs.js'
 
 const SITE_TITLE = 'Settings - bangs.gg'
 
@@ -158,22 +159,36 @@ const mockBangs = [
 		c: 'Tech/Programming'
 	}
 ]
+
+// Convert bangs object to array for DataTable with type assertion
+const realBangs = Object.entries(bangs).map(([t, bangData]: [string, any]) => ({
+	s: bangData.s || t,
+	t,
+	u: bangData.u || '',
+	c: 'Search Engine'
+}))
 ---
 
 <Layout title={SITE_TITLE}>
 	<div class="mx-auto max-w-[800px] px-4 py-8">
 		<div class="mb-8 flex items-center justify-center gap-2">
 			<SettingsIcon class="h-6 w-6" />
-			<h1 class="text-2xl font-semibold">Redirect Settings</h1>
+			<h1 class="text-2xl font-semibold">Settings</h1>
+		</div>
+
+		<div class="mb-8 rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
+			<h2 class="mb-4 text-xl font-medium">Custom Bangs</h2>
+			<p class="mb-4 text-gray-600 dark:text-gray-400">
+				Customize your search shortcuts (bangs) for quick access to different websites. Use them by typing !bang
+				followed by your search term. Any custom bangs you add here will override the default ones.
+			</p>
+			<DataTable client:load data={mockBangs} showActions={true} />
 		</div>
 
 		<div class="rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
-			<h2 class="mb-4 text-xl font-medium">Bang Configuration</h2>
-			<p class="mb-4 text-gray-600 dark:text-gray-400">
-				Customize the bangs used for search redirection. These search shortcuts can be triggered by using the syntax
-				"!bang search_term".
-			</p>
-			<DataTable client:load data={mockBangs} />
+			<h2 class="mb-4 text-xl font-medium">All Available Bangs</h2>
+			<p class="mb-4 text-gray-600 dark:text-gray-400">Complete list of all available bangs for search redirection.</p>
+			<DataTable client:load data={realBangs} showActions={false} />
 		</div>
 	</div>
 </Layout>

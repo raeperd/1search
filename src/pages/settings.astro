@@ -1,37 +1,22 @@
 ---
-import '../styles/global.css'
-import { pwaInfo } from 'virtual:pwa-info'
-import ReloadPrompt from '../components/ReloadPrompt.astro'
+import Layout from '../layouts/Layout.astro'
 
 const SITE_TITLE = 'Settings - bangs.gg'
 ---
 
-<html lang="en" class="m-0 box-border p-0">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>{SITE_TITLE}</title>
-		{pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
-	</head>
-	<body class="bg-white font-sans leading-relaxed text-gray-800 dark:bg-[#101217] dark:text-gray-200">
-		<div class="mx-auto max-w-[800px] px-4 py-8">
-			<div class="mb-8 flex items-center">
-				<a href="/" class="mr-4 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300">
-					<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"
-						></path>
-					</svg>
-				</a>
-				<h1 class="text-2xl font-semibold">Settings</h1>
-			</div>
-
-			<div class="rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
-				<p class="text-center text-gray-600 dark:text-gray-400">No settings available yet</p>
-			</div>
+<Layout title={SITE_TITLE}>
+	<div class="mx-auto max-w-[800px] px-4 py-8">
+		<div class="mb-8 flex items-center">
+			<a href="/" class="mr-4 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300">
+				<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+				</svg>
+			</a>
+			<h1 class="text-2xl font-semibold">Settings</h1>
 		</div>
-		<ReloadPrompt />
-	</body>
-</html>
 
+		<div class="rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
+			<p class="text-center text-gray-600 dark:text-gray-400">No settings available yet</p>
+		</div>
+	</div>
+</Layout>

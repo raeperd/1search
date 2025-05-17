@@ -1,132 +1,109 @@
 ---
+import Layout from '../layouts/Layout.astro'
 import '../styles/global.css'
-import { pwaInfo } from 'virtual:pwa-info'
 import ReloadPrompt from '../components/ReloadPrompt.astro'
 import Settings from '../images/settings.svg'
 import Clipboard from '../images/clipboard.svg'
 import ClipboardCheck from '../images/clipboard-check.svg'
 
 const SITE_TITLE = 'bangs.gg - Better Bang Search'
-const SITE_DESCRIPTION = 'Better bang search alternative. Use all Kagi bangs with improved speed and performance.'
 ---
 
-<html lang="en" class="m-0 box-border p-0">
-	<head>
-		<script is:inline>
-			if (new URLSearchParams(window.location.search).get('q')) {
-				document.documentElement.style.visibility = 'hidden'
-			}
-		</script>
-		<script src="../scripts/redirect.js"></script>
+<Layout title={SITE_TITLE}>
+	<script is:inline>
+		if (new URLSearchParams(window.location.search).get('q')) {
+			document.documentElement.style.visibility = 'hidden'
+		}
+	</script>
+	<script src="../scripts/redirect.js"></script>
 
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<meta name="description" content={SITE_DESCRIPTION} />
-
-		<meta property="og:type" content="website" />
-		<meta property="og:url" content={Astro.url} />
-		<meta property="og:title" content={SITE_TITLE} />
-		<meta property="og:description" content={SITE_DESCRIPTION} />
-
-		<meta property="twitter:card" content="summary" />
-		<meta property="twitter:url" content={Astro.url} />
-		<meta property="twitter:title" content={SITE_TITLE} />
-		<meta property="twitter:description" content={SITE_DESCRIPTION} />
-
-		<title>{SITE_TITLE}</title>
-		{pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
-	</head>
-	<body class="bg-white font-sans leading-relaxed text-gray-800 dark:bg-[#101217] dark:text-gray-200">
-		<div class="absolute top-4 right-4">
-			<a
-				href="/settings"
-				class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-700 p-2 transition-colors hover:bg-gray-600"
-			>
-				<Settings fill="white" />
-			</a>
-		</div>
-		<main class="flex h-screen flex-col items-center justify-center">
-			<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-gray-800">
-				<h1 class="mb-4 text-4xl text-gray-800 dark:text-gray-200">bangs.gg</h1>
-				<p class="mb-6">
-					Kagi's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a
-						href="https://help.kagi.com/kagi/features/bangs.html"
-						target="_blank"
-						rel="noopener noreferrer"
-						class="text-blue-600 no-underline hover:underline dark:text-blue-400">all of Kagi's bangs.</a
-					>
-				</p>
-				<div class="my-6 flex w-full">
-					<input
-						type="text"
-						id="searchUrl"
-						class="flex-1 rounded-l-md border border-gray-300 px-3 py-3 text-base dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-						value=""
-						readonly
-					/>
-					<button
-						id="copyButton"
-						class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-blue-600 px-3 py-3 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
-						aria-label="Copy to clipboard"
-					>
-						<span class="clipboard-icon">
-							<Clipboard class="h-5 w-5" />
-						</span>
-						<span class="clipboard-check-icon hidden">
-							<ClipboardCheck class="h-5 w-5" />
-						</span>
-					</button>
-				</div>
+	<div class="absolute top-4 right-4">
+		<a
+			href="/settings"
+			class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-700 p-2 transition-colors hover:bg-gray-600"
+		>
+			<Settings fill="white" />
+		</a>
+	</div>
+	<main class="flex h-screen flex-col items-center justify-center">
+		<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-gray-800">
+			<h1 class="mb-4 text-4xl text-gray-800 dark:text-gray-200">bangs.gg</h1>
+			<p class="mb-6">
+				Kagi's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a
+					href="https://help.kagi.com/kagi/features/bangs.html"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="text-blue-600 no-underline hover:underline dark:text-blue-400">all of Kagi's bangs.</a
+				>
+			</p>
+			<div class="my-6 flex w-full">
+				<input
+					type="text"
+					id="searchUrl"
+					class="flex-1 rounded-l-md border border-gray-300 px-3 py-3 text-base dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+					value=""
+					readonly
+				/>
+				<button
+					id="copyButton"
+					class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-blue-600 px-3 py-3 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
+					aria-label="Copy to clipboard"
+				>
+					<span class="clipboard-icon">
+						<Clipboard class="h-5 w-5" />
+					</span>
+					<span class="clipboard-check-icon hidden">
+						<ClipboardCheck class="h-5 w-5" />
+					</span>
+				</button>
 			</div>
-			<footer class="mt-8 max-w-lg p-4 text-center text-sm text-gray-600 dark:text-gray-400">
-				<p class="m-0 inline-flex items-center gap-1">
-					Built by <a
-						href="https://github.com/raeperd"
-						target="_blank"
-						class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
-						>raeperd</a
-					>, inspired by <a
-						href="https://github.com/t3dotgg/unduck"
-						target="_blank"
-						class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
-						>unduck</a
-					>
-				</p>
-			</footer>
-		</main>
+		</div>
+		<footer class="mt-8 max-w-lg p-4 text-center text-sm text-gray-600 dark:text-gray-400">
+			<p class="m-0 inline-flex items-center gap-1">
+				Built by <a
+					href="https://github.com/raeperd"
+					target="_blank"
+					class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
+					>raeperd</a
+				>, inspired by <a
+					href="https://github.com/t3dotgg/unduck"
+					target="_blank"
+					class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
+					>unduck</a
+				>
+			</p>
+		</footer>
+	</main>
 
-		<script>
-			document.addEventListener('DOMContentLoaded', () => {
-				const urlInput = document.getElementById('searchUrl') as HTMLInputElement
-				if (urlInput) {
-					urlInput.value = `${window.location.origin}?q=%s`
-				}
+	<script>
+		document.addEventListener('DOMContentLoaded', () => {
+			const urlInput = document.getElementById('searchUrl') as HTMLInputElement
+			if (urlInput) {
+				urlInput.value = `${window.location.origin}?q=%s`
+			}
 
-				const copyButton = document.getElementById('copyButton')
-				if (!copyButton) return
+			const copyButton = document.getElementById('copyButton')
+			if (!copyButton) return
 
-				const clipboardIcon = copyButton.querySelector('.clipboard-icon')
-				const clipboardCheckIcon = copyButton.querySelector('.clipboard-check-icon')
+			const clipboardIcon = copyButton.querySelector('.clipboard-icon')
+			const clipboardCheckIcon = copyButton.querySelector('.clipboard-check-icon')
 
-				if (!clipboardIcon || !clipboardCheckIcon || !urlInput) return
+			if (!clipboardIcon || !clipboardCheckIcon || !urlInput) return
 
-				copyButton.addEventListener('click', async () => {
-					await navigator.clipboard.writeText(urlInput.value)
+			copyButton.addEventListener('click', async () => {
+				await navigator.clipboard.writeText(urlInput.value)
 
-					// Show check icon
-					clipboardIcon.classList.add('hidden')
-					clipboardCheckIcon.classList.remove('hidden')
+				// Show check icon
+				clipboardIcon.classList.add('hidden')
+				clipboardCheckIcon.classList.remove('hidden')
 
-					setTimeout(() => {
-						// Switch back to clipboard icon
-						clipboardIcon.classList.remove('hidden')
-						clipboardCheckIcon.classList.add('hidden')
-					}, 2000)
-				})
+				setTimeout(() => {
+					// Switch back to clipboard icon
+					clipboardIcon.classList.remove('hidden')
+					clipboardCheckIcon.classList.add('hidden')
+				}, 2000)
 			})
-		</script>
-		<ReloadPrompt />
-	</body>
-</html>
+		})
+	</script>
+	<ReloadPrompt />
+</Layout>

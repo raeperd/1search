@@ -38,28 +38,47 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	}
 })
 
+// Pre-compiled regex patterns for bang extraction and cleaning
+const BANG_EXTRACT_RE = /!([a-z0-9+\-_\/]+)/i // Extract bang command
+const BANG_CLEAN_RE = /![a-z0-9+\-_\/]+\s*/i // Remove the first bang and following whitespace
+
 function getBangRedirectUrl(query: string): string | null {
-	const match = query.match(/!(\S+)/i)
-	const bangCandidate = match ? match[1].toLowerCase() : 'g'
+	let bangKey: string
+	let remainingQuery: string
 
-	// Type assertion to handle the TypeScript index error
-	// Cast to unknown first and then to our BangsMap type
-	const selectedBang = (bangs as unknown as BangsMap)[bangCandidate]
+	// 1) Try to extract a bang command
+	const bangMatch = BANG_EXTRACT_RE.exec(query)
 
+	if (bangMatch && bangMatch[1]) {
+		// A bang was explicitly found
+		bangKey = bangMatch[1].toLowerCase()
+		// Clean the query by removing the first bang and any trailing space
+		remainingQuery = query.replace(BANG_CLEAN_RE, '').trim()
+	} else {
+		// No bang found, or invalid bang match; default to 'g'
+		bangKey = 'g'
+		remainingQuery = query.trim() // The entire query is the search term, avoid unnecessary regex replace
+	}
+
+	// 2) Look up the bang configuration
+	const selectedBang = (bangs as unknown as BangsMap)[bangKey]
 	if (!selectedBang) {
+		// This handles cases where the extracted bang isn't in the map,
+		// or if the default 'g' itself is somehow missing.
 		return null
 	}
 
-	// Remove the first bang from the query
-	const cleanQuery = query.replace(/!\S+\s*/i, '').trim()
+	// 3) Encode the search query, fixing URL-encoded slashes inline
+	const encodedQuery = encodeURIComponent(remainingQuery).replace(/%2F/g, '/')
 
-	// Format of the url is:
-	// https://www.google.com/search?q={{{s}}}
-	const searchUrl = selectedBang.u.replace(
-		'{{{s}}}',
-		// Replace %2F with / to fix formats like "!ghr+t3dotgg/unduck"
-		encodeURIComponent(cleanQuery).replace(/%2F/g, '/')
-	)
+	// 4) Interpolate the encoded query into the bang's URL template
+	let searchUrl: string
+	if (bangKey === 'g') {
+		// Optimize for the default Google search case
+		searchUrl = 'https://google.com/search?q=' + encodedQuery
+	} else {
+		searchUrl = selectedBang.u.replace('{{{s}}}', encodedQuery)
+	}
 
 	return searchUrl
 }

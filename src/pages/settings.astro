@@ -1,17 +1,147 @@
 ---
 import Layout from '../layouts/Layout.astro'
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell, TableCaption } from '../components/ui/table'
+import SettingsIcon from '../images/settings.svg'
 
 const SITE_TITLE = 'Settings - bangs.gg'
+
+// Mock data for bangs
+const mockBangs = [
+	{
+		s: 'Glosbe (Arabic-English)',
+		t: 'garen',
+		u: 'https://glosbe.com/ar/en/{{{s}}}',
+		c: 'Research/Reference (words)'
+	},
+	{
+		s: 'Google AR',
+		t: 'gar',
+		u: 'https://www.google.com.ar/search?q={{{s}}}&meta=&aq=f&aqi=g10&aql=&gs_rfai=',
+		c: 'Online Services/Google'
+	},
+	{
+		s: 'Garoa Hacker Clube',
+		t: 'garoa',
+		u: 'https://garoa.net.br/w/index.php?search={{{s}}}',
+		c: 'Tech/Blogs'
+	},
+	{
+		s: 'Google Austria',
+		t: 'g.at',
+		u: 'https://www.google.at/#q={{{s}}}',
+		c: 'Online Services/Search'
+	},
+	{
+		s: 'Gatherer',
+		t: 'gatherer',
+		u: 'http://gatherer.wizards.com/Pages/Search/Default.aspx?name=+[{{{s}}}]',
+		c: 'Entertainment/Games (specific)'
+	}
+]
 ---
 
 <Layout title={SITE_TITLE}>
 	<div class="mx-auto max-w-[800px] px-4 py-8">
-		<div class="mb-8 flex items-center justify-center">
-			<h1 class="text-2xl font-semibold">Settings</h1>
+		<div class="mb-8 flex items-center justify-center gap-2">
+			<SettingsIcon class="h-6 w-6" />
+			<h1 class="text-2xl font-semibold">Redirect Settings</h1>
 		</div>
 
 		<div class="rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
-			<p class="text-center text-gray-600 dark:text-gray-400">No settings available yet</p>
+			<h2 class="mb-4 text-xl font-medium">Bang Configuration</h2>
+			<p class="mb-4 text-gray-600 dark:text-gray-400">
+				Customize the bangs used for search redirection. These search shortcuts can be triggered by using the syntax
+				"!bang search_term".
+			</p>
+
+			<div class="overflow-x-auto">
+				<Table>
+					<TableCaption>List of bangs customized</TableCaption>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Bang</TableHead>
+							<TableHead>Name</TableHead>
+							<TableHead class="w-[100px]"></TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{
+							mockBangs.map((bang) => (
+								<TableRow>
+									<TableCell>!{bang.t}</TableCell>
+									<TableCell>{bang.s}</TableCell>
+									<TableCell>
+										<div class="flex space-x-2">
+											<button
+												class="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+												title="Edit"
+											>
+												<svg
+													xmlns="http://www.w3.org/2000/svg"
+													width="16"
+													height="16"
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="2"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												>
+													<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+													<path d="m15 5 4 4" />
+												</svg>
+											</button>
+											<button
+												class="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
+												title="Delete"
+											>
+												<svg
+													xmlns="http://www.w3.org/2000/svg"
+													width="16"
+													height="16"
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="2"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												>
+													<path d="M3 6h18" />
+													<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+													<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+												</svg>
+											</button>
+										</div>
+									</TableCell>
+								</TableRow>
+							))
+						}
+					</TableBody>
+				</Table>
+			</div>
 		</div>
 	</div>
+
+	<script>
+		document.addEventListener('DOMContentLoaded', () => {
+			// Add event listeners to action buttons
+			document.querySelectorAll('button[title="Edit"]').forEach((btn) => {
+				btn.addEventListener('click', function (this: HTMLElement) {
+					const row = this.closest('tr')
+					const bangName = row?.querySelector('td:nth-child(2)')?.textContent || ''
+					alert(`Edit functionality for: ${bangName}`)
+				})
+			})
+
+			document.querySelectorAll('button[title="Delete"]').forEach((btn) => {
+				btn.addEventListener('click', function (this: HTMLElement) {
+					const row = this.closest('tr')
+					const bangName = row?.querySelector('td:nth-child(2)')?.textContent || ''
+					if (confirm(`Are you sure you want to delete ${bangName}?`)) {
+						alert('Delete functionality would happen here.')
+					}
+				})
+			})
+		})
+	</script>
 </Layout>

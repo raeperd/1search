@@ -1,12 +1,17 @@
 // @ts-check
 import { defineConfig } from 'astro/config'
 import AstroPWA from '@vite-pwa/astro'
-
 import tailwindcss from '@tailwindcss/vite'
+import { fileURLToPath } from 'url'
+import path from 'path'
+import react from '@astrojs/react'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // https://astro.build/config
 export default defineConfig({
 	integrations: [
+		react(),
 		AstroPWA({
 			registerType: 'autoUpdate',
 			injectRegister: 'auto',
@@ -81,6 +86,11 @@ export default defineConfig({
 		optimizeDeps: {
 			// This helps with the large bangs.js file
 			exclude: []
+		},
+		resolve: {
+			alias: {
+				'@': path.resolve(__dirname, './src')
+			}
 		}
 	}
 })

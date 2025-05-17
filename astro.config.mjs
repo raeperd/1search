@@ -69,7 +69,7 @@ export default defineConfig({
 				maximumFileSizeToCacheInBytes: 3 * 1024 * 1024
 			},
 			srcDir: 'src',
-			filename: 'sw.js',
+			filename: 'sw.ts',
 			includeAssets: ['favicon.ico', '*.svg'],
 			// Add a manual navigation fallback
 			workbox: {

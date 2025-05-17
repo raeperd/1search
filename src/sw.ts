@@ -1,9 +1,13 @@
+/// <reference lib="webworker" />
+/// <reference path="./sw-types.d.ts" />
+
 // Direct import of the bangs data
 import { bangs } from './data/bangs.js'
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching'
 
-// Use with precache injection
-self.addEventListener('message', (event) => {
+// Message event handling
+// @ts-ignore - ExtendableMessageEvent type is defined in sw-types.d.ts
+self.addEventListener('message', (event: ExtendableMessageEvent) => {
 	if (event.data && event.data.type === 'SKIP_WAITING') {
 		self.skipWaiting()
 	}
@@ -13,10 +17,12 @@ self.addEventListener('message', (event) => {
 cleanupOutdatedCaches()
 
 // Precache static assets
+// @ts-ignore - self.__WB_MANIFEST is injected by workbox at build time
 precacheAndRoute(self.__WB_MANIFEST)
 
 // Handle bang redirections
-self.addEventListener('fetch', (event) => {
+// @ts-ignore - FetchEvent type is defined in sw-types.d.ts
+self.addEventListener('fetch', (event: FetchEvent) => {
 	const url = new URL(event.request.url)
 
 	// Only handle navigation requests from our origin with query parameter 'q'
@@ -32,10 +38,13 @@ self.addEventListener('fetch', (event) => {
 	}
 })
 
-function getBangRedirectUrl(query) {
+function getBangRedirectUrl(query: string): string | null {
 	const match = query.match(/!(\S+)/i)
 	const bangCandidate = match ? match[1].toLowerCase() : 'g'
-	const selectedBang = bangs[bangCandidate]
+
+	// Type assertion to handle the TypeScript index error
+	// Cast to unknown first and then to our BangsMap type
+	const selectedBang = (bangs as unknown as BangsMap)[bangCandidate]
 
 	if (!selectedBang) {
 		return null

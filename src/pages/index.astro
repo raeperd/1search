@@ -2,7 +2,6 @@
 import Layout from '../layouts/Layout.astro'
 import '../styles/global.css'
 import ReloadPrompt from '../components/ReloadPrompt.astro'
-import Settings from '../images/settings.svg'
 import Clipboard from '../images/clipboard.svg'
 import ClipboardCheck from '../images/clipboard-check.svg'
 
@@ -17,15 +16,7 @@ const SITE_TITLE = 'bangs.gg - Better Bang Search'
 	</script>
 	<script src="../scripts/redirect.js"></script>
 
-	<div class="absolute top-4 right-4">
-		<a
-			href="/settings"
-			class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-700 p-2 transition-colors hover:bg-gray-600"
-		>
-			<Settings fill="white" />
-		</a>
-	</div>
-	<main class="flex h-screen flex-col items-center justify-center">
+	<main class="flex flex-col items-center justify-center py-12">
 		<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-gray-800">
 			<h1 class="mb-4 text-4xl text-gray-800 dark:text-gray-200">bangs.gg</h1>
 			<p class="mb-6">
@@ -58,21 +49,6 @@ const SITE_TITLE = 'bangs.gg - Better Bang Search'
 				</button>
 			</div>
 		</div>
-		<footer class="mt-8 max-w-lg p-4 text-center text-sm text-gray-600 dark:text-gray-400">
-			<p class="m-0 inline-flex items-center gap-1">
-				Built by <a
-					href="https://github.com/raeperd"
-					target="_blank"
-					class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
-					>raeperd</a
-				>, inspired by <a
-					href="https://github.com/t3dotgg/unduck"
-					target="_blank"
-					class="text-blue-800 underline transition-colors hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
-					>unduck</a
-				>
-			</p>
-		</footer>
 	</main>
 
 	<script>

@@ -1,4 +1,4 @@
-# bangs.gg
+# 1search
 
 A faster alternative to Kagi's bang redirects. This project provides quick access to all of Kagi's bangs without the overhead of going through Kagi's search page first.
 
@@ -20,8 +20,8 @@ A faster alternative to Kagi's bang redirects. This project provides quick acces
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/raeperd/bangs.git
-cd bangs
+git clone https://github.com/raeperd/1search.git
+cd 1search
 ```
 
 2. Install dependencies:

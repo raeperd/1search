@@ -17,9 +17,9 @@ export default defineConfig({
 			registerType: 'autoUpdate',
 			injectRegister: 'auto',
 			manifest: {
-				name: 'Bangs',
-				short_name: 'Bangs',
-				description: 'Kagi bangs directory',
+				name: '1search',
+				short_name: '1search',
+				description: 'Better bang search alternative',
 				theme_color: '#4A90E2',
 				background_color: '#ffffff',
 				display: 'standalone',

@@ -1,11 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro'
-import '../styles/global.css'
-import ReloadPrompt from '../components/ReloadPrompt.astro'
-import Clipboard from '../images/clipboard.svg'
-import ClipboardCheck from '../images/clipboard-check.svg'
 
-const SITE_TITLE = '1search - Better Bang Search'
+const SITE_TITLE = '1search - Bang Search Support'
 ---
 
 <Layout title={SITE_TITLE}>
@@ -16,70 +12,87 @@ const SITE_TITLE = '1search - Better Bang Search'
 	</script>
 	<script src="../scripts/redirect.js"></script>
 
-	<main class="flex flex-col items-center justify-center py-12">
-		<div class="max-w-[600px] rounded-lg bg-white p-8 text-center shadow-md dark:bg-gray-800">
-			<h1 class="mb-4 text-4xl text-gray-800 dark:text-gray-200">1search</h1>
-			<p class="mb-6">
-				Kagi's bang redirects are too slow. Add the following URL as a custom search engine to your browser. Enables <a
-					href="https://help.kagi.com/kagi/features/bangs.html"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="text-blue-600 no-underline hover:underline dark:text-blue-400">all of Kagi's bangs.</a
-				>
-			</p>
-			<div class="my-6 flex w-full">
-				<input
-					type="text"
-					id="searchUrl"
-					class="flex-1 rounded-l-md border border-gray-300 px-3 py-3 text-base dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-					value=""
-					readonly
-				/>
-				<button
-					id="copyButton"
-					class="flex cursor-pointer items-center justify-center rounded-r-md border-none bg-blue-600 px-3 py-3 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
-					aria-label="Copy to clipboard"
-				>
-					<span class="clipboard-icon">
-						<Clipboard class="h-5 w-5" />
-					</span>
-					<span class="clipboard-check-icon hidden">
-						<ClipboardCheck class="h-5 w-5" />
-					</span>
-				</button>
+	<div
+		class="group/design-root relative flex size-full min-h-[calc(100vh-80px)] flex-col items-center justify-start overflow-x-hidden p-4 pt-[15vh] sm:pt-[18vh] md:pt-[20vh]"
+	>
+		<div class="w-full max-w-sm sm:max-w-md md:max-w-lg lg:max-w-xl">
+			<div class="flex flex-col items-center">
+				<h1 class="mb-4 text-3xl font-bold text-slate-800 sm:text-4xl md:text-5xl">
+					<span class="text-blue-500">1</span>search
+				</h1>
+				<div class="relative w-full">
+					<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 sm:pl-4">
+						<span class="material-icons text-xl text-slate-400 sm:text-2xl">search</span>
+					</div>
+					<input
+						id="searchInput"
+						class="h-12 w-full rounded-full border border-slate-300 bg-white py-3 pr-12 pl-10 text-base text-slate-700 placeholder-slate-400 shadow-lg transition-all outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 sm:h-14 sm:pr-16 sm:pl-12 sm:text-lg [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+						placeholder="Search with bangs"
+						type="search"
+					/>
+					<button
+						id="searchButton"
+						class="absolute inset-y-0 right-0 flex items-center pr-3 text-blue-500 transition-colors hover:text-blue-600 sm:pr-4"
+					>
+						<span class="material-icons text-xl sm:text-2xl">arrow_forward</span>
+					</button>
+				</div>
+				<p class="mt-3 px-2 text-center text-xs text-slate-500 sm:text-sm">
+					Type your bang and query, then press Enter.
+				</p>
+			</div>
+			<div class="mt-6 hidden rounded-xl bg-white/70 p-4 shadow-lg backdrop-blur-md sm:mt-10 sm:p-6" id="searchHistory">
+				<h2 class="mb-3 text-base font-semibold text-slate-700 sm:text-lg">Search History</h2>
+				<ul class="space-y-2">
+					<li class="cursor-pointer text-sm text-slate-600 hover:text-blue-500 sm:text-base">!yt funny cat videos</li>
+					<li class="cursor-pointer text-sm text-slate-600 hover:text-blue-500 sm:text-base">!w Atomic Habits</li>
+					<li class="cursor-pointer text-sm text-slate-600 hover:text-blue-500 sm:text-base">!a Node.js</li>
+				</ul>
 			</div>
 		</div>
-	</main>
+	</div>
 
 	<script>
 		document.addEventListener('DOMContentLoaded', () => {
-			const urlInput = document.getElementById('searchUrl') as HTMLInputElement
-			if (urlInput) {
-				urlInput.value = `${window.location.origin}?q=%s`
+			const searchInput = document.getElementById('searchInput') as HTMLInputElement
+			const searchButton = document.getElementById('searchButton') as HTMLButtonElement
+
+			// Handle responsive placeholder text
+			function updatePlaceholder() {
+				if (searchInput) {
+					if (window.innerWidth >= 640) {
+						// sm breakpoint
+						searchInput.placeholder = 'Search with bangs (e.g., !g your query)'
+					} else {
+						searchInput.placeholder = 'Search with bangs'
+					}
+				}
 			}
 
-			const copyButton = document.getElementById('copyButton')
-			if (!copyButton) return
+			// Set initial placeholder
+			updatePlaceholder()
 
-			const clipboardIcon = copyButton.querySelector('.clipboard-icon')
-			const clipboardCheckIcon = copyButton.querySelector('.clipboard-check-icon')
+			// Update placeholder on resize
+			window.addEventListener('resize', updatePlaceholder)
 
-			if (!clipboardIcon || !clipboardCheckIcon || !urlInput) return
+			function handleSearch() {
+				const query = searchInput.value.trim()
+				if (query) {
+					const urlParams = new URLSearchParams()
+					urlParams.set('q', query)
+					window.location.href = `${window.location.origin}?${urlParams.toString()}`
+				}
+			}
 
-			copyButton.addEventListener('click', async () => {
-				await navigator.clipboard.writeText(urlInput.value)
+			if (searchInput && searchButton) {
+				searchInput.addEventListener('keypress', (e) => {
+					if (e.key === 'Enter') {
+						handleSearch()
+					}
+				})
 
-				// Show check icon
-				clipboardIcon.classList.add('hidden')
-				clipboardCheckIcon.classList.remove('hidden')
-
-				setTimeout(() => {
-					// Switch back to clipboard icon
-					clipboardIcon.classList.remove('hidden')
-					clipboardCheckIcon.classList.add('hidden')
-				}, 2000)
-			})
+				searchButton.addEventListener('click', handleSearch)
+			}
 		})
 	</script>
-	<ReloadPrompt />
 </Layout>

@@ -170,25 +170,27 @@ const realBangs = Object.entries(bangs).map(([t, bangData]: [string, any]) => ({
 ---
 
 <Layout title={SITE_TITLE}>
-	<div class="mx-auto max-w-[800px] px-4 py-8">
-		<div class="mb-8 flex items-center justify-center gap-2">
-			<SettingsIcon class="h-6 w-6" />
-			<h1 class="text-2xl font-semibold">Settings</h1>
-		</div>
+	<div class="group/design-root relative flex size-full min-h-[calc(100vh-80px)] flex-col overflow-x-hidden p-4">
+		<div class="mx-auto max-w-[800px] px-4 py-8">
+			<div class="mb-8 flex items-center justify-center gap-2">
+				<span class="material-icons text-slate-600" style="font-size: 28px;">settings</span>
+				<h1 class="text-3xl font-bold text-slate-800">Settings</h1>
+			</div>
 
-		<div class="mb-8 rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
-			<h2 class="mb-4 text-xl font-medium">Custom Bangs</h2>
-			<p class="mb-4 text-gray-600 dark:text-gray-400">
-				Customize your search shortcuts (bangs) for quick access to different websites. Use them by typing !bang
-				followed by your search term. Any custom bangs you add here will override the default ones.
-			</p>
-			<DataTable client:load data={mockBangs} showActions={true} />
-		</div>
+			<div class="mb-8 rounded-xl bg-white/70 p-6 shadow-lg backdrop-blur-md">
+				<h2 class="mb-4 text-xl font-semibold text-slate-700">Custom Bangs</h2>
+				<p class="mb-4 text-slate-600">
+					Customize your search shortcuts (bangs) for quick access to different websites. Use them by typing !bang
+					followed by your search term. Any custom bangs you add here will override the default ones.
+				</p>
+				<DataTable client:load data={mockBangs} showActions={true} />
+			</div>
 
-		<div class="rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
-			<h2 class="mb-4 text-xl font-medium">All Available Bangs</h2>
-			<p class="mb-4 text-gray-600 dark:text-gray-400">Complete list of all available bangs for search redirection.</p>
-			<DataTable client:load data={realBangs} showActions={false} />
+			<div class="rounded-xl bg-white/70 p-6 shadow-lg backdrop-blur-md">
+				<h2 class="mb-4 text-xl font-semibold text-slate-700">All Available Bangs</h2>
+				<p class="mb-4 text-slate-600">Complete list of all available bangs for search redirection.</p>
+				<DataTable client:load data={realBangs} showActions={false} />
+			</div>
 		</div>
 	</div>
 </Layout>

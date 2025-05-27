@@ -65,7 +65,8 @@ export default defineConfig({
 			filename: 'sw.ts',
 			workbox: {
 				navigateFallback: '/',
-				globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}']
+				globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}'],
+				maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 // 5 MB limit
 			},
 			experimental: {
 				directoryAndTrailingSlashHandler: true

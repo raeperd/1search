@@ -14,13 +14,17 @@ export default defineConfig({
 	integrations: [
 		react(),
 		AstroPWA({
+			mode: 'production',
+			devOptions: {
+				enabled: true
+			},
 			registerType: 'autoUpdate',
 			injectRegister: 'auto',
 			manifest: {
 				name: '1search',
 				short_name: '1search',
 				description: 'Better bang search alternative',
-				theme_color: '#4A90E2',
+				theme_color: '#3b82f6',
 				background_color: '#ffffff',
 				display: 'standalone',
 				icons: [
@@ -58,36 +62,18 @@ export default defineConfig({
 					}
 				]
 			},
-			devOptions: {
-				enabled: true,
-				type: 'module'
-			},
-			strategies: 'injectManifest',
-			injectManifest: {
-				injectionPoint: undefined,
-				globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}'],
-				maximumFileSizeToCacheInBytes: 3 * 1024 * 1024
-			},
-			srcDir: 'src',
 			filename: 'sw.ts',
-			includeAssets: ['favicon.ico', '*.svg'],
-			// Add a manual navigation fallback
 			workbox: {
-				navigateFallback: '/'
+				navigateFallback: '/',
+				globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}']
+			},
+			experimental: {
+				directoryAndTrailingSlashHandler: true
 			}
 		})
 	],
 	vite: {
-		build: {
-			sourcemap: true,
-			assetsInlineLimit: 0 // Don't inline large assets
-		},
 		plugins: [tailwindcss()],
-		// Ensure large files are supported for the service worker
-		optimizeDeps: {
-			// This helps with the large bangs.js file
-			exclude: []
-		},
 		resolve: {
 			alias: {
 				'@': path.resolve(__dirname, './src')

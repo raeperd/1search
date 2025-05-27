@@ -1,4 +1,3 @@
-/// <reference lib="webworker" />
 /// <reference path="./sw-types.d.ts" />
 
 // Direct import of the bangs data

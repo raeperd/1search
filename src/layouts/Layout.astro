@@ -45,7 +45,19 @@ const {
 
 		<title>{title}</title>
 		{pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
-		<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+		<script>
+			import { registerSW } from 'virtual:pwa-register'
+
+			registerSW({
+				immediate: true,
+				onRegisteredSW(swScriptUrl) {
+					console.log('SW registered: ', swScriptUrl)
+				},
+				onOfflineReady() {
+					console.log('PWA application ready to work offline')
+				}
+			})
+		</script>
 		<style>
 			body {
 				font-family: 'Manrope', sans-serif;

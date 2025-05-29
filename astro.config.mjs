@@ -15,8 +15,11 @@ export default defineConfig({
 		react(),
 		AstroPWA({
 			mode: 'production',
+			strategies: 'injectManifest',
 			devOptions: {
-				enabled: true
+				type: 'module',
+				enabled: true,
+				navigateFallback: '/'
 			},
 			registerType: 'autoUpdate',
 			injectRegister: 'auto',
@@ -62,9 +65,11 @@ export default defineConfig({
 					}
 				]
 			},
-			filename: 'sw.ts',
-			workbox: {
-				navigateFallback: '/',
+			filename: 'sw.js',
+			srcDir: 'src',
+			injectManifest: {
+				swSrc: 'src/sw.ts',
+				swDest: 'dist/sw.js',
 				globPatterns: ['**/*.{css,js,html,svg,png,ico,txt}'],
 				maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 // 5 MB limit
 			},

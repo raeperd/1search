@@ -69,7 +69,7 @@ function getColumns(showActions: boolean): ColumnDef<Bang>[] {
 					</Button>
 				)
 			},
-			cell: ({ row }) => <div className="pl-3">!{row.getValue('t')}</div>
+			cell: ({ row }) => <div className="pl-3">1{row.getValue('t')}</div>
 		},
 		{
 			accessorKey: 'u',

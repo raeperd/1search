@@ -5,7 +5,7 @@ A faster alternative to Kagi's bang redirects. This project provides quick acces
 ## How It Works
 
 1. The project fetches the latest bang definitions from Kagi during build time
-2. When you use a bang (e.g., `!w cats`), it directly redirects you to the appropriate service (e.g., Wikipedia's search for "cats")
+2. When you use a bang (e.g., `1w cats`), it directly redirects you to the appropriate service (e.g., Wikipedia's search for "cats")
 3. No intermediate redirects = faster searches!
 
 ## Development
@@ -42,6 +42,16 @@ The development server will:
 - Generate the bangs data file in `src/data/bangs.js`
 - Start the Astro development server
 
+### Bang Pattern Support
+
+**For Users:** The interface shows and recommends the `1` pattern (e.g., `1g search term`).
+
+**For Developers:** The application supports both `1` and `!` patterns internally for compatibility:
+- `1g search term` ✅ 
+- `!g search term` ✅ (also works but not shown in UI)
+
+This dual support ensures compatibility with users familiar with traditional DuckDuckGo-style `!` bangs while promoting the cleaner `1` pattern in the interface.
+
 ### Build
 
 To build for production:
@@ -73,19 +83,19 @@ Add the following URL as a custom search engine in your browser:
 
 This implementation includes the following bangs:
 
-- `!g` - Google Search
-- `!gi` - Google Images
-- `!w` - Wikipedia
-- `!yt` - YouTube
-- `!gh` - GitHub Search
-- `!ghr` - GitHub Repository
-- `!r` - Reddit
-- `!a` - Amazon
-- `!maps` - Google Maps
-- `!npm` - npm
-- `!so` - Stack Overflow
-- `!twitter` or `!x` - Twitter/X
-- `!ddg` - DuckDuckGo
+- `1g` - Google Search
+- `1gi` - Google Images
+- `1w` - Wikipedia
+- `1yt` - YouTube
+- `1gh` - GitHub Search
+- `1ghr` - GitHub Repository
+- `1r` - Reddit
+- `1a` - Amazon
+- `1maps` - Google Maps
+- `1npm` - npm
+- `1so` - Stack Overflow
+- `1twitter` or `1x` - Twitter/X
+- `1ddg` - DuckDuckGo
 
 ## License
 

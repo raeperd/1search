@@ -19,6 +19,11 @@ cleanupOutdatedCaches()
 // @ts-ignore - self.__WB_MANIFEST is injected by workbox at build time
 precacheAndRoute(self.__WB_MANIFEST)
 
+// Force new cache for bangs data
+self.addEventListener('activate', () => {
+	self.clients.claim()
+})
+
 // Handle bang redirections
 // @ts-ignore - FetchEvent type is defined in sw-types.d.ts
 self.addEventListener('fetch', (event: FetchEvent) => {
@@ -37,9 +42,9 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	}
 })
 
-// Pre-compiled regex patterns for bang extraction and cleaning
-const BANG_EXTRACT_RE = /!([a-z0-9+\-_\/]+)/i // Extract bang command
-const BANG_CLEAN_RE = /![a-z0-9+\-_\/]+\s*/i // Remove the first bang and following whitespace
+// Pre-compiled regex patterns for bang extraction and cleaning - support both 1 and ! patterns
+const BANG_EXTRACT_RE = /(?:1|!)([a-z0-9+\-_\/]+)/i // Extract bang command with either 1 or ! prefix
+const BANG_CLEAN_RE = /(?:1|!)[a-z0-9+\-_\/]+\s*/i // Remove the first bang (1 or !) and following whitespace
 
 function getBangRedirectUrl(query: string): string | null {
 	let bangKey: string

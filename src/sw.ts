@@ -46,6 +46,15 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 const BANG_EXTRACT_RE = /(?:\/|!)([a-z0-9+\-_]+)/i // Extract bang command with either / or ! prefix
 const BANG_CLEAN_RE = /(?:\/|!)[a-z0-9+\-_]+\s*/i // Remove the first bang (/ or !) and following whitespace
 
+// Hardcoded bangs to check before BangsMap lookup
+const HARDCODED_BANGS: Record<string, string> = {
+	y: 'https://www.youtube.com/results?search_query={{{s}}}',
+	ㅋ: 'https://www.coupang.com/np/search?component=&q={{{s}}}',
+	ㄴ: 'https://search.naver.com/search.naver?query={{{s}}}',
+	ㄴㅁ: 'https://map.naver.com/p/search/{{{s}}}',
+	ㅋㅁ: 'https://map.kakao.com/?q={{{s}}}'
+}
+
 function getBangRedirectUrl(query: string): string | null {
 	let bangKey: string
 	let remainingQuery: string
@@ -64,7 +73,16 @@ function getBangRedirectUrl(query: string): string | null {
 		remainingQuery = query.trim() // The entire query is the search term, avoid unnecessary regex replace
 	}
 
-	// 2) Look up the bang configuration
+	// 2) Check hardcoded bangs first
+	const hardcodedBangUrl = HARDCODED_BANGS[bangKey]
+	if (hardcodedBangUrl) {
+		// 3) Encode the search query, fixing URL-encoded slashes inline
+		const encodedQuery = encodeURIComponent(remainingQuery).replace(/%2F/g, '/')
+		// 4) Interpolate the encoded query into the hardcoded bang's URL template
+		return hardcodedBangUrl.replace('{{{s}}}', encodedQuery)
+	}
+
+	// 3) Look up the bang configuration in BangsMap (existing logic)
 	const selectedBang = (bangs as unknown as BangsMap)[bangKey]
 	if (!selectedBang) {
 		// This handles cases where the extracted bang isn't in the map,
@@ -72,10 +90,10 @@ function getBangRedirectUrl(query: string): string | null {
 		return null
 	}
 
-	// 3) Encode the search query, fixing URL-encoded slashes inline
+	// 4) Encode the search query, fixing URL-encoded slashes inline
 	const encodedQuery = encodeURIComponent(remainingQuery).replace(/%2F/g, '/')
 
-	// 4) Interpolate the encoded query into the bang's URL template
+	// 5) Interpolate the encoded query into the bang's URL template
 	let searchUrl: string
 	if (bangKey === 'g') {
 		// Optimize for the default Google search case

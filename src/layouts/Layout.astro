@@ -3,6 +3,7 @@ import '../styles/global.css'
 import { pwaInfo } from 'virtual:pwa-info'
 import ReloadPrompt from '../components/ReloadPrompt.astro'
 import Settings from '../images/settings.svg'
+import Posthog from '../components/posthog.astro'
 
 export interface Props {
 	title: string
@@ -58,6 +59,7 @@ const {
 				}
 			})
 		</script>
+		<Posthog />
 		<style>
 			body {
 				font-family: 'Manrope', sans-serif;

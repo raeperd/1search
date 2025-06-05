@@ -43,8 +43,8 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 })
 
 // Pre-compiled regex patterns for bang extraction and cleaning - support both / and ! patterns
-const BANG_EXTRACT_RE = /(?:\/|!)([a-z0-9+\-_]+)/i // Extract bang command with either / or ! prefix
-const BANG_CLEAN_RE = /(?:\/|!)[a-z0-9+\-_]+\s*/i // Remove the first bang (/ or !) and following whitespace
+const BANG_EXTRACT_RE = /(?:\/|!)([\w\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]+)/i // Extract bang command with either / or ! prefix, alphanumeric and Korean characters only
+const BANG_CLEAN_RE = /(?:\/|!)[\w\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]+\s*/i // Remove the first bang (/ or !) and following whitespace, alphanumeric and Korean characters only
 
 // Hardcoded bangs to check before BangsMap lookup
 const HARDCODED_BANGS: Record<string, string> = {

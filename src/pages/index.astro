@@ -74,9 +74,43 @@ import EnterIcon from "../enter.svg";
     const input = document.getElementById("search-input") as HTMLInputElement;
     const button = document.getElementById("search-button") as HTMLButtonElement;
 
-    const handleUpdatePlaceholder = () => {
-      input.placeholder = window.innerWidth < 640 ? "Search anywhere" : "Search anywhere (try !g for Google)";
+    // Typing animation
+    const examples = ["!g google stocks", "!yt how to start youtube", "!gh javascript frameworks"];
+    let queryIndex = 0,
+      charIndex = 0,
+      isDeleting = false,
+      isWaiting = false;
+
+    const getBase = () => (window.innerWidth < 640 ? "Try " : "Try search ");
+
+    const typeWriter = () => {
+      const base = getBase(),
+        query = examples[queryIndex],
+        text = base + query,
+        minLen = base.length;
+
+      if (isWaiting)
+        return setTimeout(() => {
+          isWaiting = false;
+          isDeleting = true;
+          typeWriter();
+        }, 2000);
+
+      if (isDeleting) {
+        input.placeholder = text.substring(0, --charIndex);
+        if (charIndex <= minLen) {
+          isDeleting = false;
+          queryIndex = (queryIndex + 1) % examples.length;
+          charIndex = minLen;
+        }
+        setTimeout(typeWriter, 50);
+      } else {
+        input.placeholder = text.substring(0, ++charIndex);
+        if (charIndex === text.length) isWaiting = true;
+        setTimeout(typeWriter, 100);
+      }
     };
+
     const handleSearch = () => {
       const query = input.value.trim();
       if (!query) return;
@@ -84,9 +118,9 @@ import EnterIcon from "../enter.svg";
     };
 
     input.focus();
-    handleUpdatePlaceholder();
+    charIndex = getBase().length;
+    setTimeout(typeWriter, 1000);
 
-    window.addEventListener("resize", handleUpdatePlaceholder);
     button.addEventListener("click", handleSearch);
     input.addEventListener("keydown", (e) => {
       if (input.value.trim()) {

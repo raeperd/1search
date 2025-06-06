@@ -6,7 +6,6 @@ import {
   UserButton,
   SignInButton,
 } from "@clerk/astro/components";
-import { PricingTable } from "@clerk/astro/components";
 ---
 
 <html lang="en">
@@ -17,47 +16,39 @@ import { PricingTable } from "@clerk/astro/components";
     <meta name="generator" content={Astro.generator} />
     <title>Astro</title>
   </head>
-  <body class="bg-gray-100 min-h-screen flex items-center justify-center">
-    <div class="bg-white rounded-lg shadow-lg p-8 max-w-md w-full mx-4">
-      <header class="mb-6">
-        <nav class="flex justify-end mb-4">
-          <SignedIn isStatic={true}>
-            <UserButton />
-          </SignedIn>
-        </nav>
-        <h1 class="text-3xl font-bold text-gray-900 mb-4 text-center">
-          Welcome to Astro
+  <body class="bg-gray-100 min-h-screen">
+    <header class="fixed top-0 left-0 right-0 bg-white shadow-md z-50">
+      <nav
+        class="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 max-w-7xl mx-auto"
+      >
+        <a
+          href="/"
+          class="hover:opacity-80 transition-opacity duration-200 text-3xl font-bold text-slate-800"
+        >
+          <span class="text-blue-500">1</span>search
+        </a>
+        <SignedIn isStatic={true}>
+          <UserButton />
+        </SignedIn>
+        <SignedOut isStatic={true}>
+          <div class="flex justify-center">
+            <SignInButton
+              mode="modal"
+              class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition-colors duration-200"
+            >
+              Sign In
+            </SignInButton>
+          </div>
+        </SignedOut>
+      </nav>
+    </header>
+
+    <main class="pt-20 min-h-screen flex items-center justify-center">
+      <div class="bg-white rounded-lg shadow-lg p-8 max-w-md w-full mx-4">
+        <h1 class="text-3xl font-bold text-gray-900 mb-6 text-center">
+          Welcome to 1search
         </h1>
-      </header>
-
-      <SignedOut isStatic={true}>
-        <p class="text-gray-600 text-center mb-6">
-          Your Astro project is now configured with Tailwind CSS v4 and Clerk
-          authentication!
-        </p>
-        <div class="flex justify-center">
-          <SignInButton
-            mode="modal"
-            class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded transition-colors duration-200"
-          >
-            Sign In
-          </SignInButton>
-        </div>
-      </SignedOut>
-
-      <SignedIn isStatic={true}>
-        <p class="text-gray-600 text-center mb-6">
-          Welcome back! You're successfully signed in with Clerk authentication.
-        </p>
-        <div class="flex justify-center">
-          <button
-            class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition-colors duration-200"
-          >
-            Dashboard
-          </button>
-        </div>
-      </SignedIn>
-    </div>
-    <PricingTable />
+      </div>
+    </main>
   </body>
 </html>

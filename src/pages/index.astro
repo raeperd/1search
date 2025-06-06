@@ -58,17 +58,34 @@ import EnterIcon from "../enter.svg";
     </main>
   </body>
   <script>
+    import { redirectURLFrom } from "../lib/search";
+
     const input = document.getElementById("search-input") as HTMLInputElement;
-    const updatePlaceholder = () => {
+    const button = document.getElementById("search-button") as HTMLButtonElement;
+
+    const handleUpdatePlaceholder = () => {
       input.placeholder = window.innerWidth < 640 ? "Search anywhere" : "Search anywhere (try !g for Google)";
     };
+    const handleSearch = () => {
+      const query = input.value.trim();
+      if (!query) return;
+      const redirectURL = redirectURLFrom(query);
+      if (redirectURL) {
+        window.location.href = redirectURL;
+      } else {
+        console.log("ℹ️ No redirect - query didn't match bang pattern or bang not found");
+      }
+    };
 
-    updatePlaceholder();
+    handleUpdatePlaceholder();
 
-    window.addEventListener("resize", updatePlaceholder);
-    input.addEventListener("input", () => {
-      const button = document.getElementById("search-button") as HTMLButtonElement;
-      button.disabled = !input.value.trim();
+    window.addEventListener("resize", handleUpdatePlaceholder);
+    button.addEventListener("click", handleSearch);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        handleSearch();
+      }
     });
+    input.addEventListener("input", () => (button.disabled = !input.value.trim()));
   </script>
 </html>

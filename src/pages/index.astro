@@ -10,13 +10,24 @@ import EnterIcon from "../enter.svg";
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
-    <title>Astro</title>
+    <title>{import.meta.env.DEV ? "[DEV] 1search" : "1search"}</title>
+    <meta
+      name="description"
+      content="1search is a search engine that allows you to search the web with a single search."
+    />
   </head>
   <body class="bg-gradient-to-br from-blue-200 via-blue-50 to-white min-h-screen">
     <header class="fixed top-0 left-0 right-0">
       <nav class="flex items-center justify-between px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl mx-auto">
-        <a href="/" class="hover:opacity-80 text-3xl font-bold text-slate-800">
+        <a href="/" class="hover:opacity-80 text-3xl font-bold text-slate-800 relative">
           <span class="text-blue-500">1</span>search
+          {
+            import.meta.env.DEV && (
+              <span class="absolute -top-1 -right-8 bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full font-normal">
+                DEV
+              </span>
+            )
+          }
         </a>
         <SignedIn isStatic={true}>
           <UserButton />

@@ -72,6 +72,7 @@ import EnterIcon from "../enter.svg";
       window.location.href = `/search?q=${encodeURIComponent(query)}`;
     };
 
+    input.focus();
     handleUpdatePlaceholder();
 
     window.addEventListener("resize", handleUpdatePlaceholder);

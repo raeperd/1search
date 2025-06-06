@@ -58,7 +58,7 @@ import EnterIcon from "../enter.svg";
     </main>
   </body>
   <script>
-    import { redirectURLFrom } from "../lib/search";
+    import { prefetch } from "astro:prefetch";
 
     const input = document.getElementById("search-input") as HTMLInputElement;
     const button = document.getElementById("search-button") as HTMLButtonElement;
@@ -69,12 +69,7 @@ import EnterIcon from "../enter.svg";
     const handleSearch = () => {
       const query = input.value.trim();
       if (!query) return;
-      const redirectURL = redirectURLFrom(query);
-      if (redirectURL) {
-        window.location.href = redirectURL;
-      } else {
-        console.log("ℹ️ No redirect - query didn't match bang pattern or bang not found");
-      }
+      window.location.href = `/search?q=${encodeURIComponent(query)}`;
     };
 
     handleUpdatePlaceholder();
@@ -82,6 +77,9 @@ import EnterIcon from "../enter.svg";
     window.addEventListener("resize", handleUpdatePlaceholder);
     button.addEventListener("click", handleSearch);
     input.addEventListener("keydown", (e) => {
+      if (input.value.trim()) {
+        prefetch("/search");
+      }
       if (e.key === "Enter") {
         handleSearch();
       }

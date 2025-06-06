@@ -1,9 +1,5 @@
 import bangs from "./bangs.json";
 
-// Pre-compiled regex patterns for bang extraction and cleaning - support both / and ! patterns
-const BANG_EXTRACT_RE = /(?:\/|!)([\w\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]+)/i;
-const BANG_CLEAN_RE = /(?:\/|!)[\w\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]+\s*/i;
-
 const bangsMap = new Map<string, string>([
   ...bangs.map((bang): [string, string] => [bang.t, bang.u]),
   ["y", "https://www.youtube.com/results?search_query={{{s}}}"],
@@ -19,23 +15,19 @@ export function redirectURLFrom(input: string): string | null {
     return null;
   }
 
-  let bangKey: string;
-  let remainingQuery: string;
+  const words = query.split(/\s+/);
+  let bangKey = "g";
+  let searchTerm = query;
 
-  const bangMatch = BANG_EXTRACT_RE.exec(query);
-  if (bangMatch && bangMatch[1]) {
-    bangKey = bangMatch[1].toLowerCase();
-    remainingQuery = query.replace(BANG_CLEAN_RE, "").trim();
-  } else {
-    bangKey = "g";
-    remainingQuery = query.trim();
+  if (words[0]?.startsWith("!")) {
+    bangKey = words[0].slice(1).toLowerCase();
+    searchTerm = words.slice(1).join(" ");
+  } else if (words.length > 1 && words[words.length - 1].startsWith("!")) {
+    bangKey = words[words.length - 1].slice(1).toLowerCase();
+    searchTerm = words.slice(0, -1).join(" ");
   }
 
-  const bangUrl = bangsMap.get(bangKey);
-  if (!bangUrl) {
-    return null;
-  }
-
-  const encodedQuery = encodeURIComponent(remainingQuery).replace(/%2F/g, "/");
-  return bangUrl.replace("{{{s}}}", encodedQuery);
+  const bangUrl = bangsMap.get(bangKey) || "https://google.com/search?q={{{s}}}";
+  if (!searchTerm.trim()) return bangUrl.slice(0, bangUrl.indexOf("/", "https://".length)); // redirect to domain if no search term
+  return bangUrl.replace("{{{s}}}", encodeURIComponent(searchTerm).replace(/%2F/g, "/"));
 }

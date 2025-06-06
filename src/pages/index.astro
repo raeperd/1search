@@ -6,6 +6,7 @@ import {
   UserButton,
   SignInButton,
 } from "@clerk/astro/components";
+import EnterIcon from "../enter.svg";
 ---
 
 <html lang="en">
@@ -16,7 +17,9 @@ import {
     <meta name="generator" content={Astro.generator} />
     <title>Astro</title>
   </head>
-  <body class="bg-gray-100 min-h-screen">
+  <body
+    class="bg-gradient-to-br from-blue-200 via-blue-50 to-white min-h-screen"
+  >
     <header class="fixed top-0 left-0 right-0 bg-white shadow-md z-50">
       <nav
         class="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 max-w-7xl mx-auto"
@@ -43,12 +46,38 @@ import {
       </nav>
     </header>
 
-    <main class="pt-20 min-h-screen flex items-center justify-center">
-      <div class="bg-white rounded-lg shadow-lg p-8 max-w-md w-full mx-4">
+    <main class="min-h-screen">
+      <div class="rounded-lg p-8 pt-70 max-w-2xl w-full mx-auto mt-20">
         <h1 class="text-3xl font-bold text-gray-900 mb-6 text-center">
-          Welcome to 1search
+          You only need <span class="text-blue-500">1</span>search
         </h1>
+        <div class="relative">
+          <input
+            class="w-full h-14 pl-12 pr-4 py-3 text-lg text-slate-700 bg-white border border-slate-300 rounded-full shadow-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all placeholder-slate-400 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+            placeholder="Search anywhere (try !g for Google)"
+            type="search"
+          />
+          <button
+            class="absolute inset-y-0 right-1 pr-3 flex items-center text-blue-500 hover:text-blue-600 transition-colors"
+          >
+            <EnterIcon />
+          </button>
+        </div>
       </div>
     </main>
   </body>
+  <script>
+    const updatePlaceholder = () => {
+      const input = document.querySelector(
+        'input[type="search"]'
+      ) as HTMLInputElement;
+      if (input)
+        input.placeholder =
+          window.innerWidth < 640
+            ? "Search anywhere"
+            : "Search anywhere (try !g for Google)";
+    };
+    updatePlaceholder();
+    window.addEventListener("resize", updatePlaceholder);
+  </script>
 </html>

@@ -1,0 +1,48 @@
+---
+const { title, description } = Astro.props;
+import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/astro/components";
+import "../styles/global.css";
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+  </head>
+  <body class="bg-gradient-to-br from-blue-200 via-blue-50 to-white min-h-screen">
+    <header class="fixed top-0 left-0 right-0">
+      <nav class="flex items-center justify-between px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl mx-auto">
+        <a href="/" class="hover:opacity-80 text-3xl font-bold text-slate-800 relative">
+          <span class="text-blue-500">1</span>search
+          {
+            import.meta.env.DEV && (
+              <span class="absolute -top-1 -right-8 bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full font-normal">
+                DEV
+              </span>
+            )
+          }
+        </a>
+        <SignedIn isStatic={true}>
+          <UserButton />
+        </SignedIn>
+        <SignedOut isStatic={true}>
+          <div class="flex justify-center">
+            <SignInButton
+              mode="modal"
+              class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-2xl transition-colors duration-200 cursor-pointer"
+            >
+              Sign In
+            </SignInButton>
+          </div>
+        </SignedOut>
+      </nav>
+    </header>
+    <main class="min-h-screen">
+      <slot />
+    </main>
+  </body>
+</html>

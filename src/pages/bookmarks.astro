@@ -1,0 +1,186 @@
+---
+import "../styles/global.css";
+import { SignedIn, SignedOut, UserButton, SignInButton } from "@clerk/astro/components";
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{import.meta.env.DEV ? "[DEV] Bookmarks - 1search" : "Bookmarks - 1search"}</title>
+    <meta name="description" content="View and manage your bookmarks in 1search." />
+  </head>
+  <body class="bg-gradient-to-br from-blue-200 via-blue-50 to-white min-h-screen">
+    <header class="fixed top-0 left-0 right-0 z-10">
+      <nav class="flex items-center justify-between px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl mx-auto">
+        <a href="/" class="hover:opacity-80 text-3xl font-bold text-slate-800 relative">
+          <span class="text-blue-500">1</span>search
+          {
+            import.meta.env.DEV && (
+              <span class="absolute -top-1 -right-8 bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full font-normal">
+                DEV
+              </span>
+            )
+          }
+        </a>
+        <SignedIn isStatic={true}>
+          <UserButton />
+        </SignedIn>
+        <SignedOut isStatic={true}>
+          <div class="flex justify-center">
+            <SignInButton
+              mode="modal"
+              class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-2xl transition-colors duration-200 cursor-pointer"
+            >
+              Sign In
+            </SignInButton>
+          </div>
+        </SignedOut>
+      </nav>
+    </header>
+
+    <main class="min-h-screen pt-20">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="bg-white rounded-2xl shadow-lg p-8">
+          <h1 class="text-3xl font-bold text-gray-900 mb-8 text-center">
+            Your <span class="text-blue-500">Bookmarks</span>
+          </h1>
+
+          <div class="flex justify-center mb-6">
+            <button
+              id="fetch-btn"
+              class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-2xl transition-colors duration-200 cursor-pointer disabled:bg-gray-300 disabled:cursor-not-allowed"
+            >
+              Refresh Bookmarks
+            </button>
+          </div>
+
+          <div id="bookmarks-container" class="space-y-4">
+            <div class="text-center text-gray-500">
+              <div class="animate-pulse">Loading...</div>
+            </div>
+          </div>
+
+          <div id="error-container" class="mt-6 text-center"></div>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      import { $authStore } from "@clerk/astro/client";
+      import { client } from "../lib/api.ts";
+
+      let currentUserId: string | null = null;
+
+      $authStore.subscribe((auth) => {
+        currentUserId = auth.userId ?? null;
+        if (currentUserId) {
+          fetchBookmarks();
+        }
+      });
+
+      function updateContainer(message: string, isError: boolean = false) {
+        const container = document.getElementById("bookmarks-container");
+        if (container) {
+          const className = isError ? "text-center py-8 text-gray-500" : "text-center py-8 text-gray-600";
+          container.innerHTML = `<div class="${className}">${message}</div>`;
+        }
+      }
+
+      async function fetchBookmarks() {
+        const container = document.getElementById("bookmarks-container");
+        const errorContainer = document.getElementById("error-container");
+
+        if (!container || !errorContainer) {
+          console.error("Required DOM elements not found");
+          return;
+        }
+
+        if (!currentUserId) {
+          updateContainer("Please sign in to view your bookmarks.");
+          return;
+        }
+
+        try {
+          container.innerHTML = `
+            <div class="text-center py-8 text-gray-500">
+              <div class="animate-pulse">Loading bookmarks...</div>
+            </div>
+          `;
+          errorContainer.innerHTML = "";
+
+          const bookmarks = await client.get.bookmarks({ userId: currentUserId });
+
+          if (bookmarks && bookmarks.length > 0) {
+            container.innerHTML = `
+              <div class="space-y-4">
+                ${bookmarks
+                  .map(
+                    (bookmark: any) => `
+                  <div class="bg-gradient-to-r from-blue-50 to-blue-100 rounded-xl p-6 border-l-4 border-blue-500 hover:shadow-md transition-shadow duration-200">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2">${bookmark.name}</h3>
+                    <p class="text-sm text-gray-600 mb-2">ID: <span class="font-mono text-blue-600">${bookmark.id}</span></p>
+                    <a 
+                      href="${bookmark.url}" 
+                      target="_blank" 
+                      class="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                    >
+                      ${bookmark.url}
+                      <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                      </svg>
+                    </a>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `;
+          } else {
+            container.innerHTML = `
+              <div class="text-center py-12">
+                <div class="text-gray-400 mb-4">
+                  <svg class="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 9a2 2 0 012-2h10a2 2 0 012 2v2M7 7V5a2 2 0 012-2h6a2 2 0 012 2v2"></path>
+                  </svg>
+                </div>
+                <p class="text-gray-500 text-lg">No bookmarks found.</p>
+                <p class="text-gray-400 text-sm mt-2">Start bookmarking your favorite searches!</p>
+              </div>
+            `;
+          }
+        } catch (error: any) {
+          console.error("Error fetching bookmarks:", error);
+          errorContainer.innerHTML = `
+            <div class="bg-red-50 border border-red-200 rounded-xl p-4">
+              <div class="flex items-center">
+                <div class="text-red-400 mr-3">
+                  <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>
+                  </svg>
+                </div>
+                <p class="text-red-800 font-medium">Error: ${error?.message || "Failed to fetch bookmarks"}</p>
+              </div>
+            </div>
+          `;
+          container.innerHTML = `
+            <div class="text-center py-8 text-gray-500">
+              Failed to load bookmarks. Please try again.
+            </div>
+          `;
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        const fetchBtn = document.getElementById("fetch-btn");
+        if (fetchBtn) {
+          fetchBtn.addEventListener("click", () => {
+            fetchBookmarks();
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

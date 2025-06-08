@@ -14,6 +14,21 @@ importers:
       '@clerk/astro':
         specifier: ^2.9.0
         version: 2.9.0(astro@5.8.2(@types/node@22.15.29)(jiti@2.4.2)(lightningcss@1.30.1)(rollup@4.41.1)(typescript@5.8.3))(react@19.1.0)
+      '@orpc/client':
+        specifier: ^1.4.2
+        version: 1.4.2
+      '@orpc/contract':
+        specifier: ^1.4.3
+        version: 1.4.3
+      '@orpc/openapi':
+        specifier: ^1.4.2
+        version: 1.4.2(crossws@0.3.5)
+      '@orpc/openapi-client':
+        specifier: ^1.4.3
+        version: 1.4.3
+      '@orpc/server':
+        specifier: ^1.4.2
+        version: 1.4.2(crossws@0.3.5)
       '@tailwindcss/vite':
         specifier: ^4.1.8
         version: 4.1.8(vite@6.3.5(@types/node@22.15.29)(jiti@2.4.2)(lightningcss@1.30.1))
@@ -23,6 +38,9 @@ importers:
       tailwindcss:
         specifier: ^4.1.8
         version: 4.1.8
+      zod:
+        specifier: ^3.25.56
+        version: 3.25.56
     devDependencies:
       prettier:
         specifier: ^3.5.3
@@ -394,6 +412,68 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  '@orpc/client@1.4.2':
+    resolution: {integrity: sha512-EPpEYsEqCubCEF1orqBuh8KCVL94YabWadvcP+xzmxwEYuxYtJXl1Ic5QTkf/Wyv8A6IhCYyKF+YhZr+hIuuTA==}
+
+  '@orpc/client@1.4.3':
+    resolution: {integrity: sha512-XLCDHdJTddFxYKavUAED1CInDTNiVj19wg/4IiDbYtM5OBMgozY9BOnsxpa6y8bCk05Wmx9fqrXCLiBGhfUcWg==}
+
+  '@orpc/contract@1.4.2':
+    resolution: {integrity: sha512-1gse3zxyYtQDtUxQ6xqnC9IjUC4mF5BBPyc+C8Jwuz57K5rW/JrBLB8QBnVnMyl0suuqrHO1xrpLtq2lHfA4rg==}
+
+  '@orpc/contract@1.4.3':
+    resolution: {integrity: sha512-lYyG0GF/PFRJyYp3y+Tgv0c29wqJBDiIy4p7NMQxn1rTVhFddqY4V3+TxNaHQ6n0fxdRM/XGVkFWkyxPhB7deA==}
+
+  '@orpc/openapi-client@1.4.2':
+    resolution: {integrity: sha512-mE02vYqchiCoRecfELG0EkDabtqf0W1RXlENWsHXSQHDaeklKeXKHKXAwdRdvIvawrNzuOlLJBXzb7ac7VQyoQ==}
+
+  '@orpc/openapi-client@1.4.3':
+    resolution: {integrity: sha512-txjdECDhVT9IS9gKbS9CsRDHYmwMdzPH/Aecoo6Bi3XzSp2CRD8SKTNfNVaOKxdLOdH/L0TECUU3DmGSa+Kxxg==}
+
+  '@orpc/openapi@1.4.2':
+    resolution: {integrity: sha512-QrbLavSNZnBf53KLnja5bv/INZNAv5j5mFb4QDFVpyrRxSZYu3fI8GXGG+Vy0TKyia4Q+dlyQ4rpv/aqNs9tTQ==}
+
+  '@orpc/server@1.4.2':
+    resolution: {integrity: sha512-9VyvV2hbJScdwlvW7kVixsr5d0vialL0+qAfHtVd0wqcO6GIs+kgvrK33pSmhAfw9LcxsbIvTMHF4uyRJ6flkQ==}
+    peerDependencies:
+      crossws: '>=0.3.4'
+      ws: '>=8.18.1'
+    peerDependenciesMeta:
+      crossws:
+        optional: true
+      ws:
+        optional: true
+
+  '@orpc/shared@1.4.2':
+    resolution: {integrity: sha512-Z6YBYO9YmLI5uWsKZ3OTpWooltyyn2Pz4L/ESo02rDu1qFyBMpslvt83xTBLGYB23NssKsXxDU1Kw67u2g85kg==}
+
+  '@orpc/shared@1.4.3':
+    resolution: {integrity: sha512-Eg3lm7CmzSlw15g9cAog8aYXi4y0GKj16tTEzKjjTl3m3RL/ZnVLUbZqjmb6AWfyK1T0Hp1xf+bvDfR4nAoKQw==}
+
+  '@orpc/standard-server-aws-lambda@1.4.2':
+    resolution: {integrity: sha512-+Is7pV6tiWBASUZ2Qbg0c+CyILkwARyaGhQffYoVpu2s6ZdOHdZERf+W3xJmVg0L9wJtBL7tHirDwmks8S9wEw==}
+
+  '@orpc/standard-server-fetch@1.4.2':
+    resolution: {integrity: sha512-qxoPDdgVmxRzarCQ1PWfNKNurB4DiMjftXzUwa1BAaaAaHophuaniDHZbjW0otMpdegUF7/ePJbgp8i2wSSUrw==}
+
+  '@orpc/standard-server-fetch@1.4.3':
+    resolution: {integrity: sha512-JhpsKVMXuhmKDXMquM909LnLgU4yr/7LEbneLkeLk5lujHU86LDbWx7z3zMrwh4tOwVGlvRG+trMrMrnFQtIhA==}
+
+  '@orpc/standard-server-node@1.4.2':
+    resolution: {integrity: sha512-jXzKejaLONTV/cwuPHiKnBYXEoFXqJ/mgeKW1521CuyQrelfp89mqNmTJSqLLofHQjhFvE7a0mmNFTRnQhxvbQ==}
+
+  '@orpc/standard-server-peer@1.4.2':
+    resolution: {integrity: sha512-H5Gd4dkc/w2OevRdg11O6o+x7DEOQ+qQK/SGbmnIFW5d8OLud/jPEduQ5EOyF+tZhAIg28lnZHv4gmdlSGzfGA==}
+
+  '@orpc/standard-server-peer@1.4.3':
+    resolution: {integrity: sha512-5p0iQ7X04g9A5nzGQ6tjjOPKEFLIza+qtHvE7DPFWdb1F5H3Oq0eKDObPQRNq2zL8XrE4HHmwINB4nTXK+D6eg==}
+
+  '@orpc/standard-server@1.4.2':
+    resolution: {integrity: sha512-f0nRTunupbIaKoBtO+/bn7+ggurkxo48jze6wDbynImLVZSa9LDSc6N94MGxqt5240dXCLWR9dj9rPeQqbG+iA==}
+
+  '@orpc/standard-server@1.4.3':
+    resolution: {integrity: sha512-iK7L4iIro0hMxU6t2rAr8iyP05LKsjNWAoR0IeFQZpdOFUrIrwJI/HSmM5H9bA4BAXYOS8dXkOCf24LMH9wOOg==}
+
   '@oslojs/encoding@1.1.0':
     resolution: {integrity: sha512-70wQhgYmndg4GCPxPPxPGevRKqTIJ2Nh4OkiMWmDAVYsTQ+Ta7Sq+rPevXyXGdzr30/qZBnyOalCszoMxlyldQ==}
 
@@ -530,6 +610,9 @@ packages:
 
   '@shikijs/vscode-textmate@10.0.2':
     resolution: {integrity: sha512-83yeghZ2xxin3Nj8z1NMd/NCuca+gsYXswywDy5bHvwlWL8tpTQmzGeUuHd9FC3E/SBEMvzJRwWEOz5gGes9Qg==}
+
+  '@standard-schema/spec@1.0.0':
+    resolution: {integrity: sha512-m2bOd0f2RT9k8QJx1JN85cZYyH1RqFBdlwtkSlf4tBDYLCiiZnv1fIIwacK6cqwXavOydf0NPToMQgpKq+dVlA==}
 
   '@swc/helpers@0.5.17':
     resolution: {integrity: sha512-5IKx/Y13RsYd+sauPb2x+U/xZikHjolzfuDgTAl/Tdf3Q8rslRvC19NKDLgAJQ6wsqADk10ntlv08nPFw/gO/A==}
@@ -1130,6 +1213,9 @@ packages:
   json-schema-traverse@0.4.1:
     resolution: {integrity: sha512-xbbCH5dCYU5T8LcEhhuh7HJ88HXuW3qsI3Y0zOZFKfZEHcpWiHU/Jxzk629Brsab/mMiHQti9wMP+845RPe3Vg==}
 
+  json-schema-typed@8.0.1:
+    resolution: {integrity: sha512-XQmWYj2Sm4kn4WeTYvmpKEbyPsL7nBsb647c7pMe6l02/yx2+Jfc4dT6UZkEXnIUb5LhD55r2HPsJ1milQ4rDg==}
+
   kleur@3.0.3:
     resolution: {integrity: sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w==}
     engines: {node: '>=6'}
@@ -1438,6 +1524,9 @@ packages:
   oniguruma-to-es@4.3.3:
     resolution: {integrity: sha512-rPiZhzC3wXwE59YQMRDodUwwT9FZ9nNBwQQfsd1wfdtlKEyCdRV0avrTcSZ5xlIvGRVPd/cx6ZN45ECmS39xvg==}
 
+  openapi-types@12.1.3:
+    resolution: {integrity: sha512-N4YtSYJqghVu4iek2ZUvcN/0aqH1kRDuNqzcycDxhOUpg7GdvLa2F3DgS6yBNhInhv2r/6I0Flkn7CqL8+nIcw==}
+
   p-limit@6.2.0:
     resolution: {integrity: sha512-kuUqqHNUqoIWp/c467RI4X6mmyuojY5jGutNU0wVTmEOOfcuwLqyMVoAi9MKi2Ak+5i9+nhmrK4ufZE8069kHA==}
     engines: {node: '>=18'}
@@ -1521,6 +1610,10 @@ packages:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
 
+  radash@12.1.0:
+    resolution: {integrity: sha512-b0Zcf09AhqKS83btmUeYBS8tFK7XL2e3RvLmZcm0sTdF1/UUlHSsjXdCcWNxe7yfmAlPve5ym0DmKGtTzP6kVQ==}
+    engines: {node: '>=14.18.0'}
+
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
 
@@ -1592,6 +1685,9 @@ packages:
     resolution: {integrity: sha512-cPmwD3FnFv8rKMBc1MxWCwVQFxwf1JEmSX3iQXrRVVG15zerAIXRjMFVWnd5Q5QvgKF7Aj+5ykXFhUl+QGnyOw==}
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
     hasBin: true
+
+  rou3@0.6.3:
+    resolution: {integrity: sha512-1HSG1ENTj7Kkm5muMnXuzzfdDOf7CFnbSYFA+H3Fp/rB9lOCxCPgy1jlZxTKyFoC5jJay8Mmc+VbPLYRjzYLrA==}
 
   s.color@0.0.15:
     resolution: {integrity: sha512-AUNrbEUHeKY8XsYr/DYpl+qk5+aM+DChopnWOPEzn8YKzOhv4l2zH6LzZms3tOZP3wwdOyc0RmTciyi46HLIuA==}
@@ -1976,8 +2072,8 @@ packages:
       typescript: ^4.9.4 || ^5.0.2
       zod: ^3
 
-  zod@3.25.51:
-    resolution: {integrity: sha512-TQSnBldh+XSGL+opiSIq0575wvDPqu09AqWe1F7JhUMKY+M91/aGlK4MhpVNO7MgYfHcVCB1ffwAUTJzllKJqg==}
+  zod@3.25.56:
+    resolution: {integrity: sha512-rd6eEF3BTNvQnR2e2wwolfTmUTnp70aUTqr0oaGbHifzC3BKJsoV+Gat8vxUMR1hwOKBs6El+qWehrHbCpW6SQ==}
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
@@ -2314,6 +2410,126 @@ snapshots:
       - encoding
       - supports-color
 
+  '@orpc/client@1.4.2':
+    dependencies:
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+      '@orpc/standard-server-fetch': 1.4.2
+      '@orpc/standard-server-peer': 1.4.2
+
+  '@orpc/client@1.4.3':
+    dependencies:
+      '@orpc/shared': 1.4.3
+      '@orpc/standard-server': 1.4.3
+      '@orpc/standard-server-fetch': 1.4.3
+      '@orpc/standard-server-peer': 1.4.3
+
+  '@orpc/contract@1.4.2':
+    dependencies:
+      '@orpc/client': 1.4.2
+      '@orpc/shared': 1.4.2
+      '@standard-schema/spec': 1.0.0
+      openapi-types: 12.1.3
+
+  '@orpc/contract@1.4.3':
+    dependencies:
+      '@orpc/client': 1.4.3
+      '@orpc/shared': 1.4.3
+      '@standard-schema/spec': 1.0.0
+      openapi-types: 12.1.3
+
+  '@orpc/openapi-client@1.4.2':
+    dependencies:
+      '@orpc/client': 1.4.2
+      '@orpc/contract': 1.4.2
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+
+  '@orpc/openapi-client@1.4.3':
+    dependencies:
+      '@orpc/client': 1.4.3
+      '@orpc/contract': 1.4.3
+      '@orpc/shared': 1.4.3
+      '@orpc/standard-server': 1.4.3
+
+  '@orpc/openapi@1.4.2(crossws@0.3.5)':
+    dependencies:
+      '@orpc/client': 1.4.2
+      '@orpc/contract': 1.4.2
+      '@orpc/openapi-client': 1.4.2
+      '@orpc/server': 1.4.2(crossws@0.3.5)
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+      json-schema-typed: 8.0.1
+      rou3: 0.6.3
+    transitivePeerDependencies:
+      - crossws
+      - ws
+
+  '@orpc/server@1.4.2(crossws@0.3.5)':
+    dependencies:
+      '@orpc/client': 1.4.2
+      '@orpc/contract': 1.4.2
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+      '@orpc/standard-server-aws-lambda': 1.4.2
+      '@orpc/standard-server-fetch': 1.4.2
+      '@orpc/standard-server-node': 1.4.2
+      '@orpc/standard-server-peer': 1.4.2
+    optionalDependencies:
+      crossws: 0.3.5
+
+  '@orpc/shared@1.4.2':
+    dependencies:
+      radash: 12.1.0
+      type-fest: 4.41.0
+
+  '@orpc/shared@1.4.3':
+    dependencies:
+      radash: 12.1.0
+      type-fest: 4.41.0
+
+  '@orpc/standard-server-aws-lambda@1.4.2':
+    dependencies:
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+      '@orpc/standard-server-fetch': 1.4.2
+      '@orpc/standard-server-node': 1.4.2
+
+  '@orpc/standard-server-fetch@1.4.2':
+    dependencies:
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+
+  '@orpc/standard-server-fetch@1.4.3':
+    dependencies:
+      '@orpc/shared': 1.4.3
+      '@orpc/standard-server': 1.4.3
+
+  '@orpc/standard-server-node@1.4.2':
+    dependencies:
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+      '@orpc/standard-server-fetch': 1.4.2
+
+  '@orpc/standard-server-peer@1.4.2':
+    dependencies:
+      '@orpc/shared': 1.4.2
+      '@orpc/standard-server': 1.4.2
+
+  '@orpc/standard-server-peer@1.4.3':
+    dependencies:
+      '@orpc/shared': 1.4.3
+      '@orpc/standard-server': 1.4.3
+
+  '@orpc/standard-server@1.4.2':
+    dependencies:
+      '@orpc/shared': 1.4.2
+
+  '@orpc/standard-server@1.4.3':
+    dependencies:
+      '@orpc/shared': 1.4.3
+
   '@oslojs/encoding@1.1.0': {}
 
   '@pkgjs/parseargs@0.11.0':
@@ -2419,6 +2635,8 @@ snapshots:
       '@types/hast': 3.0.4
 
   '@shikijs/vscode-textmate@10.0.2': {}
+
+  '@standard-schema/spec@1.0.0': {}
 
   '@swc/helpers@0.5.17':
     dependencies:
@@ -2662,9 +2880,9 @@ snapshots:
       xxhash-wasm: 1.1.0
       yargs-parser: 21.1.1
       yocto-spinner: 0.2.3
-      zod: 3.25.51
-      zod-to-json-schema: 3.24.5(zod@3.25.51)
-      zod-to-ts: 1.2.0(typescript@5.8.3)(zod@3.25.51)
+      zod: 3.25.56
+      zod-to-json-schema: 3.24.5(zod@3.25.56)
+      zod-to-ts: 1.2.0(typescript@5.8.3)(zod@3.25.56)
     optionalDependencies:
       sharp: 0.33.5
     transitivePeerDependencies:
@@ -3121,6 +3339,8 @@ snapshots:
   json-schema-traverse@0.4.1:
     optional: true
 
+  json-schema-typed@8.0.1: {}
+
   kleur@3.0.3: {}
 
   kleur@4.1.5: {}
@@ -3570,6 +3790,8 @@ snapshots:
       regex: 6.0.1
       regex-recursion: 6.0.2
 
+  openapi-types@12.1.3: {}
+
   p-limit@6.2.0:
     dependencies:
       yocto-queue: 1.2.1
@@ -3644,6 +3866,8 @@ snapshots:
 
   punycode@2.3.1:
     optional: true
+
+  radash@12.1.0: {}
 
   radix3@1.1.2: {}
 
@@ -3781,6 +4005,8 @@ snapshots:
       '@rollup/rollup-win32-ia32-msvc': 4.41.1
       '@rollup/rollup-win32-x64-msvc': 4.41.1
       fsevents: 2.3.3
+
+  rou3@0.6.3: {}
 
   s.color@0.0.15: {}
 
@@ -4120,15 +4346,15 @@ snapshots:
 
   yoctocolors@2.1.1: {}
 
-  zod-to-json-schema@3.24.5(zod@3.25.51):
+  zod-to-json-schema@3.24.5(zod@3.25.56):
     dependencies:
-      zod: 3.25.51
+      zod: 3.25.56
 
-  zod-to-ts@1.2.0(typescript@5.8.3)(zod@3.25.51):
+  zod-to-ts@1.2.0(typescript@5.8.3)(zod@3.25.56):
     dependencies:
       typescript: 5.8.3
-      zod: 3.25.51
+      zod: 3.25.56
 
-  zod@3.25.51: {}
+  zod@3.25.56: {}
 
   zwitch@2.0.4: {}

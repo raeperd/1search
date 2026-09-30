@@ -17,7 +17,7 @@
 
 <svelte:window onfocus={focus} onkeydown={keydown} />
 <main>
-  <header><span class="brand">1search</span><span class="hint">ctrl + alt + space</span></header>
+  <header><span class="brand">1search</span><span class="hint">command launcher</span></header>
   <label class="search">
     <span class="search-icon" aria-hidden="true">⌕</span>
     <input bind:this={input} bind:value={query} role="combobox" aria-label="Search" aria-expanded="false" aria-controls="results" autocomplete="off" spellcheck="false" placeholder="Search apps and the web…" />

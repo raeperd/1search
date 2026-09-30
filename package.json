@@ -1,29 +1,29 @@
 {
-  "name": "bangs",
+  "name": "1search",
+  "version": "0.1.0",
+  "private": true,
   "type": "module",
-  "version": "0.0.1",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "astro": "astro"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint .",
+    "typecheck": "tsc6 --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@astrojs/vercel": "^8.1.5",
-    "@clerk/astro": "^2.9.0",
-    "@orpc/client": "^1.4.2",
-    "@orpc/contract": "^1.4.3",
-    "@orpc/openapi": "^1.4.2",
-    "@orpc/openapi-client": "^1.4.3",
-    "@orpc/server": "^1.4.2",
-    "@tailwindcss/vite": "^4.1.8",
-    "astro": "^5.4.1",
-    "tailwindcss": "^4.1.8",
-    "zod": "^3.25.56"
+    "effect": "4.0.0-beta.107"
   },
-  "packageManager": "pnpm@10.11.1+sha512.e519b9f7639869dc8d5c3c5dfef73b3f091094b0a006d7317353c72b124e80e1afd429732e28705ad6bfa1ee879c1fce46c128ccebd3192101f43dd67c667912",
   "devDependencies": {
-    "prettier": "^3.5.3",
-    "prettier-plugin-astro": "^0.14.1"
-  }
+    "@effect/vitest": "4.0.0-beta.107",
+    "@types/node": "24.12.4",
+    "oxfmt": "0.71.0",
+    "oxlint": "1.86.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vitest": "4.1.0"
+  },
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "packageManager": "pnpm@10.11.1"
 }

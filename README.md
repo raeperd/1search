@@ -1,47 +1,17 @@
-# Astro Starter Kit: Minimal
+# 1search
+
+1search is becoming an extensible macOS launcher built with Electron, Svelte, TypeScript, and Effect. This foundation preserves the original bang-search parser and 13,368 search destinations, including custom Korean shortcuts.
+
+Use Node.js 24 and the pnpm version pinned in package.json:
 
 ```sh
-pnpm create astro@latest -- --template minimal
+pnpm install --frozen-lockfile
+pnpm check
+pnpm test
 ```
 
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/withastro/astro/tree/latest/examples/minimal)
-[![Open with CodeSandbox](https://assets.codesandbox.io/github/button-edit-lime.svg)](https://codesandbox.io/p/sandbox/github/withastro/astro/tree/latest/examples/minimal)
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/withastro/astro?devcontainer_path=.devcontainer/minimal/devcontainer.json)
+The desktop shell and extension host arrive in the next two stacked PRs. See [the accepted plan](docs/launcher-plan.md) for scope and verification.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+Repository-local skills live under `.agents/skills`. The technical guidance is adapted for 1search from [Pidex](https://github.com/raeperd/pidex/tree/ac4e27935b8d1b3d0edefe4f6bc1f28cb8540ca8/.agents/skills); the gh workflows come from the author's shared skills, with gh-stack guidance from [github/gh-stack](https://github.com/github/gh-stack).
 
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
-
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
-
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
-
-Any static assets, like images, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`             | Installs dependencies                            |
-| `pnpm dev`             | Starts local dev server at `localhost:4321`      |
-| `pnpm build`           | Build your production site to `./dist/`          |
-| `pnpm preview`         | Preview your build locally, before deploying     |
-| `pnpm astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `pnpm astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+`vercel.json` disables automatic deployments for the retired web application. The desktop workspace is built and tested by GitHub Actions.

@@ -125,6 +125,14 @@ test("recovers from crashed and blocked hosts and reaps its worker on Quit", asy
     await input.fill("recover");
     await expect(page.getByRole("option").first()).toContainText("Recovered");
   }
+  await expect
+    .poll(() =>
+      launcher.evaluate(
+        ({ app }) =>
+          app.getAppMetrics().filter((metric) => metric.name === "1search extensions").length,
+      ),
+    )
+    .toBe(1);
   const workerPids = await launcher.evaluate(({ app }) =>
     app
       .getAppMetrics()
@@ -147,4 +155,65 @@ test("recovers from crashed and blocked hosts and reaps its worker on Quit", asy
       })
       .toBe(false);
   }
+});
+
+test("clearing a CPU-blocked query terminates its worker without another query", async ({
+  launcher,
+  profile,
+}) => {
+  const directory = join(profile, "extensions");
+  await mkdir(directory);
+  const started = join(profile, "blocked");
+  await writeFile(
+    join(directory, "blocked.mjs"),
+    `import { writeFileSync } from "node:fs";
+    export default (api) => api.registerSearchProvider({ id: "blocked", search: () => {
+      writeFileSync(${JSON.stringify(started)}, "yes"); while (true) {}
+    } });`,
+  );
+  const page = await launcher.firstWindow();
+  await page.getByRole("combobox").fill("hang");
+  await expect.poll(() => readFile(started, "utf8").catch(() => "")).toBe("yes");
+  const workers = await launcher.evaluate(({ app }) =>
+    app
+      .getAppMetrics()
+      .filter((m) => m.name === "1search extensions")
+      .map((m) => m.pid),
+  );
+  expect(workers).toHaveLength(1);
+  await page.getByRole("combobox").fill("");
+  for (const pid of workers) {
+    await expect
+      .poll(
+        () => {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { timeout: 2500 },
+      )
+      .toBe(false);
+  }
+  await expect(page.getByRole("combobox")).toBeFocused();
+});
+
+test("keyboard selection stays visible in an overflowing result list", async ({
+  launcher,
+  profile,
+}) => {
+  const directory = join(profile, "extensions");
+  await mkdir(directory);
+  await writeFile(
+    join(directory, "many.mjs"),
+    `export default (api) => api.registerSearchProvider({ id: "many", search: () => Array.from({ length: 30 }, (_, i) => ({ id: String(i), title: "Item " + i, subtitle: "Local", url: "https://example.com/" })) });`,
+  );
+  const page = await launcher.firstWindow();
+  await page.getByRole("combobox").fill("many");
+  await expect(page.getByRole("option")).toHaveCount(31);
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("option").last()).toBeInViewport({ ratio: 1 });
 });

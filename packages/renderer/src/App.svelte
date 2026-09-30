@@ -14,6 +14,10 @@
   const focus = () => input?.focus();
   onMount(focus);
   $effect(() => {
+    if (reply.results[selected])
+      document.getElementById(`result-${selected}`)?.scrollIntoView({ block: "nearest" });
+  });
+  $effect(() => {
     const text = query;
     const id = ++requestId;
     selected = 0;

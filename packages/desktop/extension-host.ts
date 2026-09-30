@@ -61,6 +61,7 @@ void runtime
           .then((message) => {
             if (message.type === "cancel") {
               queries.get(message.requestId)?.abort();
+              port.postMessage({ type: "cancelled", requestId: message.requestId });
               return;
             }
             const { requestId, text } = message.query;

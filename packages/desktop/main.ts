@@ -7,7 +7,8 @@ class DesktopError extends Schema.TaggedError<DesktopError>()("DesktopError", {
   message: Schema.String,
 }) {}
 
-if (process.env.ONESEARCH_USER_DATA) app.setPath("userData", process.env.ONESEARCH_USER_DATA);
+app.setName("1search");
+app.setPath("userData", process.env.ONESEARCH_USER_DATA ?? join(app.getPath("appData"), "1search"));
 
 const runtime = ManagedRuntime.make(
   Layer.effectDiscard(

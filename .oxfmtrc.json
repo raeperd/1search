@@ -1,0 +1,4 @@
+{
+  "ignorePatterns": ["pnpm-lock.yaml", "extensions/bangs/bangs.json", ".agents/skills/LICENSES/**"],
+  "printWidth": 100
+}

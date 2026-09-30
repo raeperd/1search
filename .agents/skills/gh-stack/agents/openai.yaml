@@ -1,0 +1,6 @@
+interface:
+  display_name: "GitHub Stack"
+  short_description: "Manage stacked pull requests with gh-stack"
+  default_prompt: "Use $gh-stack to manage stacked pull requests with the gh-stack GitHub CLI extension."
+policy:
+  allow_implicit_invocation: false

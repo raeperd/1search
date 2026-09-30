@@ -1,0 +1,6 @@
+interface:
+  display_name: "1search Create Issues"
+  short_description: "Draft minimal issues with acceptance scenarios"
+  default_prompt: "Use $1search-create-issues to draft self-contained issues with acceptance scenarios and blockers, publishing only when requested."
+policy:
+  allow_implicit_invocation: false

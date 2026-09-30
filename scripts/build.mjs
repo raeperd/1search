@@ -1,7 +1,11 @@
 import { build } from "esbuild";
 
 await build({
-  entryPoints: { main: "packages/desktop/main.ts", preload: "packages/desktop/preload.cts" },
+  entryPoints: {
+    main: "packages/desktop/main.ts",
+    preload: "packages/desktop/preload.cts",
+    "extension-host": "packages/desktop/extension-host.ts",
+  },
   bundle: true,
   platform: "node",
   target: "node24",

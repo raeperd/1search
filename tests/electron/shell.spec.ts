@@ -27,6 +27,8 @@ test("launcher focuses input, dismisses, reopens, and quits", async ({ launcher 
 });
 
 test("a foreign renderer cannot dismiss the launcher", async ({ launcher, profile }) => {
+  const page = await launcher.firstWindow();
+  await expect(page.getByRole("combobox")).toBeVisible();
   const preload = join(profile, "foreign.cjs");
   await writeFile(
     preload,
@@ -41,7 +43,6 @@ test("a foreign renderer cannot dismiss the launcher", async ({ launcher, profil
     expect(
       await foreign.evaluate((window) => window.webContents.executeJavaScript("window.attack()")),
     ).toBe("denied");
-    const page = await launcher.firstWindow();
     await expect(page.getByRole("combobox")).toBeVisible();
   } finally {
     await foreign.evaluate((window) => window.destroy());

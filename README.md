@@ -9,7 +9,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Press Control+Alt+Space to toggle the launcher. Escape hides it; the application menu's Quit command exits it. Set `ONESEARCH_SHORTCUT` before starting to select another Electron accelerator. The shell currently displays an empty search state; providers arrive in the next stack layer.
+Press Control+Alt+Space to toggle the launcher. Escape hides it; the application menu's Quit command exits it. Set `ONESEARCH_SHORTCUT` before starting to select another Electron accelerator. Type a bang query such as `!gh swift` or `!ㄴ 서울 날씨`, select a result, and press Enter. Add your own providers using [local extensions](docs/extensions.md).
 
 ```sh
 pnpm check
@@ -17,7 +17,7 @@ pnpm test
 pnpm test:electron
 ```
 
-The Electron acceptance test loads built assets from outside the repository, checks input focus and preload isolation, dismisses and reopens the window, and observes a clean exit. Tests use temporary user data. For step-through debugging, run `pnpm build && pnpm exec playwright test --debug`. Failure traces and screenshots live in `test-results/`.
+The Electron acceptance tests load built assets from outside the repository, check input focus and preload isolation, reject foreign callers and malformed requests, exercise local extensions and stale results, recover from crashed or blocked workers, and observe clean process exit. Tests use temporary user data. For step-through debugging, run `pnpm build && pnpm exec playwright test --debug`. Failure traces and screenshots live in `test-results/`.
 
 Manual checks still required on the target Mac: physical global shortcut delivery, multiple monitors, fullscreen Spaces, and Korean input composition. Automated tests cover shortcut registration and the app's window/keyboard handlers but do not emulate macOS Spaces or a real IME session.
 

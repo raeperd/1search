@@ -1,7 +1,17 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu } from "electron";
-import { Effect, Layer, ManagedRuntime, Schema } from "effect";
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  shell,
+  type IpcMainInvokeEvent,
+} from "electron";
+import { Effect, Fiber, Layer, ManagedRuntime, Schema } from "effect";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Query, Reply, Selection, isWebURL } from "../core/protocol";
+import { makeExtensionHost } from "./extensions";
 
 class DesktopError extends Schema.TaggedError<DesktopError>()("DesktopError", {
   message: Schema.String,
@@ -42,6 +52,13 @@ const runtime = ManagedRuntime.make(
             if (!window.isDestroyed()) window.destroy();
           }),
       );
+      const host = yield* makeExtensionHost(join(app.getPath("userData"), "extensions"));
+      let active: Fiber.Fiber<Reply> | undefined;
+      let latest: Reply | undefined;
+      const authorize = (event: IpcMainInvokeEvent) =>
+        event.senderFrame === window.webContents.mainFrame && event.senderFrame?.url === renderer
+          ? Effect.void
+          : Effect.fail(new DesktopError({ message: "Unknown launcher frame" }));
       const show = () => {
         window.show();
         window.focus();
@@ -65,15 +82,60 @@ const runtime = ManagedRuntime.make(
           ipcMain.handle("launcher:dismiss", (event, input: unknown) =>
             runtime.runPromise(
               Effect.gen(function* () {
-                if (
-                  event.senderFrame !== window.webContents.mainFrame ||
-                  event.senderFrame?.url !== renderer
-                ) {
-                  return yield* Effect.fail(
-                    new DesktopError({ message: "Unknown launcher frame" }),
-                  );
-                }
+                yield* authorize(event);
                 yield* Schema.decodeUnknownEffect(Schema.Void)(input);
+                latest = undefined;
+                if (active) yield* Fiber.interrupt(active);
+                window.hide();
+              }),
+            ),
+          );
+          ipcMain.handle("launcher:query", (event, input: unknown) =>
+            runtime.runPromise(
+              Effect.gen(function* () {
+                yield* authorize(event);
+                const query = yield* Schema.decodeUnknownEffect(Query)(input);
+                latest = undefined;
+                if (active) yield* Fiber.interrupt(active);
+                if (!query.text.trim())
+                  return { requestId: query.requestId, results: [], warnings: [] };
+                const task = yield* Effect.forkChild(
+                  host.query(query).pipe(
+                    Effect.catch(() =>
+                      Effect.succeed({
+                        requestId: query.requestId,
+                        results: [],
+                        warnings: ["Extension host unavailable. Search again to restart it."],
+                      }),
+                    ),
+                  ),
+                );
+                active = task;
+                const reply = yield* Fiber.join(task);
+                if (active === task && reply.requestId === query.requestId) latest = reply;
+                return reply;
+              }),
+            ),
+          );
+          ipcMain.handle("launcher:execute", (event, input: unknown) =>
+            runtime.runPromise(
+              Effect.gen(function* () {
+                yield* authorize(event);
+                const selection = yield* Schema.decodeUnknownEffect(Selection)(input);
+                const result =
+                  latest?.requestId === selection.requestId
+                    ? latest.results.find((result) => result.id === selection.id)
+                    : undefined;
+                if (!result || !isWebURL(result.url))
+                  return yield* Effect.fail(
+                    new DesktopError({ message: "Result is no longer available" }),
+                  );
+                latest = undefined;
+                yield* Effect.tryPromise({
+                  try: () => shell.openExternal(result.url),
+                  catch: () =>
+                    new DesktopError({ message: "Could not open the selected destination" }),
+                });
                 window.hide();
               }),
             ),
@@ -84,6 +146,8 @@ const runtime = ManagedRuntime.make(
         () =>
           Effect.sync(() => {
             ipcMain.removeHandler("launcher:dismiss");
+            ipcMain.removeHandler("launcher:query");
+            ipcMain.removeHandler("launcher:execute");
             app.removeListener("activate", show);
             app.removeListener("window-all-closed", keepAlive);
           }),

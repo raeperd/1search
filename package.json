@@ -8,18 +8,28 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint .",
-    "typecheck": "tsc6 --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc6 --noEmit && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "build": "vite build && node scripts/build.mjs",
+    "dev": "pnpm build && node scripts/start.mjs",
+    "test:electron": "pnpm build && playwright test"
   },
   "dependencies": {
     "effect": "4.0.0-beta.107"
   },
   "devDependencies": {
     "@effect/vitest": "4.0.0-beta.107",
+    "@playwright/test": "1.63.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@types/node": "24.12.4",
+    "electron": "44.5.0",
+    "esbuild": "0.28.2",
     "oxfmt": "0.71.0",
     "oxlint": "1.86.0",
+    "svelte": "5.57.1",
+    "svelte-check": "4.7.6",
     "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vite": "8.3.1",
     "vitest": "4.1.0"
   },
   "engines": {

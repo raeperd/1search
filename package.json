@@ -15,10 +15,10 @@
     "test:electron": "pnpm build && playwright test"
   },
   "dependencies": {
-    "effect": "4.0.0-beta.107"
+    "effect": "4.0.0"
   },
   "devDependencies": {
-    "@effect/vitest": "4.0.0-beta.107",
+    "@effect/vitest": "4.0.0",
     "@playwright/test": "1.63.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@types/node": "24.12.4",
@@ -30,7 +30,7 @@
     "svelte-check": "4.7.6",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.3.1",
-    "vitest": "4.1.0"
+    "vitest": "5.0.3"
   },
   "engines": {
     "node": ">=24 <27"

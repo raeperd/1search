@@ -4,4 +4,4 @@ Use @effect/vitest for Effect programs. Use its scoped effect tests and test clo
 
 Test query results, errors, cancellation, and release through the public interface. Keep Electron integration in Playwright, using the real preload and main handlers. Verify actual process exit for owned workers; a cleanup callback being called is insufficient.
 
-Check @effect/vitest peer dependencies when upgrading Effect or Vitest. The current Effect beta supports Vitest 4; choosing the newest Vitest major without checking compatibility breaks the toolchain.
+Check @effect/vitest peer dependencies when upgrading Effect or Vitest. Effect 4.0.0 supports Vitest 5; choosing the newest Vitest major without checking compatibility breaks the toolchain.

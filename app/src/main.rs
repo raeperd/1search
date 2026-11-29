@@ -125,8 +125,8 @@ impl Launcher {
         let menu = Menu::new();
         menu.append_items(&[&toggle_item, &MenuItem::with_id("quit", "Quit", true, None)]).expect("tray menu");
         let tray = TrayIconBuilder::new()
-            .with_title("NC")
-            .with_tooltip("nativecast")
+            .with_title("1S")
+            .with_tooltip("1search")
             .with_menu(Box::new(menu))
             .build()
             .expect("tray icon");

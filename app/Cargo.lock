@@ -3324,25 +3324,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nativecast"
-version = "0.1.0"
-dependencies = [
- "global-hotkey",
- "gpui",
- "mlua",
- "notify",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "serde",
- "serde_json",
- "smol",
- "tray-icon",
- "unicode-normalization",
- "ureq",
-]
-
-[[package]]
 name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3731,6 +3712,25 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "onesearch"
+version = "0.1.0"
+dependencies = [
+ "global-hotkey",
+ "gpui",
+ "mlua",
+ "notify",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
+ "smol",
+ "tray-icon",
+ "unicode-normalization",
+ "ureq",
+]
 
 [[package]]
 name = "oo7"

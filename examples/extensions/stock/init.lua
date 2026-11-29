@@ -1,4 +1,4 @@
--- Copy this folder to ~/.nativecast/extensions/. Try `stock 삼성`, or `삼전` through the query hook.
+-- Copy this folder to ~/.1search/extensions/. Try `stock 삼성`, or `삼전` through the query hook.
 return {
   keyword = "stock",
 
@@ -9,9 +9,9 @@ return {
   end,
 
   search = function(query)
-    local body = nativecast.http.get("https://ac.stock.naver.com/ac?target=stock&q=" .. nativecast.url.encode(query))
+    local body = onesearch.http.get("https://ac.stock.naver.com/ac?target=stock&q=" .. onesearch.url.encode(query))
     local results = {}
-    for _, item in ipairs(nativecast.json.decode(body).items) do
+    for _, item in ipairs(onesearch.json.decode(body).items) do
       results[#results + 1] = {
         title = item.name,
         subtitle = item.code .. " · " .. item.typeName,

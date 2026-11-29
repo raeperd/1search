@@ -2,7 +2,7 @@
 // broken one leaves the others alone.
 //
 // Only the latest search counts. Older searches see `ctx.cancelled()` turn
-// true, `nativecast.sleep` returns false, and a busy loop is stopped.
+// true, `onesearch.sleep` returns false, and a busy loop is stopped.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
@@ -64,7 +64,7 @@ impl Engine {
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = std::env::var_os("NATIVECAST_EXTENSIONS_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".nativecast/extensions"));
+            .unwrap_or_else(|| home.join(".1search/extensions"));
         _ = std::fs::create_dir_all(&dir);
         let engine = Arc::new(Self {
             apps: Apps::from_env(&home),
@@ -376,7 +376,7 @@ fn install_api(
             Ok(true)
         })?,
     )?;
-    lua.globals().set("nativecast", api)
+    lua.globals().set("onesearch", api)
 }
 
 fn parse_items(name: &str, dir: &Path, items: Value) -> mlua::Result<Vec<Row>> {

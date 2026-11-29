@@ -1,9 +1,14 @@
 [package]
-name = "nativecast"
+name = "onesearch"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
+
+# Cargo package names cannot start with a digit, so only the binary is named 1search.
+[[bin]]
+name = "1search"
+path = "src/main.rs"
 
 [dependencies]
 # runtime_shaders compiles the Metal shaders at launch, so the build needs only

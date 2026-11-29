@@ -41,7 +41,7 @@ impl Apps {
         };
         let usage_file = std::env::var_os("NATIVECAST_USAGE_FILE")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".nativecast/usage.json"));
+            .unwrap_or_else(|| home.join(".1search/usage.json"));
         let usage =
             std::fs::read(&usage_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
         Self { dirs, usage_file, usage: Mutex::new(usage) }

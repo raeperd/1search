@@ -1,413 +1,362 @@
-// The launcher UI. The window is a non-activating panel, so the app in front
-// keeps being the active app while the launcher takes the keyboard, and gets
-// the keyboard back when the panel closes.
+// The UI is on Rune. The window is Rune's launcher panel: a non-activating
+// panel that is hidden and shown again, so the app in front stays the active app.
 
 mod apps;
 mod extensions;
-mod icon;
-mod input;
 
 use std::collections::HashMap;
 use std::io::BufRead;
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use global_hotkey::hotkey::{Code, HotKey, Modifiers};
-use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use gpui::{
-    App, AppContext, Application, Bounds, ClipboardItem, Context, Entity, Focusable, Image, ImageFormat, ImageSource,
-    KeyBinding, ScrollStrategy, SharedString, UniformListScrollHandle, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowKind, WindowOptions, actions, div, img, prelude::*, px, rgb, size, uniform_list,
+use rune::{
+    Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent,
+    MacWindowOptions, OverlayPlacement, RunOptions, ScrollSpec, SurfaceFit, TextEdit, TextStyle, Tray, TrayEvent,
+    TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
 };
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
-use tray_icon::{TrayIcon, TrayIconBuilder};
 
 use extensions::{Action, Engine, Row};
-use input::TextInput;
 
-actions!(launcher, [SelectNext, SelectPrevious, Activate, Hide]);
+const ICON: f32 = 28.;
 
 pub enum Event {
     Status(String),
     SearchStarted(u64),
     Row(u64, Row),
     SearchDone(u64),
-    Hotkey,
-    Menu(String),
-    Control(String),
 }
 
 struct Launcher {
-    input: Entity<TextInput>,
+    me: AppHandle<Launcher>,
     engine: Arc<Engine>,
+    input: TextEdit,
+    /// The text of the latest search, with the text an input method is still composing.
     query: String,
     seq: u64,
     searching: bool,
     rows: Vec<Row>,
-    icons: HashMap<String, Option<Arc<Image>>>,
+    images: Option<ImageCache>,
+    icons: HashMap<String, Image>,
     selected: usize,
-    status: SharedString,
+    status: String,
     /// Counts status changes, so a test can tell a repeated status from a new one.
     status_events: u64,
-    window: Option<WindowHandle<Launcher>>,
-    scroll: UniformListScrollHandle,
-    /// Removed from the menu bar when dropped.
-    _tray: TrayIcon,
-    toggle_item: MenuItem,
+    visible: bool,
+    active: bool,
+    tray: Option<Tray>,
 }
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        hide_from_dock();
-        input::bind_keys(cx);
-        cx.bind_keys([
-            KeyBinding::new("down", SelectNext, Some("Launcher")),
-            KeyBinding::new("up", SelectPrevious, Some("Launcher")),
-            KeyBinding::new("enter", Activate, Some("Launcher")),
-            KeyBinding::new("escape", Hide, Some("Launcher")),
-        ]);
+    rune::run_windows_with_args(RunOptions { accessory: true }, std::env::args().skip(1), |_| {
         let (events, receiver) = smol::channel::unbounded();
-        let engine = Engine::start(events.clone());
-        let launcher = cx.new(|cx| Launcher::new(engine, cx));
-        cx.spawn(async move |cx| {
-            while let Ok(event) = receiver.recv().await {
-                if launcher.update(cx, |launcher, cx| launcher.on_event(event, cx)).is_err() {
-                    break;
+        let spec = AppSpec::<Launcher> {
+            setup: Some(|launcher, waker: Waker| launcher.images = Some(ImageCache::new(waker))),
+            poll: Some(|launcher, _, _| launcher.search_typed()),
+            ..AppSpec::new("1search", (640., 420.), || unreachable!(), view)
+        };
+        let app = App::new(spec).windowless();
+        let me = app.handle();
+        let engine = Engine::start(events);
+        let tray = Tray::new(
+            TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4]))
+                .tooltip("1search")
+                .menu(tray_menu(false)),
+            {
+                let me = me.clone();
+                move |event| match event {
+                    TrayEvent::Menu(id) if id == "quit" => me.quit(),
+                    _ => me.update(|launcher, _| launcher.toggle()),
                 }
-            }
-        })
-        .detach();
-        // Not Option+Space, which other launchers often take.
-        let hotkeys = GlobalHotKeyManager::new().expect("hotkey manager");
-        let hotkey = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
-        if let Err(error) = hotkeys.register(hotkey) {
-            _ = events.send_blocking(Event::Status(format!("Shortcut failed: {error}")));
+            },
+        );
+        match &tray {
+            Ok(tray) => tray.set_title("1S"),
+            Err(error) => eprintln!("1search: no menu bar item: {error}"),
         }
-        std::mem::forget(hotkeys);
-        let hotkey_events = events.clone();
-        GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-            if event.state == HotKeyState::Pressed {
-                _ = hotkey_events.send_blocking(Event::Hotkey);
-            }
-        }));
-        let menu_events = events.clone();
-        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
-            _ = menu_events.send_blocking(Event::Menu(event.id.0));
-        })));
-        if std::env::var_os("NATIVECAST_CONTROL").is_some() {
-            std::thread::spawn(move || {
-                for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-                    _ = events.send_blocking(Event::Control(line));
-                }
-            });
-        }
-    });
-}
-
-/// GPUI makes the app a regular one at launch, with a Dock icon.
-fn hide_from_dock() {
-    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
-    let main_thread = objc2::MainThreadMarker::new().expect("main thread");
-    NSApplication::sharedApplication(main_thread).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-}
-
-impl Launcher {
-    fn new(engine: Arc<Engine>, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| TextInput::new("Search applications and extensions…", cx));
-        cx.subscribe(&input, |this, input, _: &input::Changed, cx| {
-            let text = input.read(cx).text().to_string();
-            if text != this.query {
-                this.search(text, cx);
-            }
-        })
-        .detach();
-        let toggle_item = MenuItem::with_id("toggle", "Show", true, None);
-        let menu = Menu::new();
-        menu.append_items(&[&toggle_item, &MenuItem::with_id("quit", "Quit", true, None)]).expect("tray menu");
-        let tray = TrayIconBuilder::new()
-            .with_title("1S")
-            .with_tooltip("1search")
-            .with_menu(Box::new(menu))
-            .build()
-            .expect("tray icon");
-        Self {
-            input,
+        let state = Launcher {
+            me: me.clone(),
             engine,
+            input: TextEdit::new(""),
             query: String::new(),
             seq: 0,
             searching: false,
             rows: Vec::new(),
+            images: None,
             icons: HashMap::new(),
             selected: 0,
-            status: "Loading extensions…".into(),
+            status: "Loading extensions…".to_string(),
             status_events: 0,
-            window: None,
-            scroll: UniformListScrollHandle::new(),
-            _tray: tray,
-            toggle_item,
+            visible: false,
+            active: false,
+            tray: tray.ok(),
+        };
+        let from_engine = me.clone();
+        std::thread::spawn(move || {
+            while let Ok(event) = receiver.recv_blocking() {
+                from_engine.update(move |launcher, tx| launcher.on_event(event, tx));
+            }
+        });
+        if std::env::var_os("NATIVECAST_CONTROL").is_some() {
+            let control = me.clone();
+            std::thread::spawn(move || {
+                for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                    control.update(move |launcher, tx| launcher.control(&line, tx));
+                }
+            });
         }
-    }
+        let app = app
+            .init(move || state)
+            // Not Option+Space, which other launchers often take.
+            .global_shortcut("ctrl+alt+space", |launcher, _| launcher.toggle())
+            .on_focus(|launcher, focused, _| launcher.active = focused);
+        // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
+        let panel =
+            WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
+        vec![WindowSpec::from_app("launcher", app).configured_options(panel)]
+    });
+}
 
-    fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+fn tray_menu(visible: bool) -> Vec<TrayItem> {
+    vec![TrayItem::action("toggle", if visible { "Hide" } else { "Show" }), TrayItem::action("quit", "Quit")]
+}
+
+impl Launcher {
+    fn on_event(&mut self, event: Event, tx: &mut Tx) {
         match event {
             Event::Status(message) => {
-                self.status = message.into();
+                self.status = message;
                 self.status_events += 1;
             }
             Event::SearchStarted(seq) if seq == self.seq => {
                 self.rows.clear();
                 self.selected = 0;
-                self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                tx.scroll_to("results", 0., 0.);
             }
             Event::Row(seq, row) if seq == self.seq => {
-                if let Action::Open(path) = &row.action {
-                    self.load_icon(path.clone(), cx);
+                if let Some(images) = &self.images {
+                    match (&row.icon, &row.action) {
+                        (Some(file), _) => {
+                            _ = self.icons.entry(file.clone()).or_insert_with(|| images.file(file, ICON, 2.))
+                        }
+                        (None, Action::Open(path)) => {
+                            _ = self.icons.entry(path.clone()).or_insert_with(|| images.app_icon(path, ICON))
+                        }
+                        (None, _) => {}
+                    }
                 }
                 self.rows.push(row);
             }
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
-            Event::Hotkey => self.toggle(cx),
-            Event::Menu(id) if id == "toggle" => self.toggle(cx),
-            Event::Menu(id) if id == "quit" => cx.quit(),
-            Event::Menu(_) => {}
-            Event::Control(command) => self.control(&command, cx),
-        }
-        cx.notify();
-    }
-
-    fn load_icon(&mut self, path: String, cx: &mut Context<Self>) {
-        if self.icons.contains_key(&path) {
-            return;
-        }
-        self.icons.insert(path.clone(), None);
-        cx.spawn(async move |this, cx| {
-            let lookup = path.clone();
-            let png = cx.background_spawn(async move { icon::png(&lookup, 32.) }).await;
-            let image = png.map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes)));
-            _ = this.update(cx, |this, cx| {
-                this.icons.insert(path, image);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn icon(&self, row: &Row) -> Option<ImageSource> {
-        match (&row.icon, &row.action) {
-            (Some(path), _) => Some(PathBuf::from(path).into()),
-            (None, Action::Open(path)) => self.icons.get(path).cloned().flatten().map(ImageSource::from),
-            (None, _) => None,
         }
     }
 
-    fn search(&mut self, query: String, cx: &mut Context<Self>) {
+    /// The field's text with what the input method is composing at the cursor: Korean
+    /// searches while the last syllable is still open.
+    fn typed(&self) -> String {
+        let mut typed = self.input.text.clone();
+        if let Some((composing, _)) = self.input.preedit() {
+            typed.insert_str(self.input.focus.min(typed.len()), composing);
+        }
+        typed
+    }
+
+    /// Rune tells a field's change handler about committed text only, so this also runs
+    /// from `poll`, once a frame, to see the composing text change.
+    fn search_typed(&mut self) -> bool {
+        let typed = self.typed();
+        let changed = typed != self.query;
+        if changed {
+            self.search(typed);
+        }
+        changed
+    }
+
+    fn search(&mut self, query: String) {
         self.seq += 1;
         self.searching = true;
         self.query = query;
         self.engine.search(self.seq, self.query.clone());
-        cx.notify();
     }
 
-    fn toggle(&mut self, cx: &mut Context<Self>) {
-        if self.window.is_some() { self.hide(cx) } else { self.show(cx) }
+    fn toggle(&mut self) {
+        if self.visible { self.hide() } else { self.show() }
     }
 
-    fn show(&mut self, cx: &mut Context<Self>) {
+    fn show(&mut self) {
         self.rows.clear();
         self.selected = 0;
-        self.search(String::new(), cx);
-        self.input.update(cx, |input, cx| input.set_text("", cx));
-        self.toggle_item.set_text("Hide");
-        let launcher = cx.entity();
-        let input = self.input.focus_handle(cx);
-        cx.defer(move |cx| {
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(640.), px(420.)), cx))),
-                titlebar: None,
-                kind: WindowKind::PopUp,
-                is_movable: false,
-                is_resizable: false,
-                is_minimizable: false,
-                window_background: WindowBackgroundAppearance::Transparent,
-                ..Default::default()
-            };
-            let window = cx.open_window(options, |window, _| {
-                window.focus(&input);
-                launcher.clone()
-            });
-            if let Ok(window) = window {
-                launcher.update(cx, |launcher, _| launcher.window = Some(window));
-            }
-        });
+        self.input.replace_text("");
+        self.input.focused = true;
+        self.search(String::new());
+        self.set_visible(true);
+        // The middle of the primary display; AppKit's own centring sits higher.
+        if let Some(display) = rune::displays().into_iter().find(|display| display.primary) {
+            let (width, height) =
+                (display.size.0 as f32 / display.scale as f32, display.size.1 as f32 / display.scale as f32);
+            let rect =
+                OverlayPlacement::Rect { x: (width - 640.) / 2., y: (height - 420.) / 2., width: 640., height: 420. };
+            self.me.place(DisplayTarget::Primary, rect);
+        }
+        self.me.show();
+        self.me.focus();
     }
 
-    fn hide(&mut self, cx: &mut Context<Self>) {
-        self.toggle_item.set_text("Show");
-        if let Some(window) = self.window.take() {
-            cx.defer(move |cx| _ = window.update(cx, |_, window, _| window.remove_window()));
+    fn hide(&mut self) {
+        self.set_visible(false);
+        self.me.hide();
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+        if let Some(tray) = &self.tray {
+            tray.set_menu(tray_menu(visible));
         }
     }
 
-    fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+    fn select(&mut self, index: usize, tx: &mut Tx) {
         self.selected = index;
-        self.scroll.scroll_to_item(index, ScrollStrategy::Center);
-        cx.notify();
+        tx.scroll_into_view(format!("row-{index}"));
     }
 
-    fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
-        if self.selected + 1 < self.rows.len() {
-            self.select(self.selected + 1, cx);
-        }
-    }
-
-    fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
-        self.select(self.selected.saturating_sub(1), cx);
-    }
-
-    fn activate(&mut self, _: &Activate, _: &mut Window, cx: &mut Context<Self>) {
-        self.open_selected(cx);
-    }
-
-    fn on_hide(&mut self, _: &Hide, _: &mut Window, cx: &mut Context<Self>) {
-        self.hide(cx);
-    }
-
-    fn open_selected(&mut self, cx: &mut Context<Self>) {
+    fn open_selected(&mut self, tx: &mut Tx) {
         let Some(row) = self.rows.get(self.selected) else { return };
         match &row.action {
-            Action::Url(url) => cx.open_url(url),
+            Action::Url(url) => _ = tx.open_url(url),
             Action::Open(path) => self.engine.open(path.clone()),
-            Action::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
+            Action::Copy(text) => tx.copy(text.clone()),
         }
-        self.hide(cx);
+        self.hide();
     }
 
-    fn control(&mut self, command: &str, cx: &mut Context<Self>) {
+    fn icon<'a>(&'a self, row: &'a Row) -> Option<(&'a str, &'a Image)> {
+        let path = match (&row.icon, &row.action) {
+            (Some(file), _) => file,
+            (None, Action::Open(path)) => path,
+            (None, _) => return None,
+        };
+        self.icons.get(path).map(|image| (path.as_str(), image))
+    }
+
+    fn control(&mut self, command: &str, tx: &mut Tx) {
         let (name, argument) = command.split_once(' ').unwrap_or((command, ""));
         match name {
-            "type" => self.input.update(cx, |input, cx| input.set_text(argument, cx)),
-            "compose" => self.input.update(cx, |input, cx| input.compose(argument, cx)),
-            "commit" => self.input.update(cx, |input, cx| input.commit(cx)),
-            "next" if self.selected + 1 < self.rows.len() => self.select(self.selected + 1, cx),
-            "enter" => self.open_selected(cx),
-            "toggle" => self.toggle(cx),
+            "type" => self.input.replace_text(argument),
+            "compose" => _ = self.input.ime(&Ime::Preedit(argument.to_string(), None, Vec::new())),
+            "commit" => _ = self.input.finish_composition(),
+            "next" if self.selected + 1 < self.rows.len() => self.select(self.selected + 1, tx),
+            "enter" => self.open_selected(tx),
+            "toggle" => self.toggle(),
             "snapshot" => {
-                let active = self
-                    .window
-                    .and_then(|window| cx.update_window(window.into(), |_, window, _| window.is_window_active()).ok());
-                let input = self.input.read(cx);
                 let rows: Vec<_> = self
                     .rows
                     .iter()
-                    .map(
-                        |row| {
-                            let icon = self.icon(row).map(|_| match (&row.icon, &row.action) {
-                                (Some(path), _) | (None, Action::Open(path)) => path.as_str(),
-                                _ => "",
-                            });
-                            serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon })
-                        },
-                    )
+                    .map(|row| {
+                        // An extension's icon counts as soon as it is named; an application's once it is drawn.
+                        let icon = self
+                            .icon(row)
+                            .filter(|(_, image)| row.icon.is_some() || image.size().is_some())
+                            .map(|(path, _)| path);
+                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon })
+                    })
                     .collect();
                 let snapshot = serde_json::json!({
                     "status": self.status,
                     "statusEvents": self.status_events,
-                    "query": input.text(),
-                    "composing": input.is_composing(),
+                    "query": self.typed(),
+                    "composing": self.input.is_composing(),
                     "searching": self.searching,
-                    "visible": self.window.is_some(),
-                    "active": active,
+                    "visible": self.visible,
+                    "active": self.visible.then_some(self.active),
                     "rows": rows,
                 });
                 println!("{snapshot}");
             }
             _ => {}
         }
+        self.search_typed();
     }
 }
 
-impl Render for Launcher {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = rgb(0x9ca3af);
-        let results = uniform_list(
-            "results",
-            self.rows.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                range
-                    .map(|index| {
-                        let row = &this.rows[index];
-                        let icon = this.icon(row);
-                        div()
-                            .id(index)
-                            .w_full()
-                            .h(px(44.))
-                            .px_3()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .rounded_md()
-                            .when(index == this.selected, |row| row.bg(rgb(0x2f3a4f)))
-                            .on_click(cx.listener(move |this, _, _, cx| this.select(index, cx)))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .size(px(28.))
-                                    .when_some(icon, |slot, icon| slot.child(img(icon).size_full())),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_grow()
-                                    .min_w_0()
-                                    .child(div().text_sm().truncate().child(row.title.clone()))
-                                    .child(div().text_xs().text_color(muted).truncate().child(row.subtitle.clone())),
-                            )
-                            .child(div().flex_none().text_xs().text_color(muted).child(row.source.clone()))
-                    })
-                    .collect()
-            }),
+fn rgb(hex: u32) -> Color {
+    rune::color::hex(&format!("#{hex:06x}")).unwrap()
+}
+
+fn view(launcher: &Launcher, _: &mut Cx<Launcher>) -> El {
+    let muted = rgb(0x9ca3af);
+    let line = rgb(0x2a2a2e);
+    let small = TextStyle::new(12., 400.).lh(16.);
+    let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
+        .key("query")
+        .label("Search")
+        .single_line()
+        .grow(1.)
+        .color(rgb(0xf3f4f6))
+        .caret(rgb(0x60a5fa), rgb(0x60a5fa).alpha(0.3))
+        .placeholder("Search applications and extensions…", rgb(0x6b7280))
+        .on_edit(|launcher: &mut Launcher| &mut launcher.input)
+        .on_input_key(|launcher: &mut Launcher, event: &KeyEvent, tx: &mut Tx| {
+            match event.key {
+                Key::Down if launcher.selected + 1 < launcher.rows.len() => launcher.select(launcher.selected + 1, tx),
+                Key::Up => launcher.select(launcher.selected.saturating_sub(1), tx),
+                Key::Escape => launcher.hide(),
+                Key::Down => {}
+                _ => return false,
+            }
+            true
+        })
+        .on_input_change(|launcher: &mut Launcher, _| _ = launcher.search_typed())
+        .on_submit(Launcher::open_selected);
+    // Only the rows near the viewport are built, as GPUI's uniform_list does.
+    let results = col().key("results").w_full().grow(1.).px(8.).scroll(ScrollSpec::default()).child(
+        col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
+            launcher.rows.len(),
+            44.,
+            |_: &Launcher, index| format!("row-{index}").into(),
+            result_row,
+        ),
+    );
+    col()
+        .w_full()
+        .h_full()
+        .fill(rgb(0x1c1c1f))
+        .border(1., rgb(0x3f3f46))
+        .radius(12.)
+        .child(row().w_full().px(16.).py(12.).border_sides([0., 0., 1., 0.], line).child(field))
+        .child(col().w_full().grow(1.).min_h(0.).py(8.).child(results))
+        .child(
+            row()
+                .w_full()
+                .px(16.)
+                .py(6.)
+                .border_sides([1., 0., 0., 0.], line)
+                .child(text(launcher.status.clone()).font(small).color(muted).truncate().align_y(Align::Center)),
         )
-        .track_scroll(self.scroll.clone())
-        .flex_grow()
-        .px_2();
-        div()
-            .key_context("Launcher")
-            .on_action(cx.listener(Self::select_next))
-            .on_action(cx.listener(Self::select_previous))
-            .on_action(cx.listener(Self::activate))
-            .on_action(cx.listener(Self::on_hide))
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(rgb(0x1c1c1f))
-            .text_color(rgb(0xf3f4f6))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(rgb(0x3f3f46))
-            .overflow_hidden()
-            .child(
-                div()
-                    .px_4()
-                    .py_3()
-                    .text_size(px(20.))
-                    .line_height(px(28.))
-                    .border_b_1()
-                    .border_color(rgb(0x2a2a2e))
-                    .child(self.input.clone()),
-            )
-            .child(div().flex().flex_col().flex_grow().min_h_0().py_2().child(results))
-            .child(
-                div()
-                    .px_4()
-                    .py_1p5()
-                    .border_t_1()
-                    .border_color(rgb(0x2a2a2e))
-                    .text_xs()
-                    .text_color(muted)
-                    .truncate()
-                    .child(self.status.clone()),
-            )
+}
+
+fn result_row(launcher: &Launcher, index: usize) -> El {
+    let item = &launcher.rows[index];
+    let muted = rgb(0x9ca3af);
+    let small = TextStyle::new(12., 400.).lh(16.);
+    let mut icon = el().size(ICON, ICON);
+    if let Some((_, image)) = launcher.icon(item).filter(|(_, image)| image.size().is_some()) {
+        icon = icon.pixels_fit(image.pixels(), SurfaceFit::Fit);
     }
+    row()
+        .w_full()
+        .h(44.)
+        .px(12.)
+        .gap(12.)
+        .radius(6.)
+        .center_y()
+        .fill(if index == launcher.selected { rgb(0x2f3a4f) } else { Color::TRANSPARENT })
+        .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
+        .child(icon)
+        .child(
+            col()
+                .grow(1.)
+                .min_w(0.)
+                .child(text(item.title.clone()).font(TextStyle::new(14., 400.).lh(20.)).color(rgb(0xf3f4f6)).truncate())
+                .child(text(item.subtitle.clone()).font(small).color(muted).truncate()),
+        )
+        .child(text(item.source.clone()).font(small).color(muted))
 }

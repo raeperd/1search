@@ -4,7 +4,7 @@ An open-source macOS launcher. Press a global shortcut, type, and installed exte
 
 An extension is a Lua file dropped into a folder. The launcher loads it while running and reloads it on save, so you can ask an AI agent to write one and use it right away.
 
-Nothing is usable yet. The launcher is one Rust process: the UI is built with [GPUI](https://gpui.rs), and extensions run in embedded Lua 5.4.
+Nothing is usable yet. The launcher is one Rust process: the UI is built with [Rune](https://github.com/anomalyco/rune), and extensions run in embedded Lua 5.4.
 
 ## Running
 

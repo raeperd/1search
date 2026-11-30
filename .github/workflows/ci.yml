@@ -8,13 +8,17 @@ on:
 jobs:
   # Builds and lints only: the e2e suite opens windows and needs a desktop session.
   build:
-    runs-on: macos-15
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      # The runner service starts without the shell profile, so rustup is not on its PATH.
+      # actions/checkout deletes app/target, so builds go to a folder it leaves alone and stay incremental.
+      # Swatinem/rust-cache is not used: on this Mac its cleanup deletes ~/.cargo/bin/rustup.
+      - run: |
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_DIR=$RUNNER_WORKSPACE/target" >> "$GITHUB_ENV"
       - run: rustup component add clippy rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: app
       - run: cargo fmt --check
         working-directory: app
       - run: cargo clippy --all-targets -- -D warnings

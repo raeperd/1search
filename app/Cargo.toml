@@ -11,18 +11,22 @@ name = "1search"
 path = "src/main.rs"
 
 [dependencies]
-# runtime_shaders compiles the Metal shaders at launch, so the build needs only
-# the command line tools and not the full Xcode `metal` compiler.
-global-hotkey = "0.10"
+# Rune has no release: every Rune line, the patches included, pins the same `dev` revision.
+rune = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0", default-features = false, features = ["accessibility", "embedded-fonts", "metal-backend", "png", "svg"] }
 mlua = { version = "0.12", features = ["lua54", "vendored", "serde"] }
 notify = "9"
-gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSRunningApplication", "NSWorkspace", "objc2-core-graphics"] }
-objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSGeometry", "NSString"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-normalization = "0.1"
 smol = "2"
-tray-icon = "0.27"
 ureq = "3"
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }

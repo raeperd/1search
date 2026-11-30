@@ -11,7 +11,7 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The runner service starts without the shell profile, so rustup is not on its PATH.
       # actions/checkout deletes app/target, so builds go to a folder it leaves alone and stay incremental.
       # Swatinem/rust-cache is not used: on this Mac its cleanup deletes ~/.cargo/bin/rustup.

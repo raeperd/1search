@@ -10,13 +10,9 @@ use support::*;
 
 fn launcher_with_calculator() -> Launcher {
     let mut launcher = Launcher::start();
-    let after = launcher.snapshot().status_events;
-    std::os::unix::fs::symlink(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/extensions/calculator"),
-        launcher.extensions().join("calculator"),
-    )
-    .unwrap();
-    launcher.status("Loaded calculator", after);
+    let staged = launcher.home.join("calculator");
+    std::os::unix::fs::symlink(concat!(env!("CARGO_MANIFEST_DIR"), "/extensions/calculator"), &staged).unwrap();
+    launcher.move_in(&staged, "calculator");
     launcher
 }
 
@@ -34,8 +30,7 @@ fn arithmetic_shows_the_result_and_enter_copies_it() {
     let saved = clipboard();
     let mut launcher = launcher_with_calculator();
     launcher.type_text("(3 + 4)*2");
-    let snapshot = launcher.listed("14");
-    assert_eq!(calculator_rows(&snapshot), [("14", "(3 + 4) × 2")]);
+    assert_eq!(calculator_rows(&launcher.listed("14")), [("14", "(3 + 4) × 2")]);
     launcher.send("enter");
     let deadline = Instant::now() + Duration::from_secs(5);
     while clipboard() != "14" && Instant::now() < deadline {
@@ -50,16 +45,14 @@ fn arithmetic_shows_the_result_and_enter_copies_it() {
 fn a_percent_phrase_is_calculated() {
     let mut launcher = launcher_with_calculator();
     launcher.type_text("12% of 80");
-    let snapshot = launcher.listed("9.6");
-    assert_eq!(calculator_rows(&snapshot), [("9.6", "12% of 80")]);
+    assert_eq!(calculator_rows(&launcher.listed("9.6")), [("9.6", "12% of 80")]);
 }
 
 #[test]
 fn a_unit_conversion_is_calculated() {
     let mut launcher = launcher_with_calculator();
     launcher.type_text("5 km to mi");
-    let snapshot = launcher.listed("3.106855961 mi");
-    assert_eq!(calculator_rows(&snapshot), [("3.106855961 mi", "5 km to mi")]);
+    assert_eq!(calculator_rows(&launcher.listed("3.106855961 mi")), [("3.106855961 mi", "5 km to mi")]);
 }
 
 #[test]

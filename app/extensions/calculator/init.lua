@@ -43,7 +43,7 @@ local function tokenize(text)
     if c:match("%s") then
       i = i + 1
     elseif number then
-      tokens[#tokens + 1] = { kind = "number", value = tonumber(number), text = number }
+      tokens[#tokens + 1] = { kind = "number", value = tonumber(number) + 0.0, text = number }
       i = i + #number
     elseif name then
       name = name:lower()

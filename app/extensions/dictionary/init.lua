@@ -21,8 +21,8 @@ return {
       return { { title = 'No definition for "' .. word .. '"', copy = word } }
     end
     return {
-      { title = word, subtitle = definition:gsub("%s+", " "), copy = definition },
-      { title = "Open in Dictionary", subtitle = word, url = "dict://" .. onesearch.url.encode(word) },
+      { title = word, subtitle = definition:gsub("%s+", " "):match("^ ?(.-) ?$"), copy = definition },
+      { title = "Open in Dictionary", url = "dict://" .. onesearch.url.encode(word) },
     }
   end,
 }

@@ -702,13 +702,7 @@ fn install_api(
     clipboard.set(
         "write",
         lua.create_function(|_, text: String| {
-            use std::io::Write;
-            let mut copy = std::process::Command::new("pbcopy")
-                .stdin(std::process::Stdio::piped())
-                .spawn()
-                .map_err(mlua::Error::external)?;
-            copy.stdin.take().unwrap().write_all(text.as_bytes()).map_err(mlua::Error::external)?;
-            copy.wait().map_err(mlua::Error::external)?;
+            crate::mac::copy(crate::mac::Clip::Text(&text));
             Ok(())
         })?,
     )?;

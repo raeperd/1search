@@ -1,7 +1,7 @@
 // The macOS calls behind `onesearch.window`, `onesearch.paste`, `onesearch.dictionary`
-// and `onesearch.mac`. Coordinates are points with the origin at the top-left of the
-// primary display, as the Accessibility API uses; AppKit's bottom-left screen frames
-// are flipped to match.
+// and `onesearch.mac`, and the one place that writes the clipboard. Coordinates are
+// points with the origin at the top-left of the primary display, as the Accessibility
+// API uses; AppKit's bottom-left screen frames are flipped to match.
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -10,15 +10,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
-    NSWorkspace,
+    NSApplication, NSApplicationActivationPolicy, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString,
+    NSRunningApplication, NSScreen, NSWorkspace,
 };
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFRange, CFRetained, CFString, CFType, CGPoint, CGSize,
 };
 use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
-use objc2_foundation::{NSRect, NSString};
+use objc2_foundation::{NSArray, NSData, NSRect, NSString, NSURL};
 
 pub struct Frame {
     pub x: f64,
@@ -48,6 +49,14 @@ pub struct Window {
     pub app: String,
     pub title: String,
     pub frame: Frame,
+}
+
+/// What `copy` puts on the clipboard.
+pub enum Clip<'a> {
+    Text(&'a str),
+    /// File paths, one per line; apps that take files receive the files.
+    Files(&'a str),
+    Png(&'a [u8]),
 }
 
 /// True when this process has Accessibility permission.
@@ -100,15 +109,33 @@ pub fn focus(id: u32) -> bool {
     frontmost && raised
 }
 
-/// Puts `text` on the clipboard, waits for the launcher to give up the keyboard, then
-/// sends Cmd+V. Hiding the launcher is the caller's job, because only the UI can.
-pub fn paste(text: &str) {
+/// Replaces what is on the clipboard.
+pub fn copy(clip: Clip) {
     // Callers run on long-lived threads without an autorelease pool of their own.
     autoreleasepool(|_| {
         let pasteboard = NSPasteboard::generalPasteboard();
         pasteboard.clearContents();
-        pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+        match clip {
+            Clip::Text(text) => {
+                pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+            }
+            Clip::Files(paths) => {
+                let urls: Vec<_> = paths
+                    .lines()
+                    .map(|path| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(path))))
+                    .collect();
+                pasteboard.writeObjects(&NSArray::from_retained_slice(&urls));
+            }
+            Clip::Png(png) => {
+                pasteboard.setData_forType(Some(&NSData::with_bytes(png)), unsafe { NSPasteboardTypePNG });
+            }
+        }
     });
+}
+
+/// Pastes what is on the clipboard into the app in front: waits for the launcher to give up the
+/// keyboard, then sends Cmd+V. Hiding the launcher is the caller's job, because only the UI can.
+pub fn paste() {
     let deadline = Instant::now() + Duration::from_secs(1);
     while dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).keyWindow().is_some())
         && Instant::now() < deadline

@@ -63,7 +63,8 @@ pub fn install(lua: &Lua, api: &Table) -> mlua::Result<()> {
             if let Some(events) = EVENTS.get() {
                 _ = events.send_blocking(Event::Hide);
             }
-            mac::paste(&text);
+            mac::copy(mac::Clip::Text(&text));
+            mac::paste();
             Ok(())
         })?,
     )?;

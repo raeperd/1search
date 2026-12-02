@@ -273,6 +273,25 @@ fn a_copied_colour_shows_its_other_notations_and_a_swatch() {
 }
 
 #[test]
+fn deleting_a_colour_entry_deletes_its_swatch() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    copy(&launcher, "#FF5733");
+    set_clipboard(&saved);
+    launcher.type_text("clip ff5733");
+    let swatch = launcher.results("clip ff5733").rows[0].icon.clone().unwrap();
+    assert!(Path::new(&swatch).exists());
+    launcher.send("action 4");
+    wait_until("the entry to be deleted", || {
+        std::fs::read_to_string(launcher.home.join("clipboard.json")).is_ok_and(|file| !file.contains("FF5733"))
+    });
+    // The next listing has no entry of that colour.
+    launcher.type_text("clip");
+    launcher.results("clip");
+    assert!(!Path::new(&swatch).exists());
+}
+
+#[test]
 fn a_concealed_copy_is_not_recorded() {
     let saved = clipboard();
     let mut launcher = with_clipboard();

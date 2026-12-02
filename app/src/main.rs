@@ -136,7 +136,10 @@ fn main() {
                 }
             });
         }
-        let app = app.init(move || state).on_focus(|launcher, focused, _| launcher.active = focused);
+        let app = app
+            .init(move || state)
+            .on_focus(|launcher, focused, _| launcher.active = focused)
+            .on_open_url(|launcher, url, _| launcher.open_url(url));
         // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
         let panel =
             WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
@@ -196,6 +199,19 @@ impl Launcher {
         if self.visible && self.typed() == text {
             return self.hide();
         }
+        self.show_search(text);
+    }
+
+    /// What a `onesearch://search?text=…` link does: show the launcher with that text searched.
+    /// Other links do nothing.
+    fn open_url(&mut self, url: &str) {
+        let Some(query) = url.strip_prefix("onesearch://search?") else { return };
+        if let Some(text) = query.split('&').find_map(|pair| pair.strip_prefix("text=")) {
+            self.show_search(&percent_decode(text));
+        }
+    }
+
+    fn show_search(&mut self, text: &str) {
         if !self.visible {
             self.show();
         }
@@ -421,6 +437,7 @@ impl Launcher {
             "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
             "toggle" => self.toggle(),
             "key" => _ = self.on_key(&key_event(argument), tx),
+            "open" => self.open_url(argument),
             "hotkey" => {
                 if let Some(text) = config::current().hotkeys.get(argument) {
                     self.search_for(text);
@@ -491,6 +508,28 @@ fn pointer() -> (f64, f64) {
         CFRelease(event);
         (x, y)
     }
+}
+
+/// Decodes a link's query value: `%XX` escapes and `+` for a space.
+fn percent_decode(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        let escaped = (byte == b'%')
+            .then(|| tail.get(..2).and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()))
+            .flatten();
+        match escaped {
+            Some(decoded) => {
+                bytes.push(decoded);
+                rest = &tail[2..];
+            }
+            None => {
+                bytes.push(if byte == b'+' { b' ' } else { byte });
+                rest = tail;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// A key as the `key` control command names it: "down", "escape", "ctrl+n", "cmd+1".

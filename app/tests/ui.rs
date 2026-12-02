@@ -188,3 +188,12 @@ fn reopening_soon_keeps_the_last_search_when_configured() {
     assert_eq!(snapshot.query, "calc");
     assert_eq!(snapshot.titles(), ["Calculator"]);
 }
+
+#[test]
+fn a_search_link_opens_the_launcher_with_its_text() {
+    let mut launcher = Launcher::start();
+    launcher.send("open onesearch://search?text=activity%20mon");
+    let snapshot = launcher.listed("Activity Monitor");
+    assert!(snapshot.visible);
+    assert_eq!(snapshot.query, "activity mon");
+}

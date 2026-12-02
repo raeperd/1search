@@ -212,7 +212,9 @@ pub fn path() -> PathBuf {
     std::env::var_os("NATIVECAST_CONFIG_FILE").map(PathBuf::from).unwrap_or_else(|| data_dir().join("config.json"))
 }
 
-/// The folder 1search keeps its data in, `onesearch.dir` to extensions: `~/.1search`, or the folder NATIVECAST_DATA_DIR names.
+/// The folder 1search keeps its data in, `onesearch.dir` to extensions: `~/.1search`, or the folder
+/// NATIVECAST_DATA_DIR names. Each file in it that has a variable of its own, such as
+/// NATIVECAST_CONFIG_FILE, is there unless that variable names another place.
 pub fn data_dir() -> PathBuf {
     std::env::var_os("NATIVECAST_DATA_DIR")
         .map(PathBuf::from)

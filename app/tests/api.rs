@@ -302,3 +302,15 @@ fn config_is_the_config_file_as_it_is_now() {
     launcher.type_text("d");
     launcher.listed("d default");
 }
+
+#[test]
+fn config_is_read_from_the_data_folder_when_no_file_is_named() {
+    let mut launcher = Launcher::start_with(&[], |command| _ = command.env_remove("NATIVECAST_CONFIG_FILE"));
+    launcher.install(
+        "greet.lua",
+        r#"return { search = function(q) return { { title = q .. " " .. tostring(onesearch.config.greeting) } } end }"#,
+    );
+    launcher.write_config(r#"{ "greeting": "hello" }"#);
+    launcher.type_text("a");
+    launcher.listed("a hello");
+}

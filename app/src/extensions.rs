@@ -105,7 +105,7 @@ impl Engine {
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = std::env::var_os("NATIVECAST_EXTENSIONS_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".1search/extensions"));
+            .unwrap_or_else(|| crate::config::data_dir().join("extensions"));
         _ = std::fs::create_dir_all(&dir);
         let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
             .map(PathBuf::from)

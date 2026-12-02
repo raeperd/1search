@@ -53,8 +53,7 @@ return {
     if utf8.len(q) < 3 then
       return {}
     end
-    local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
-    if not (ok and type(config) == "table" and config.files_in_launcher == true) then
+    if onesearch.config.files_in_launcher ~= true then
       return {}
     end
     local rows = find(q, 5, ctx)

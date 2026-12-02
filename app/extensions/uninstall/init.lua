@@ -141,9 +141,7 @@ return {
     if not ctx.keyword or q == "" then
       return {}
     end
-    local text = onesearch.fs.read(onesearch.dir .. "/config.json")
-    local ok, config = pcall(onesearch.json.decode, text or "{}")
-    config = ok and type(config) == "table" and config or {}
+    local config = onesearch.config
     local library = config.library_dir and expand(config.library_dir) or home .. "/Library"
     local apps = installed(config)
     -- The best 8; equal scores keep the apps' order.

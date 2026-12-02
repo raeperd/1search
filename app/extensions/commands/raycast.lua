@@ -36,8 +36,7 @@ local function from_script(dir, path)
 end
 
 return function()
-  local config = onesearch.json.decode(onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
-  local dir = config.raycast_scripts_dir
+  local dir = onesearch.config.raycast_scripts_dir
   if type(dir) ~= "string" then
     error("Set raycast_scripts_dir in config.json to the scripts folder", 0)
   end

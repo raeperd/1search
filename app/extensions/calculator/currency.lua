@@ -6,7 +6,7 @@ local symbols = { ["$"] = "usd", ["€"] = "eur", ["£"] = "gbp", ["¥"] = "jpy"
 local settings = require("settings")
 
 local function rates_url()
-  local url = settings.config().rates_url
+  local url = onesearch.config.rates_url
   return type(url) == "string" and url or "https://open.er-api.com/v6/latest/USD"
 end
 

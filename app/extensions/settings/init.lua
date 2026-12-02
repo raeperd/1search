@@ -61,7 +61,7 @@ return {
     end
     -- The best 5; equal scores keep the list's order.
     local results = {}
-    for i, pane in ipairs(panes) do
+    for _, pane in ipairs(panes) do
       local score = onesearch.match(query, pane[1], pane[3])
       if score then
         results[#results + 1] = {
@@ -69,11 +69,9 @@ return {
           subtitle = "System Settings",
           url = "x-apple.systempreferences:" .. pane[2],
           score = score,
-          order = i,
         }
       end
     end
-    table.sort(results, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-    return { table.unpack(results, 1, math.min(#results, 5)) }
+    return onesearch.best(results, 5)
   end,
 }

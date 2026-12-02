@@ -59,7 +59,7 @@ local function fill(body)
 end
 
 -- `typed` is the text after the snippet's name: one word per argument, the last taking the rest.
-local function row(snippet, typed, score, order)
+local function row(snippet, typed, score)
   local _, arguments = fill_arguments(snippet.body, {})
   local values = {}
   for word in typed:gmatch("%S+") do
@@ -73,7 +73,6 @@ local function row(snippet, typed, score, order)
   return {
     title = missing[1] and snippet.name .. " " .. missing[1] .. "…" or snippet.name,
     score = score,
-    order = order,
     subtitle = body:match("[^\r\n]*%S[^\r\n]*") or "",
     run = function() onesearch.paste(fill(body)) end,
     actions = { { title = "Copy to Clipboard", run = function() onesearch.clipboard.write(fill(body)) end } },
@@ -86,20 +85,19 @@ return {
     local text = q:lower()
     if not ctx.keyword and utf8.len(text) < 2 then return {} end
     local results = {}
-    for i, snippet in ipairs(read_snippets()) do
+    for _, snippet in ipairs(read_snippets()) do
       -- The name, a space and more text fills the snippet's arguments.
       local prefix = snippet.name:lower() .. " "
       if text:sub(1, #prefix) == prefix and #select(2, fill_arguments(snippet.body, {})) > 0 then
-        results[#results + 1] = row(snippet, q:sub(#prefix + 1), 100, i)
+        results[#results + 1] = row(snippet, q:sub(#prefix + 1), 100)
       else
         -- With the keyword, text in the body also finds a snippet, below every name match.
         local score = onesearch.match(text, snippet.name)
           or ctx.keyword and snippet.body:lower():find(text, 1, true) and 30
-        if score then results[#results + 1] = row(snippet, "", score, i) end
+        if score then results[#results + 1] = row(snippet, "", score) end
       end
     end
-    table.sort(results, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
     if ctx.keyword then return results end
-    return { table.unpack(results, 1, math.min(#results, 6)) }
+    return onesearch.best(results, 6)
   end,
 }

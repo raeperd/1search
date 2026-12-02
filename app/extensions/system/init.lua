@@ -79,13 +79,12 @@ for i, action in ipairs(actions) do
   end
 end
 
-local function result(action, score, order)
+local function result(action, score)
   local name, _, command, ask = table.unpack(action)
   return {
     title = name,
     subtitle = "System Action",
     score = score,
-    order = order,
     run = function()
       if ask and not onesearch.confirm(name .. "?") then
         return
@@ -109,10 +108,9 @@ return {
     for i, action in ipairs(actions) do
       local score = onesearch.match(q, action[1], extra[i])
       if score then
-        rows[#rows + 1] = result(action, score, i)
+        rows[#rows + 1] = result(action, score)
       end
     end
-    table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-    return { table.unpack(rows, 1, math.min(#rows, 6)) }
+    return onesearch.best(rows, 6)
   end,
 }

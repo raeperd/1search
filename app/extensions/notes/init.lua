@@ -39,15 +39,14 @@ return {
         return {}
       end
       local rows, all = {}, notes()
-      for i, note in ipairs(all) do
+      for _, note in ipairs(all) do
         local score = onesearch.match(q, note.name)
         if score then
           rows[#rows + 1] = row(note)
-          rows[#rows].score, rows[#rows].order = score, i
+          rows[#rows].score = score
         end
       end
-      table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-      rows = { table.unpack(rows, 1, math.min(#rows, 3)) }
+      rows = onesearch.best(rows, 3)
       -- The window's own commands: the last note edited, and a new note named by its first line.
       for _, command in ipairs({
         { title = "Show Notes", name = all[1] and all[1].name or "" },

@@ -101,17 +101,16 @@ return {
     end
     -- The best 30; text inside a keyword ranks below every other match, and equal scores keep the list's order.
     local matches = {}
-    for i, entry in ipairs(entries) do
+    for _, entry in ipairs(entries) do
       local score = onesearch.match(q, entry.name, entry.words) or entry.keywords:find(q, 1, true) and 30
       if score then
-        matches[#matches + 1] = { entry = entry, score = score, order = i }
+        matches[#matches + 1] = { entry = entry, score = score }
       end
     end
-    table.sort(matches, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
     local results = {}
-    for i = 1, math.min(#matches, 30) do
-      results[i] = row(matches[i].entry, tone, pins)
-      results[i].score = matches[i].score
+    for i, match in ipairs(onesearch.best(matches, 30)) do
+      results[i] = row(match.entry, tone, pins)
+      results[i].score = match.score
     end
     return results
   end,

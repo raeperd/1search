@@ -19,20 +19,14 @@ return {
     end
     -- Empty text matches every name as a prefix. Equal scores keep library order.
     local found = {}
-    for i, name in ipairs(names) do
+    for _, name in ipairs(names) do
       local score = onesearch.match(q, name)
       if score then
-        found[#found + 1] = { name = name, score = score, order = i }
+        found[#found + 1] = { name = name, score = score }
       end
     end
-    table.sort(found, function(a, b)
-      return a.score > b.score or a.score == b.score and a.order < b.order
-    end)
     local rows = {}
-    for _, shortcut in ipairs(found) do
-      if q ~= "" and #rows == 8 then
-        break
-      end
+    for _, shortcut in ipairs(onesearch.best(found, q == "" and #found or 8)) do
       rows[#rows + 1] = {
         title = shortcut.name,
         subtitle = "Shortcut",

@@ -67,6 +67,25 @@ fn match_returns_the_tier_of_the_best_match() {
 }
 
 #[test]
+fn best_keeps_the_rows_the_list_puts_first() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "best.lua",
+        r#"return { search = function(q)
+            return onesearch.best({
+                { title = "low", score = 40 },
+                { title = "first tie", score = 60 },
+                { title = "unscored" },
+                { title = "second tie", score = 60 },
+                { title = "top", score = 80 },
+            }, 4)
+        end }"#,
+    );
+    launcher.type_text("x");
+    assert_eq!(launcher.results("x").titles(), ["top", "first tie", "second tie", "unscored"]);
+}
+
+#[test]
 fn an_app_and_an_extension_row_with_the_same_name_get_the_same_score() {
     let mut launcher = Launcher::start();
     for name in ["QuickTime", "My iPhone", "Photo (Beta)", "Don't Starve", "카카오톡"] {

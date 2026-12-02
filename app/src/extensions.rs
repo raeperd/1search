@@ -694,7 +694,15 @@ fn install_api(
             Ok(status.success())
         })?,
     )?;
-    crate::native_api::install(lua, &api)?;
+    api.set(
+        "paste",
+        lua.create_function(|_, text: String| {
+            crate::emit(Event::Hide);
+            crate::mac::copy(crate::mac::Clip::Text(&text));
+            crate::mac::paste();
+            Ok(())
+        })?,
+    )?;
     api.set(
         "extensions",
         lua.create_function(move |_, ()| Ok(extensions.lock().unwrap().keys().cloned().collect::<Vec<_>>()))?,

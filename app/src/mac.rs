@@ -1,5 +1,5 @@
-// The macOS calls behind `onesearch.paste` and `onesearch.mac`, and the one place that writes
-// the clipboard.
+// The macOS calls behind `onesearch.paste` and the settings window's permission check, and the
+// one place that writes the clipboard.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};

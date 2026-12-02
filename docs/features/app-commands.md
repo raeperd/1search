@@ -12,6 +12,7 @@ that starts with it. Case is ignored. Enter runs the command.
 | Export Backup          | Zips `~/.1search` to `1search-backup-<yyyy-mm-dd-HHMM>.zip` and shows it.        |
 | Import Backup          | Unzips the newest backup over `~/.1search`, after asking.                        |
 | Check for Updates      | Opens the latest GitHub release, or the releases page when there is none.        |
+| 1search Settings       | Opens the [settings window](config.md#settings-window), as Command-, does.       |
 | About 1search          | Opens the repository page.                                                       |
 
 ## Backups

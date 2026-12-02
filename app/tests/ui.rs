@@ -383,6 +383,24 @@ fn a_dragged_launcher_opens_where_it_was_left() {
 }
 
 #[test]
+fn a_compact_launcher_dragged_then_grown_opens_where_it_was_left() {
+    let mut launcher = Launcher::start_with_config(r#"{ "window_mode": "compact", "drag_to_move": true }"#);
+    launcher.send("toggle");
+    let opened = launcher.wait_for("the compact launcher", |s| s.visible && !s.expanded);
+    assert_ne!(opened.position, Some([140., 160.]));
+    launcher.send("drag 140 160");
+    launcher.type_text("calc");
+    // It grows where the drag left it.
+    let grown = launcher.wait_for("the full list", |s| s.expanded);
+    assert_eq!(grown.position, Some([140., 160.]));
+    launcher.send("toggle");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+    launcher.send("toggle");
+    let snapshot = launcher.wait_for("the launcher to show", |s| s.visible);
+    assert_eq!(snapshot.position, Some([140., 160.]));
+}
+
+#[test]
 fn a_position_no_display_shows_is_forgotten() {
     let mut launcher = Launcher::start_with_config(r#"{ "drag_to_move": true }"#);
     let file = launcher.home.join("position.json");

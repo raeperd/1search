@@ -205,10 +205,9 @@ fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
         TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4])).tooltip("1search").menu(menu);
     let tray = Tray::new(spec, move |event| match event {
         TrayEvent::Menu(id) if id == "quit" => {
-            // A drag made while the launcher shows is kept on hiding, and so on quitting too.
             me.update(|launcher, _| {
                 if let Some(placed) = &launcher.placed {
-                    placed.remember();
+                    placed.hidden();
                 }
             });
             me.quit();
@@ -444,12 +443,12 @@ impl Launcher {
         self.me.focus();
     }
 
-    /// Grows a compact launcher to the full list, from where it was dragged to if it was.
+    /// Grows a compact launcher to the full list.
     fn expand(&mut self) {
         if !self.expanded {
             self.expanded = true;
             if let Some(placed) = &mut self.placed {
-                placed.follow();
+                placed.grew();
             }
             self.place();
         }
@@ -463,9 +462,8 @@ impl Launcher {
     }
 
     fn hide(&mut self) {
-        // A launcher dragged away from where it opened keeps its new place for the next show.
         if let Some(placed) = &self.placed {
-            placed.remember();
+            placed.hidden();
         }
         self.menu = None;
         self.hidden_at = Some(Instant::now());
@@ -618,6 +616,12 @@ impl Launcher {
                 config::set(field, json);
             }
             "key" => _ = self.on_key(&key_event(argument), tx),
+            // `drag 140 160`: the window's new top-left in global points, as a drag of the search bar leaves it.
+            "drag" => {
+                if let [x, y] = argument.split(' ').flat_map(str::parse).collect::<Vec<f32>>()[..] {
+                    placement::drag(x, y);
+                }
+            }
             "open" => self.open_url(argument),
             "note-type" => {
                 let text = argument.to_string();

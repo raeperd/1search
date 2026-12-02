@@ -237,19 +237,19 @@ fn an_extension_result_shows_the_icon_file_it_names() {
     let staged = launcher.home.join("iconic");
     std::fs::create_dir(&staged).unwrap();
     std::fs::write(
-        staged.join("icon.svg"),
+        staged.join("badge.svg"),
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>"#,
     )
     .unwrap();
     std::fs::write(
         staged.join("init.lua"),
-        r#"return { search = function(q) return { { title = "with icon " .. q, icon = "icon.svg" }, { title = "plain " .. q } } end }"#,
+        r#"return { search = function(q) return { { title = "with icon " .. q, icon = "badge.svg" }, { title = "plain " .. q } } end }"#,
     )
     .unwrap();
     launcher.move_in(&staged, "iconic");
     launcher.type_text("twelve");
     let shown = launcher.results("twelve");
-    let icon = launcher.extensions().join("iconic/icon.svg").display().to_string();
+    let icon = launcher.extensions().join("iconic/badge.svg").display().to_string();
     assert_eq!(shown.rows[0].icon.as_deref(), Some(icon.as_str()));
     assert_eq!(shown.rows[1].icon, None);
 }

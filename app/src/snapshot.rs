@@ -49,6 +49,16 @@ pub struct Snapshot {
     pub hotkeys: Vec<String>,
     /// The config file as the app last loaded it; empty when it is missing or does not parse.
     pub config: serde_json::Map<String, serde_json::Value>,
+    /// The notes window; none while it is closed.
+    pub notes_window: Option<NotesWindow>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NotesWindow {
+    /// The open note's name; empty for a new note that has no name yet.
+    pub note: String,
+    /// The switcher's rows as last drawn; none while the switcher is closed.
+    pub switcher: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]

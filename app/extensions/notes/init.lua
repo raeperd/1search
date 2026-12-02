@@ -1,19 +1,13 @@
--- Notes: Markdown files in <onesearch.dir>/notes, opened in 1search's notes window.
-local dir = onesearch.dir .. "/notes"
+-- Notes: Markdown files in <onesearch.dir>/notes, opened in 1search's notes window. The host
+-- says which files are notes and which file a name is: onesearch.notes.list and .path.
+local path = onesearch.notes.path
 
-local function path(name)
-  return dir .. "/" .. name .. ".md"
-end
-
--- Every note, newest first. A hidden file is not a note.
+-- Every note, newest first.
 local function notes()
   local found = {}
-  for _, file in ipairs(onesearch.fs.list(dir, "newest")) do
-    local name = file:match("^([^.].*)%.md$")
-    if name then
-      local body = onesearch.fs.read(path(name)) or ""
-      found[#found + 1] = { name = name, body = body, first = body:match("([^\n]*%S[^\n]*)") or "" }
-    end
+  for _, name in ipairs(onesearch.notes.list()) do
+    local body = onesearch.fs.read(path(name)) or ""
+    found[#found + 1] = { name = name, body = body, first = body:match("([^\n]*%S[^\n]*)") or "" }
   end
   return found
 end
@@ -85,20 +79,23 @@ return {
         },
       }
     end
-    local needle, rows, exists = q:lower(), {}, false
+    -- The file the text names, which is not always <text>.md; nil when it names none.
+    local needle, rows, file = q:lower(), {}, path(q)
     for _, note in ipairs(notes()) do
       if note.name:lower():find(needle, 1, true) or note.body:lower():find(needle, 1, true) then
         rows[#rows + 1] = row(note)
       end
-      exists = exists or note.name:lower() == needle
+      -- Creating a note that already exists would overwrite it; macOS file names ignore case.
+      if file and path(note.name):lower() == file:lower() then
+        file = nil
+      end
     end
-    -- Creating a note that already exists would overwrite it; macOS file names ignore case.
-    if q ~= "" and not exists then
+    if file then
       rows[#rows + 1] = {
         title = 'Create note "' .. q .. '"',
         subtitle = "Note",
         run = function()
-          onesearch.fs.write(path(q), "# " .. q .. "\n")
+          onesearch.fs.write(file, "# " .. q .. "\n")
           onesearch.notes.open(q)
         end,
       }

@@ -20,6 +20,98 @@ fn an_unknown_control_command_fails_the_test_at_the_next_snapshot() {
 }
 
 #[test]
+#[should_panic(expected = "bad control argument: action abc")]
+fn an_action_that_is_not_a_number_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("action abc");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: action 2")]
+fn an_action_the_selected_row_does_not_have_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.install("drop.lua", &echo("dropped"));
+    launcher.send("toggle");
+    launcher.type_text("one");
+    launcher.listed("dropped one");
+    launcher.send("action 2");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: hotkey ctrl+alt+shift+3")]
+fn a_hotkey_the_config_does_not_have_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("hotkey ctrl+alt+shift+3");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: menubar setings")]
+fn a_menu_bar_item_that_does_not_exist_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("menubar setings");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: key dwon")]
+fn a_key_that_is_not_named_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("key dwon");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: key ctl+n")]
+fn a_key_with_an_unknown_modifier_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("key ctl+n");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: note-key escpe")]
+fn a_note_key_that_is_not_named_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("note-key escpe");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: add favourites Calculator")]
+fn an_entry_added_to_a_setting_that_is_not_a_list_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("add favourites Calculator");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: remove favourites Calculator")]
+fn an_entry_removed_from_a_setting_that_is_not_a_list_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("remove favourites Calculator");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: toggle now")]
+fn an_argument_to_a_command_that_takes_none_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("toggle now");
+    launcher.snapshot();
+}
+
+#[test]
+#[should_panic(expected = "bad control argument: drag 140")]
+fn a_drag_that_is_not_two_numbers_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("drag 140");
+    launcher.snapshot();
+}
+
+#[test]
 fn a_dropped_extension_shows_results() {
     let mut launcher = Launcher::start();
     launcher.install("drop.lua", &echo("dropped"));

@@ -371,6 +371,7 @@ fn install_api(
     let api = lua.create_table()?;
     let http = lua.create_table()?;
     let http_call = call.clone();
+    let exec_call = call.clone();
     let http_cancelled = is_cancelled.clone();
     http.set(
         "get",
@@ -427,17 +428,37 @@ fn install_api(
     )?;
     api.set(
         "exec",
-        lua.create_function(|_, (program, args): (String, Option<Vec<String>>)| {
-            let output = std::process::Command::new(program)
+        lua.create_function(move |_, (program, args): (String, Option<Vec<String>>)| {
+            use std::process::Stdio;
+            let mut child = std::process::Command::new(program)
                 .args(args.unwrap_or_default())
-                .stdin(std::process::Stdio::null())
-                .output()
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
                 .map_err(mlua::Error::external)?;
-            Ok((
-                String::from_utf8_lossy(&output.stdout).into_owned(),
-                output.status.code(),
-                String::from_utf8_lossy(&output.stderr).into_owned(),
-            ))
+            // Read both pipes on their own threads, so a full pipe cannot stall the wait below.
+            let read = |mut pipe: Box<dyn std::io::Read + Send>| {
+                thread::spawn(move || {
+                    let mut text = Vec::new();
+                    _ = pipe.read_to_end(&mut text);
+                    String::from_utf8_lossy(&text).into_owned()
+                })
+            };
+            let stdout = read(Box::new(child.stdout.take().unwrap()));
+            let stderr = read(Box::new(child.stderr.take().unwrap()));
+            let status = loop {
+                if let Some(status) = child.try_wait().map_err(mlua::Error::external)? {
+                    break status;
+                }
+                if let Some(call) = exec_call.get().filter(|call| Instant::now() > call.deadline) {
+                    _ = child.kill();
+                    _ = child.wait();
+                    return Err(call.timed_out());
+                }
+                thread::sleep(Duration::from_millis(5));
+            };
+            Ok((stdout.join().unwrap_or_default(), status.code(), stderr.join().unwrap_or_default()))
         })?,
     )?;
     api.set(

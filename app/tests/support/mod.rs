@@ -44,6 +44,8 @@ pub struct Snapshot {
     pub menu_bar: bool,
     /// Whether the settings window is open.
     pub settings_open: bool,
+    /// Whether the settings window leads with the first run's Welcome section.
+    pub welcome: bool,
     /// The loaded extensions, by name.
     pub extensions: Vec<Extension>,
     /// Whether the list shows; false while a compact launcher is just its search field.

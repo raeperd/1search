@@ -166,6 +166,16 @@ fn main() {
                 }
             });
         }
+        // First run: no config file yet. Tests start without one too, so under the control channel
+        // only NATIVECAST_FIRST_RUN asks for the welcome.
+        let welcome =
+            std::env::var_os("NATIVECAST_CONTROL").is_none() || std::env::var_os("NATIVECAST_FIRST_RUN").is_some();
+        if welcome && config::create() {
+            me.update(|launcher, _| {
+                settings::WELCOME.store(true, Ordering::SeqCst);
+                launcher.open_settings();
+            });
+        }
         let app = app
             .init(move || state)
             .on_focus(|launcher, focused, _| launcher.active = focused)
@@ -603,7 +613,12 @@ impl Launcher {
 
     fn act(&self, row: &Row, action: &Action, tx: &mut Tx) {
         match action {
-            Action::Url(url) => _ = tx.open_url(url),
+            // Rune opens only web and mail links; others, such as System Settings' panes, go to `open`.
+            Action::Url(url) => {
+                if tx.open_url(url).is_err() {
+                    _ = std::process::Command::new("open").arg(url).spawn();
+                }
+            }
             Action::Open(path) => self.engine.open(path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
             Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
@@ -692,6 +707,7 @@ impl Launcher {
                     "menuBar": self.tray.is_some(),
                     "expanded": self.expanded,
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
+                    "welcome": settings::WELCOME.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                     "extensions": self.engine.loaded(),

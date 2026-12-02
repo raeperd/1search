@@ -35,81 +35,19 @@ local function edit_saved(quicklink, change)
   end)
 end
 
--- The argument names of `link` in the order they first appear, and the index of each name;
--- `{argument}` and `{query}` without a name are the argument named "".
-local function arguments(link)
-  local names, index = {}, {}
-  for kind, attrs in link:gmatch("{(%a+)([^}]*)}") do
-    local name = attrs:match('name="([^"]*)"') or ""
-    if (kind == "argument" or kind == "query") and not index[name] then
-      table.insert(names, name)
-      index[name] = #names
-    end
-  end
-  return names, index
-end
-
--- `text` split into `count` values: a word each, the last one taking the rest.
-local function split(text, count)
-  local values = {}
-  for i = 1, count - 1 do
-    local word, rest = text:match("^(%S+)%s*(.*)$")
-    if not word then
-      return values
-    end
-    values[i], text = word, rest
-  end
-  values[count] = text ~= "" and text or nil
-  return values
-end
-
-local date_codes = { yyyy = "%Y", MMMM = "%B", MM = "%m", dd = "%d", HH = "%H", mm = "%M", EEEE = "%A" }
-
--- Today in a pattern such as `yyyy-MM-dd`.
-local function date(format)
-  local out, i = {}, 1
-  while i <= #format do
-    local j = i
-    while format:sub(j + 1, j + 1) == format:sub(i, i) do
-      j = j + 1
-    end
-    local run = format:sub(i, j)
-    table.insert(out, date_codes[run] or (run:gsub("%%", "%%%%")))
-    i = j + 1
-  end
-  return os.date(table.concat(out))
-end
-
--- The row that opens `quicklink` with the `typed` argument values filled in. Its title is `title`,
--- or the quicklink's name followed by the names of the arguments still to type. A `saved` quicklink
--- from the file gets the actions that manage it.
-local function row(quicklink, typed, score, title, saved)
+-- The row that opens `quicklink` with its placeholders filled in. `arguments` is the text typed
+-- after its name, or a list of values. Its title is `title`, or the quicklink's name followed by
+-- the names of the arguments still to type. A `saved` quicklink from the file gets the actions
+-- that manage it.
+local function row(quicklink, arguments, score, title, saved)
   local link = quicklink.link
-  local names, index = arguments(link)
   local is_file = link:match("^[~/]") ~= nil
-  local problem
-  local target = link:gsub("{(%a+)([^}]*)}", function(kind, attrs)
-    local text
-    if kind == "argument" or kind == "query" then
-      text = typed[index[attrs:match('name="([^"]*)"') or ""]] or attrs:match('default="([^"]*)"') or ""
-    elseif kind == "clipboard" then
-      text = onesearch.clipboard.read() or ""
-      if text == "" then
-        problem = "The clipboard is empty"
-      end
-    elseif kind == "date" then
-      text = date(attrs:match('format="([^"]*)"') or "yyyy-MM-dd")
-    else
-      return nil
-    end
-    return (is_file or attrs:find("|%s*raw")) and text or onesearch.url.encode(text)
-  end)
+  -- A value goes into a web link percent-encoded and into a file path as it is.
+  local target, missing, problem = onesearch.placeholders.fill(link, { arguments = arguments, encode = not is_file })
   if not title then
     title = quicklink.name
-    for i, name in ipairs(names) do
-      if name ~= "" and not typed[i] then
-        title = title .. " " .. name .. "…"
-      end
+    for _, name in ipairs(missing) do
+      title = title .. " " .. name .. "…"
     end
   end
   if is_file then
@@ -202,12 +140,12 @@ return {
     local lower = q:lower()
     local rows = {}
     for _, quicklink in ipairs(saved or defaults) do
-      local key, count = quicklink.name:lower(), #arguments(quicklink.link)
+      local key, count = quicklink.name:lower(), #onesearch.placeholders.arguments(quicklink.link)
       local score = onesearch.match(q, quicklink.name)
       -- The defaults are only offered as fallbacks.
       if not saved then
       elseif count > 0 and lower:sub(1, #key + 1) == key .. " " then
-        table.insert(rows, row(quicklink, split(q:sub(#key + 2), count), 100, nil, true))
+        table.insert(rows, row(quicklink, q:sub(#key + 2), 100, nil, true))
       elseif score then
         table.insert(rows, row(quicklink, {}, score, nil, true))
       end

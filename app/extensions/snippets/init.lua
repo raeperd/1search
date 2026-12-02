@@ -1,52 +1,21 @@
 -- Snippets: text and Markdown files in <onesearch.dir>/snippets/. Enter pastes the body with its
 -- placeholders filled in. `onesearch.snippets()` reads the folder on every search, so edits apply at once.
 
--- Puts `values` into the `{argument}` and `{argument name="..."}` placeholders in order; repeats of
--- one name share a value. Returns the text and the names of the arguments left without a value.
-local function fill_arguments(body, values)
-  local count, named, missing = 0, {}, {}
-  local text = body:gsub("%b{}", function(token)
-    local name = token == "{argument}" and "argument" or token:match('^{argument%s+name="(.*)"}$')
-    if not name then return end
-    if token ~= "{argument}" and named[name] then return named[name] end
-    count = count + 1
-    if not values[count] then missing[#missing + 1] = name end
-    named[name] = values[count] or ""
-    return named[name]
-  end)
-  return text, missing
-end
-
-local function fill(body)
-  local clipboard = onesearch.clipboard.read() or ""
-  return (body:gsub("%b{}", function(token)
-    if token == "{date}" then return os.date("%Y-%m-%d") end
-    if token == "{time}" then return os.date("%H:%M") end
-    if token == "{clipboard}" then return clipboard end
-    if token == "{cursor}" then return "" end
-    local format = token:match('^{date%s+format="(.*)"}$')
-    if format then return os.date(format) end
-  end))
-end
-
--- `typed` is the text after the snippet's name: one word per argument, the last taking the rest.
+-- `typed` is the text after the snippet's name, which fills its arguments. The subtitle shows
+-- them filled in; the other placeholders are filled in when the row runs.
 local function row(snippet, typed, score)
-  local _, arguments = fill_arguments(snippet.body, {})
-  local values = {}
-  for word in typed:gmatch("%S+") do
-    if #values < #arguments then
-      values[#values + 1] = word
-    else
-      values[#values] = values[#values] .. " " .. word
-    end
+  local preview, missing = onesearch.placeholders.fill(snippet.body, { arguments = typed, arguments_only = true })
+  local title = snippet.name
+  for _, name in ipairs(missing) do
+    title = title .. " " .. name .. "…"
   end
-  local body, missing = fill_arguments(snippet.body, values)
+  local function body() return (onesearch.placeholders.fill(snippet.body, { arguments = typed })) end
   return {
-    title = missing[1] and snippet.name .. " " .. missing[1] .. "…" or snippet.name,
+    title = title,
     score = score,
-    subtitle = body:match("[^\r\n]*%S[^\r\n]*") or "",
-    run = function() onesearch.paste(fill(body)) end,
-    actions = { { title = "Copy to Clipboard", run = function() onesearch.clipboard.write(fill(body)) end } },
+    subtitle = preview:match("[^\r\n]*%S[^\r\n]*") or "",
+    run = function() onesearch.paste(body()) end,
+    actions = { { title = "Copy to Clipboard", run = function() onesearch.clipboard.write(body()) end } },
   }
 end
 
@@ -59,7 +28,7 @@ return {
     for _, snippet in ipairs(onesearch.snippets()) do
       -- The name, a space and more text fills the snippet's arguments.
       local prefix = snippet.name:lower() .. " "
-      if text:sub(1, #prefix) == prefix and #select(2, fill_arguments(snippet.body, {})) > 0 then
+      if text:sub(1, #prefix) == prefix and #onesearch.placeholders.arguments(snippet.body) > 0 then
         results[#results + 1] = row(snippet, q:sub(#prefix + 1), 100)
       else
         -- With the keyword, text in the body also finds a snippet, below every name match.

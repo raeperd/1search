@@ -71,6 +71,32 @@ fn text_after_the_name_fills_the_argument_and_enter_pastes_it() {
 }
 
 #[test]
+fn every_named_argument_still_to_type_shows_in_the_title() {
+    let mut launcher =
+        launcher_with_snippets(&[("trip.txt", "From {argument name=\"from\"} to {argument name=\"to\"}")]);
+    launcher.type_text("trip");
+    launcher.listed("trip from… to…");
+    launcher.type_text("trip Seoul");
+    let snapshot = launcher.results("trip Seoul");
+    assert_eq!(snippet_rows(&snapshot), [("trip to…", "From Seoul to ")]);
+}
+
+#[test]
+fn a_repeated_argument_shares_one_value_and_a_date_takes_either_format() {
+    let saved = clipboard();
+    let body = "{argument}-{argument} {date format=\"yyyy\"} {date format=\"%Y\"}";
+    let mut launcher = launcher_with_snippets(&[("twice.txt", body)]);
+    launcher.type_text("twice a b");
+    let snapshot = launcher.results("twice a b");
+    assert_eq!(snippet_rows(&snapshot), [("twice", "a b-a b {date format=\"yyyy\"} {date format=\"%Y\"}")]);
+    launcher.send("action 1");
+    let year = String::from_utf8(Command::new("date").arg("+%Y").output().unwrap().stdout).unwrap();
+    let expected = format!("a b-a b {0} {0}", year.trim());
+    wait_until("the body to be copied", || clipboard() == expected);
+    set_clipboard(&saved);
+}
+
+#[test]
 fn a_snippet_includes_another_ones_body() {
     let saved = clipboard();
     let mut launcher =

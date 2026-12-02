@@ -1,0 +1,22 @@
+---
+// A titled list of what you type, press or save, each with what it does.
+interface Props {
+  title: string;
+  pairs: [string, string][];
+}
+const { title, pairs } = Astro.props;
+---
+
+<div>
+  <h3 class="border-b border-rule pb-2 font-mono text-xs tracking-widest text-soft uppercase">{title}</h3>
+  <dl>
+    {
+      pairs.map(([term, meaning]) => (
+        <div class="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[11rem_1fr]">
+          <dt class="font-mono text-sm/6">{term}</dt>
+          <dd class="text-soft">{meaning}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</div>

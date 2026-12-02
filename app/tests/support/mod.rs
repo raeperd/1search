@@ -163,8 +163,8 @@ impl Launcher {
     pub fn snapshot(&mut self) -> Snapshot {
         self.send("snapshot");
         let line = self.lines.next().unwrap().unwrap();
-        // Any other line is the app refusing a command sent since the last snapshot.
-        serde_json::from_str(&line).unwrap_or_else(|_| panic!("{line}"))
+        // A line that is not a snapshot is the app refusing a command sent since the last one.
+        serde_json::from_str(&line).unwrap_or_else(|error| panic!("{line}\nis not a snapshot: {error}"))
     }
 
     pub fn wait_for(&mut self, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapshot {

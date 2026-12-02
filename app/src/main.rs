@@ -634,27 +634,6 @@ impl Launcher {
                 }
             }
             "snapshot" => {
-                let rows = self
-                    .results
-                    .rows()
-                    .iter()
-                    .map(|row| {
-                        // An extension's icon counts as soon as it is named; an application's once it is drawn.
-                        let icon = self
-                            .icon(row)
-                            .filter(|(_, image)| matches!(row.icon, Some(Icon::File(_))) || image.size().is_some())
-                            .map(|(path, _)| path);
-                        snapshot::Row {
-                            source: row.source.clone(),
-                            title: row.title.clone(),
-                            subtitle: row.subtitle.clone(),
-                            icon: icon.map(str::to_string),
-                            actions: row.actions.iter().map(|action| action.title.clone()).collect(),
-                            score: row.score,
-                            section: row.section.clone(),
-                        }
-                    })
-                    .collect();
                 let snapshot = Snapshot {
                     status: self.status.clone(),
                     status_events: self.status_events,
@@ -663,7 +642,27 @@ impl Launcher {
                     searching: self.results.searching(),
                     visible: self.visible,
                     active: self.visible.then_some(self.active),
-                    rows,
+                    rows: self
+                        .results
+                        .rows()
+                        .iter()
+                        .map(|row| {
+                            // An extension's icon counts as soon as it is named; an application's once it is drawn.
+                            let icon = self
+                                .icon(row)
+                                .filter(|(_, image)| matches!(row.icon, Some(Icon::File(_))) || image.size().is_some())
+                                .map(|(path, _)| path);
+                            snapshot::Row {
+                                source: row.source.clone(),
+                                title: row.title.clone(),
+                                subtitle: row.subtitle.clone(),
+                                icon: icon.map(str::to_string),
+                                actions: row.actions.iter().map(|action| action.title.clone()).collect(),
+                                score: row.score,
+                                section: row.section.clone(),
+                            }
+                        })
+                        .collect(),
                     selected: self.results.selected(),
                     menu: self.menu,
                     actions_hint: self.results.actions().is_some(),
@@ -676,12 +675,7 @@ impl Launcher {
                     welcome: settings::WELCOME.load(Ordering::SeqCst),
                     theme: if self.dark.get() { "dark" } else { "light" }.to_string(),
                     hotkey: self.hotkey.as_ref().map(|(hotkey, _)| hotkey.clone()),
-                    extensions: self
-                        .engine
-                        .loaded()
-                        .into_iter()
-                        .map(|loaded| snapshot::Extension { name: loaded.name, bundled: loaded.bundled })
-                        .collect(),
+                    extensions: self.engine.loaded(),
                     hotkeys: self.registered_searches.iter().map(|(accelerator, _)| accelerator.clone()).collect(),
                     config: (*config::raw()).clone(),
                 };

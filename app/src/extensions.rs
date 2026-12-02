@@ -19,6 +19,7 @@ use smol::channel::Sender;
 
 use crate::Event;
 use crate::apps::{self, Apps};
+use crate::snapshot;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -59,13 +60,6 @@ pub enum Icon {
     File(String),
     /// The icon macOS shows for the app at this path.
     App(String),
-}
-
-/// A loaded extension, as `snapshot` lists it.
-pub struct Loaded {
-    pub name: String,
-    /// Ships with the app, rather than a user extension.
-    pub bundled: bool,
 }
 
 pub struct RowAction {
@@ -194,9 +188,9 @@ impl Engine {
         });
     }
 
-    pub fn loaded(&self) -> Vec<Loaded> {
+    pub fn loaded(&self) -> Vec<snapshot::Extension> {
         let extensions = self.extensions.lock().unwrap();
-        extensions.iter().map(|(name, ext)| Loaded { name: name.clone(), bundled: ext.bundled }).collect()
+        extensions.iter().map(|(name, ext)| snapshot::Extension { name: name.clone(), bundled: ext.bundled }).collect()
     }
 
     pub fn run_app(self: &Arc<Self>, verb: apps::Verb, path: String) {

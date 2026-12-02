@@ -50,6 +50,8 @@ pub struct Row {
     pub score: f64,
     /// From a `fallback` extension: listed below every other row, whatever its score.
     pub fallback: bool,
+    /// The heading the row is listed under. Only an empty or keyword search keeps it; a typed search is one flat list.
+    pub section: Option<String>,
 }
 
 /// A loaded extension, as `snapshot` lists it.
@@ -160,8 +162,11 @@ impl Engine {
             let (rows, results) = mpsc::channel();
             if keyword.is_none() {
                 let apps = if text.is_empty() { engine.apps.suggested(seq) } else { engine.apps.search(seq, text) };
+                let favorites = &crate::config::current().favorites;
                 for app in apps {
+                    let section = if favorites.contains(&app.name) { "Favorites" } else { "Suggestions" };
                     _ = rows.send(Row {
+                        section: Some(section.to_string()),
                         source: "apps".to_string(),
                         subtitle: app.subtitle(),
                         actions: app.actions(),
@@ -183,8 +188,10 @@ impl Engine {
                 }
             }
             drop(rows);
+            let flat = keyword.is_none() && !text.is_empty();
             for row in results {
-                _ = engine.events.send_blocking(Event::Row(seq, row));
+                let section = row.section.filter(|_| !flat);
+                _ = engine.events.send_blocking(Event::Row(seq, Row { section, ..row }));
             }
             _ = engine.events.send_blocking(Event::SearchDone(seq));
         });
@@ -721,6 +728,7 @@ fn parse_items(
                 icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
                 fallback,
+                section: item.get("section")?,
             })
         })
         .collect()

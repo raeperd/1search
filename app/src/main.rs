@@ -277,8 +277,16 @@ impl Launcher {
                         (None, _) => {}
                     }
                 }
-                // After every row that ranks as high, so equal scores keep their arrival order.
-                let index = self.rows.partition_point(|r| (!r.fallback, r.score) >= (!row.fallback, row.score));
+                // Rows without a section come first, then each section in the order it first appears; within
+                // either, after every row that ranks as high, so equal scores keep their arrival order.
+                let rank = |r: &Row| (!r.fallback, r.score);
+                let same = |r: &Row| r.section == row.section;
+                let start = match row.section {
+                    Some(_) => self.rows.iter().position(same).unwrap_or(self.rows.len()),
+                    None => 0,
+                };
+                let end = start + self.rows[start..].iter().take_while(|r| same(r)).count();
+                let index = start + self.rows[start..end].partition_point(|r| rank(r) >= rank(&row));
                 // The top row stays selected until the user moves or opens its menu; then their row stays chosen.
                 if (self.selected > 0 || self.menu.is_some()) && index <= self.selected {
                     self.selected += 1;
@@ -433,6 +441,20 @@ impl Launcher {
         self.rows.get(self.selected).map(|row| row.actions.as_slice()).filter(|actions| !actions.is_empty())
     }
 
+    /// The list as drawn: the rows, with a heading above the first row of each section. Headings are not selectable.
+    fn entries(&self) -> Vec<Entry<'_>> {
+        let mut entries = Vec::new();
+        for (index, row) in self.rows.iter().enumerate() {
+            if let Some(section) =
+                row.section.as_deref().filter(|s| index == 0 || self.rows[index - 1].section.as_deref() != Some(s))
+            {
+                entries.push(Entry::Heading(section));
+            }
+            entries.push(Entry::Row(index));
+        }
+        entries
+    }
+
     fn select(&mut self, index: usize, tx: &mut Tx) {
         self.selected = index;
         self.menu = None;
@@ -517,7 +539,7 @@ impl Launcher {
                             .filter(|(_, image)| row.icon.is_some() || image.size().is_some())
                             .map(|(path, _)| path);
                         let actions: Vec<_> = row.actions.iter().map(|action| &action.title).collect();
-                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions, "score": row.score })
+                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions, "score": row.score, "section": row.section })
                     })
                     .collect();
                 let snapshot = serde_json::json!({
@@ -649,10 +671,20 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     // Only the rows near the viewport are built, as GPUI's uniform_list does.
     let results = col().key("results").w_full().grow(1.).px(8.).scroll(ScrollSpec::default()).child(
         col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
-            launcher.rows.len(),
+            launcher.entries().len(),
             44.,
-            |_: &Launcher, index| format!("row-{index}").into(),
-            result_row,
+            |launcher: &Launcher, index| match launcher.entries()[index] {
+                Entry::Heading(section) => format!("heading-{section}").into(),
+                Entry::Row(index) => format!("row-{index}").into(),
+            },
+            |launcher, index| match launcher.entries()[index] {
+                Entry::Heading(section) => row().w_full().h(44.).px(12.).pb(4.).align_y(Align::End).child(
+                    text(section.to_string())
+                        .font(TextStyle::new(12., 600.).lh(16.))
+                        .color(Palette::new(launcher.dark.get()).muted),
+                ),
+                Entry::Row(index) => result_row(launcher, index),
+            },
         ),
     );
     let mut body = col().w_full().grow(1.).min_h(0.).py(8.).child(results);
@@ -729,6 +761,11 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
                 .child(text(item.subtitle.clone()).font(small).color(muted).truncate()),
         )
         .child(text(item.source.clone()).font(small).color(muted))
+}
+
+enum Entry<'a> {
+    Heading(&'a str),
+    Row(usize),
 }
 
 struct Palette {

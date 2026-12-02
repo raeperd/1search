@@ -11,10 +11,10 @@ Keys in the search field:
 | Command-1 … Command-9  | With an empty search, perform the 1st … 9th row's action                 |
 | Command-K              | Open the action menu of the selected row, when it has actions            |
 | Command-Return         | Perform the selected row's first action and close                        |
-| Command-,              | Open the [config file](config.md) in the default text editor, and close  |
+| Command-,              | Open the [settings window](config.md#settings-window), and close         |
 
-Command-, writes the file with the default settings first when it does not
-exist yet, so there is always something to edit. The editor is the one macOS
+The settings window's Open Config File button writes the file with the default
+settings first when it does not exist yet, then opens it in the editor macOS
 opens plain text with (`open -t`), TextEdit unless you changed it.
 
 ## Action menu

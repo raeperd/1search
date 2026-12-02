@@ -6,7 +6,7 @@
 | ------------------ | -------------------------------------------------------------------- |
 | Open 1search       | Shows the launcher                                                   |
 | Clipboard History  | Shows the launcher with `clip ` typed, the clipboard history list    |
-| Settings…          | Opens the [config file](config.md), as Command-, does                |
+| Settings…          | Opens the [settings window](config.md#settings-window), as Command-, does |
 | Check for Updates… | Opens the releases page on GitHub                                    |
 | Quit 1search       | Quits                                                                |
 

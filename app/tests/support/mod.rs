@@ -42,6 +42,8 @@ pub struct Snapshot {
     pub scale: f32,
     /// Whether the menu bar item exists.
     pub menu_bar: bool,
+    /// Whether the settings window is open.
+    pub settings_open: bool,
 }
 
 #[derive(Deserialize, Debug)]

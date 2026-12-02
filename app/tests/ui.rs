@@ -59,21 +59,11 @@ fn escape_clears_the_search_before_it_closes() {
 }
 
 #[test]
-fn cmd_comma_writes_the_default_config_and_opens_it() {
+fn cmd_comma_opens_the_settings_window() {
     let mut launcher = Launcher::start();
-    let file = launcher.home.join("config.json");
-    let editor_was_running = Command::new("pgrep").args(["-x", "TextEdit"]).output().unwrap().status.success();
     launcher.send("toggle");
     launcher.send("key cmd+,");
-    launcher.wait_for("the launcher to close", |s| !s.visible);
-    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(config["hotkey"], "ctrl+alt+space");
-    assert_eq!(config["theme"], "dark");
-    // Quit the editor this test opened, unless it was already open with the user's work.
-    if !editor_was_running {
-        thread::sleep(Duration::from_secs(1));
-        _ = Command::new("pkill").args(["-x", "TextEdit"]).status();
-    }
+    launcher.wait_for("the settings window", |s| !s.visible && s.settings_open);
 }
 
 #[test]
@@ -215,4 +205,30 @@ fn the_menu_bar_item_follows_the_config() {
     assert!(!launcher.snapshot().menu_bar);
     launcher.write_config(r#"{ "menu_bar": true }"#);
     launcher.wait_for("the menu bar item", |s| s.menu_bar);
+}
+
+#[test]
+fn a_setting_changed_in_the_settings_window_is_written_and_applied() {
+    let mut launcher = Launcher::start_with_config(r#"{ "favorites": ["Calculator"] }"#);
+    let file = launcher.home.join("config.json");
+    launcher.send("menubar settings");
+    launcher.wait_for("the settings window", |s| s.settings_open && s.menu_bar);
+    launcher.send("set theme light");
+    launcher.send("set menu_bar false");
+    launcher.send("set keep_query_seconds 5");
+    launcher.wait_for("the menu bar item to go", |s| !s.menu_bar);
+    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(config["theme"], "light");
+    assert_eq!(config["menu_bar"], false);
+    assert_eq!(config["keep_query_seconds"], 5);
+    assert_eq!(config["favorites"], serde_json::json!(["Calculator"]));
+    // A value of the wrong type is refused and leaves the file as it was.
+    launcher.send("set size huge");
+    launcher.snapshot();
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        serde_json::to_vec_pretty(&config).unwrap().into_iter().chain(*b"\n").collect::<Vec<_>>()
+    );
+    launcher.send("toggle");
+    launcher.wait_for("the light theme", |s| s.visible && s.theme == "light");
 }

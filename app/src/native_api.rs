@@ -27,6 +27,23 @@ pub fn install(lua: &Lua, api: &Table) -> mlua::Result<()> {
             mac::screens().iter().map(|f| frame_table(lua, f)).collect::<mlua::Result<Vec<_>>>()
         })?,
     )?;
+    window.set(
+        "list",
+        lua.create_function(|lua, ()| {
+            mac::list()
+                .into_iter()
+                .map(|window| {
+                    let table = lua.create_table()?;
+                    table.set("id", window.id)?;
+                    table.set("app", window.app)?;
+                    table.set("title", window.title)?;
+                    table.set("pid", window.pid)?;
+                    Ok(table)
+                })
+                .collect::<mlua::Result<Vec<_>>>()
+        })?,
+    )?;
+    window.set("focus", lua.create_function(|_, id: u32| Ok(mac::focus(id)))?)?;
     api.set("window", window)?;
 
     let mac_table = lua.create_table()?;

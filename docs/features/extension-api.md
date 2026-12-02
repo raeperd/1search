@@ -278,7 +278,17 @@ return { {
 Under the test harness (`NATIVECAST_CONTROL` set) no dialog shows: the answer is true when
 `NATIVECAST_CONFIRM` is `yes`.
 
+### onesearch.notes.open(name)
+
+Opens the [notes window](notes.md) on the note of that name, or on a new note when the name is
+empty.
+
+```lua
+return { { title = "Open Groceries", run = function() onesearch.notes.open("groceries") end } }
+```
+
 ### Native macOS functions
 
 `onesearch.window`, `onesearch.paste`, `onesearch.dictionary` and `onesearch.mac` are described
-in [native-api.md](native-api.md).
+in [native-api.md](native-api.md). `onesearch.menu` is in [menu.md](menu.md), and the clipboard
+history calls are in [clipboard.md](clipboard.md).

@@ -2,7 +2,8 @@
 
 Lists the open windows of every regular app and brings the one you choose to the front. The
 extension ships in `app/extensions/switcher` and uses `onesearch.window.list` and
-`onesearch.window.focus`.
+`onesearch.window.focus`, which need the Accessibility permission; without it the list is
+empty.
 
 Each row shows the window title, or the app name when the window has no title, with
 `Window · <app>` under it. Enter raises that window and activates its app.

@@ -28,6 +28,9 @@ pub struct Snapshot {
     pub visible: bool,
     pub active: Option<bool>,
     pub rows: Vec<Row>,
+    /// The palette the last frame drew: "dark" or "light".
+    pub theme: String,
+    pub hotkey: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -57,20 +60,30 @@ impl Launcher {
     }
 
     pub fn start_with_opened(opened: &[&str]) -> Self {
-        Self::launch(opened, &[], |_| {})
+        Self::launch(opened, &[], None, |_| {})
     }
 
     /// Starts with these bundled extensions, as (file name, source).
     pub fn start_with_bundled(bundled: &[(&str, &str)]) -> Self {
-        Self::launch(&[], bundled, |_| {})
+        Self::launch(&[], bundled, None, |_| {})
     }
 
     /// `configure` runs last on the app's command, so it can change the environment set here.
     pub fn start_with(opened: &[&str], configure: impl FnOnce(&mut Command)) -> Self {
-        Self::launch(opened, &[], configure)
+        Self::launch(opened, &[], None, configure)
     }
 
-    fn launch(opened: &[&str], bundled: &[(&str, &str)], configure: impl FnOnce(&mut Command)) -> Self {
+    /// Starts with this text in the config file; without it the file does not exist.
+    pub fn start_with_config(config: &str) -> Self {
+        Self::launch(&[], &[], Some(config), |_| {})
+    }
+
+    fn launch(
+        opened: &[&str],
+        bundled: &[(&str, &str)],
+        config: Option<&str>,
+        configure: impl FnOnce(&mut Command),
+    ) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let home = std::env::temp_dir().join(format!(
             "1search-e2e-{}-{}",
@@ -103,8 +116,13 @@ impl Launcher {
             .collect();
         std::fs::write(home.join("usage.json"), serde_json::to_vec(&usage).unwrap()).unwrap();
 
+        if let Some(config) = config {
+            std::fs::write(home.join("config.json"), config).unwrap();
+        }
+
         let mut command = Command::new(env!("CARGO_BIN_EXE_1search"));
         command
+            .env("NATIVECAST_CONFIG_FILE", home.join("config.json"))
             .env("NATIVECAST_CONTROL", "1")
             .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
             .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))
@@ -120,6 +138,13 @@ impl Launcher {
         let mut launcher = Self { child, stdin, lines, home };
         launcher.wait_for("the extensions to load", |s| s.status == "Ready");
         launcher
+    }
+
+    /// Replaces the config file in one step, as an editor saving it would.
+    pub fn write_config(&mut self, config: &str) {
+        let staged = self.home.join("config.json.new");
+        std::fs::write(&staged, config).unwrap();
+        std::fs::rename(staged, self.home.join("config.json")).unwrap();
     }
 
     pub fn extensions(&self) -> PathBuf {

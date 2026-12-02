@@ -552,6 +552,17 @@ fn install_api(
             Ok(())
         })?,
     )?;
+    let notes = lua.create_table()?;
+    notes.set(
+        "open",
+        lua.create_function(|_, name: String| {
+            if let Some(events) = crate::native_api::EVENTS.get() {
+                _ = events.send_blocking(Event::Link(format!("onesearch://note/{}", percent_encode(&name))));
+            }
+            Ok(())
+        })?,
+    )?;
+    api.set("notes", notes)?;
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
     let fs = lua.create_table()?;
     let expand = {

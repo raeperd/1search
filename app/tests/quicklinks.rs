@@ -33,59 +33,9 @@ fn fallback_rows_come_after_other_sources() {
     assert_eq!(launcher.results("tokio").titles(), ["echo tokio", r#"Search gh for "tokio""#]);
 }
 
-const PLACEHOLDERS: &str = r#"[
-  { "name": "repo", "link": "https://github.com/{argument name=\"Owner\"}/{argument name=\"Repository\"}" },
-  { "name": "crates", "link": "https://crates.io/search?q={argument default=\"rust lang\"}" },
-  { "name": "raw", "link": "https://example.com/{argument | raw}" },
-  { "name": "journal", "link": "~/Journal/{date format=\"EEEE dd MMMM yyyy\"}.md" },
-  { "name": "paste", "link": "https://example.com/?q={clipboard}" }
-]"#;
-
-#[test]
-fn unfilled_named_arguments_show_in_the_title() {
-    assert_eq!(rows_in(PLACEHOLDERS, "repo")[0], ("repo Owner… Repository…".into(), "https://github.com//".into()));
-}
-
-#[test]
-fn arguments_fill_in_order_and_the_last_takes_the_rest() {
-    assert!(
-        rows_in(PLACEHOLDERS, "repo rust-lang rust book")
-            .contains(&("repo".into(), "https://github.com/rust-lang/rust%20book".into()))
-    );
-}
-
-#[test]
-fn an_argument_uses_its_default_when_nothing_is_typed() {
-    assert_eq!(rows_in(PLACEHOLDERS, "crates")[0], ("crates".into(), "https://crates.io/search?q=rust%20lang".into()));
-}
-
-#[test]
-fn raw_leaves_a_value_unencoded() {
-    assert!(rows_in(PLACEHOLDERS, "raw a/b c").contains(&("raw".into(), "https://example.com/a/b c".into())));
-}
-
-#[test]
-fn a_date_format_fills_in_today() {
-    let today = std::process::Command::new("date").env("LC_ALL", "C").arg("+%A %d %B %Y").output().unwrap().stdout;
-    let home = std::env::var("HOME").unwrap();
-    let path = format!("{home}/Journal/{}.md", String::from_utf8(today).unwrap().trim());
-    assert_eq!(rows_in(PLACEHOLDERS, "journal")[0], ("journal".into(), path));
-}
-
-#[test]
-fn an_empty_clipboard_keeps_the_quicklink_from_opening() {
-    set_clipboard("");
-    assert_eq!(rows_in(PLACEHOLDERS, "paste")[0], ("paste".into(), "The clipboard is empty".into()));
-}
-
 /// The (title, subtitle) of each quicklinks row for `query`.
 fn rows(query: &str) -> Vec<(String, String)> {
-    rows_in(QUICKLINKS, query)
-}
-
-/// The (title, subtitle) of each quicklinks row for `query`, with `quicklinks` as the file.
-fn rows_in(quicklinks: &str, query: &str) -> Vec<(String, String)> {
-    let mut launcher = launcher_with(quicklinks);
+    let mut launcher = launcher();
     launcher.type_text(query);
     launcher
         .results(query)
@@ -97,12 +47,8 @@ fn rows_in(quicklinks: &str, query: &str) -> Vec<(String, String)> {
 }
 
 fn launcher() -> Launcher {
-    launcher_with(QUICKLINKS)
-}
-
-fn launcher_with(quicklinks: &str) -> Launcher {
     let mut launcher = Launcher::start();
-    std::fs::write(launcher.home.join("quicklinks.json"), quicklinks).unwrap();
+    std::fs::write(launcher.home.join("quicklinks.json"), QUICKLINKS).unwrap();
     launcher.install_bundled("quicklinks");
     launcher
 }

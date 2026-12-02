@@ -1,5 +1,5 @@
 // The bundled notes extension, against real Markdown files in the test's notes folder.
-// Run with scripts/test-e2e.sh notes. Never presses Enter on a row that opens an editor.
+// Run with scripts/test-e2e.sh notes. Never presses Enter on a row that opens a note.
 
 mod support;
 
@@ -49,6 +49,22 @@ fn a_plus_appends_the_line_to_today_s_note() {
         thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(std::fs::read_to_string(file).unwrap(), "- buy milk\n");
+}
+
+#[test]
+fn typing_in_the_notes_window_saves_the_note() {
+    let mut launcher = with_notes();
+    // What Enter on a note does through `onesearch.notes.open`, in the control commands' order.
+    launcher.send("open onesearch://note/ideas");
+    launcher.send("note-type typed in the window");
+    let file = launcher.home.join("notes/ideas.md");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !std::fs::read_to_string(&file).unwrap().contains("typed in the window") && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("A launcher for notes") && text.contains("typed in the window"), "{text:?}");
+    launcher.send("note-key escape");
 }
 
 /// A launcher with the notes extension and two notes, `groceries` changed after `ideas`.

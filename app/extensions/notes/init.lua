@@ -1,4 +1,4 @@
--- Notes: Markdown files in <onesearch.dir>/notes, opened in the default editor.
+-- Notes: Markdown files in <onesearch.dir>/notes, opened in 1search's notes window.
 local dir = onesearch.dir .. "/notes"
 
 local function path(name)
@@ -23,8 +23,16 @@ local function row(note)
     title = note.name,
     subtitle = note.first:match("^%s*(.-)%s*$"),
     run = function()
-      onesearch.open(path(note.name))
+      onesearch.notes.open(note.name)
     end,
+    actions = {
+      {
+        title = "Open in Default Editor",
+        run = function()
+          onesearch.open(path(note.name))
+        end,
+      },
+    },
   }
 end
 
@@ -75,13 +83,12 @@ return {
     end
     -- Creating a note that already exists would overwrite it; macOS file names ignore case.
     if q ~= "" and not exists then
-      local file = path(q)
       rows[#rows + 1] = {
         title = 'Create note "' .. q .. '"',
         subtitle = "Note",
         run = function()
-          onesearch.fs.write(file, "# " .. q .. "\n")
-          onesearch.open(file)
+          onesearch.fs.write(path(q), "# " .. q .. "\n")
+          onesearch.notes.open(q)
         end,
       }
     end

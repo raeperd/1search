@@ -9,6 +9,7 @@ mod extensions;
 mod login;
 mod mac;
 mod native_api;
+mod notes_window;
 mod settings;
 
 use std::cell::Cell;
@@ -51,6 +52,7 @@ pub enum Event {
 struct Launcher {
     me: AppHandle<Launcher>,
     settings: AppHandle<settings::Settings>,
+    notes: AppHandle<notes_window::Notes>,
     engine: Arc<Engine>,
     input: TextEdit,
     /// The text of the latest search, with the text an input method is still composing.
@@ -104,12 +106,14 @@ fn main() {
         let me = app.handle();
         let settings_window = settings::app();
         let settings = settings_window.handle();
+        let notes_app = notes_window::app();
         clipboard_history::start();
         let engine = Engine::start(events);
         let settings_engine = engine.clone();
         let state = Launcher {
             me: me.clone(),
             settings: settings.clone(),
+            notes: notes_app.handle(),
             engine,
             input: TextEdit::new(""),
             query: String::new(),
@@ -173,6 +177,7 @@ fn main() {
             WindowSpec::from_app("launcher", app).configured_options(panel).into(),
             WindowSpec::from_app("settings", settings_window.init(move || settings::Settings::new(settings_engine)))
                 .into(),
+            notes_window::window(notes_app).into(),
         ] as Vec<rune::AnyWindowSpec>
     });
 }
@@ -289,10 +294,21 @@ impl Launcher {
     }
 
     /// What a `onesearch://search?text=…` link does: show the launcher with that text searched.
-    /// `onesearch://settings` opens the settings window. Other links do nothing.
+    /// `onesearch://settings` opens the settings window, `onesearch://note/<name>` the notes window
+    /// on that note. Other links do nothing.
     fn open_url(&mut self, url: &str) {
         if url == "onesearch://settings" {
             return self.open_settings();
+        }
+        if let Some(name) = url.strip_prefix("onesearch://note/") {
+            let name = percent_decode(name);
+            // A name is a file in the notes folder, never a path out of it.
+            if name.contains('/') {
+                return;
+            }
+            self.notes.update(move |notes, tx| notes.open(&name, tx));
+            self.notes.open();
+            return self.hide();
         }
         let Some(query) = url.strip_prefix("onesearch://search?") else { return };
         if let Some(text) = query.split('&').find_map(|pair| pair.strip_prefix("text=")) {
@@ -632,6 +648,14 @@ impl Launcher {
             }
             "key" => _ = self.on_key(&key_event(argument), tx),
             "open" => self.open_url(argument),
+            "note-type" => {
+                let text = argument.to_string();
+                self.notes.update(move |notes, _| notes.type_text(&text));
+            }
+            "note-key" => {
+                let event = key_event(argument);
+                self.notes.update(move |notes, tx| _ = notes.on_key(&event, tx));
+            }
             "menubar" => self.menu_item(argument, tx),
             "hotkey" => {
                 if let Some(hotkey) = config::current().hotkeys.get(argument) {

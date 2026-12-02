@@ -12,7 +12,7 @@ cat > "$work/extensions/echo.lua" <<'LUA'
 return { search = function(q) return { { title = "echo " .. q, copy = q } } end }
 LUA
 mkfifo "$work/control"
-NATIVECAST_CONTROL=1 NATIVECAST_EXTENSIONS_DIR=$work/extensions \
+NATIVECAST_CONTROL=1 NATIVECAST_DATA_DIR=$work \
   app/target/debug/1search < "$work/control" > "$work/state" 2>/dev/null &
 app=$!
 exec 3> "$work/control"

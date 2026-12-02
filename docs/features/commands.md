@@ -24,10 +24,10 @@ is read on every search, so an edit applies at once.
 A command is listed when its name starts with what you typed, then when one of its words does. The
 row shows the name, with the command below it.
 
-Enter runs `/bin/zsh -lc <command>`. Words typed after the full name become the arguments `$1`,
-`$2` …: `deploy staging` runs Deploy with `$1` set to `staging`. They are never inserted into the
-command text, so `; rm -rf ~` is only a string the script can read. Every command runs with
-`ONESEARCH=1` set, so a `.zshrc` can skip slow setup with `[[ -n $ONESEARCH ]] && return`.
+Enter runs `/bin/zsh -lc <command>`, or `-ilc` with `env` on. Words typed after the full name become
+the arguments `$1`, `$2` …: `deploy staging` runs Deploy with `$1` set to `staging`. They are never
+inserted into the command text, so `; rm -rf ~` is only a string the script can read. Every command
+runs with `ONESEARCH=1` set, so a `.zshrc` can skip slow setup with `[[ -n $ONESEARCH ]] && return`.
 
 The names of arguments not typed yet follow the name in the row, as in `Deploy Environment… Tag…`.
 Enter with a required one missing runs nothing and puts `Deploy ` back in the search field to type
@@ -40,15 +40,15 @@ With `output` on, the command line, its exit status and how long it took (in who
 its standard output and standard error, go to `~/.1search/output/<name>.txt`, which opens when the
 command finishes. Nothing is copied and a failure shows no error, since the file has it.
 
-Otherwise, when the command succeeds, what it printed (trimmed) goes on the clipboard, if anything. When it
-exits non-zero, the status line shows the last line of its error output. A command gets 30 seconds,
-counted from Enter so the confirmation dialog uses part of it, and is stopped after that.
+Otherwise, when the command succeeds, what it printed (trimmed) goes on the clipboard, if anything.
+When it exits non-zero, the status line shows the last line of its error output. A command gets 30
+seconds, counted from Enter so the confirmation dialog uses part of it, and is stopped after that.
 
 ## Run Shell Command
 
 Type `>` followed by a command, such as `> ls ~/Downloads`, to get a single row `Run "ls
 ~/Downloads"`. Enter runs it the same way as a custom command, from your home folder and without
-confirmation, with its output in `~/.1search/output/Run Shell Command.txt`. `>` and a space work as a keyword, so no other source lists
-anything for that text.
+confirmation, with its output in `~/.1search/output/Run Shell Command.txt`. `>` and a space work as
+a keyword, so no other source lists anything for that text.
 
 The extension lives in `app/extensions/commands/init.lua` and ships with the app.

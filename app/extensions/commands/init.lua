@@ -16,10 +16,9 @@ local function run(cmd, args)
     table.unpack(args),
   })
   if cmd.output then
-    local path = onesearch.dir .. "/output/" .. cmd.name:gsub("/", "-") .. ".txt"
+    local path = onesearch.dir .. "/output/" .. cmd.name .. ".txt"
     local line = table.concat({ cmd.command, table.unpack(args) }, " ")
-    local result = ("Exit status %s, %d s"):format(tostring(status), os.time() - started)
-    onesearch.fs.write(path, "$ " .. line .. "\n" .. result .. "\n\n" .. out .. err)
+    onesearch.fs.write(path, ("$ %s\nExit status %s, %d s\n\n%s%s"):format(line, tostring(status), os.time() - started, out, err))
     onesearch.open(path)
     return
   end

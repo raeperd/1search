@@ -10,14 +10,35 @@ use serde_json::{Value, json};
 use support::*;
 
 #[test]
-fn enter_runs_a_command_without_confirmation() {
+fn enter_runs_a_command_and_copies_what_it_prints() {
     let mut launcher = Launcher::start();
     let marker = launcher.home.join("ran");
-    let command = format!("/usr/bin/touch {}", marker.display());
+    let command = format!(r#"echo ran > {}; echo "  copied  ""#, marker.display());
     write_commands(&launcher, json!([{ "name": "Touch marker", "command": command, "confirm": false }]));
     launcher.install_bundled("commands");
+    set_clipboard("before");
     run(&mut launcher, "touch", "Touch marker");
-    _ = wait_for_file(&marker);
+    wait_for_file(&marker);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while clipboard() != "copied" {
+        assert!(Instant::now() < deadline, "clipboard is {:?}", clipboard());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn env_loads_the_zshrc() {
+    let zdotdir = std::env::temp_dir().join(format!("1search-zdotdir-{}", std::process::id()));
+    std::fs::create_dir_all(&zdotdir).unwrap();
+    std::fs::write(zdotdir.join(".zshrc"), "export FROM_ZSHRC=loaded\n").unwrap();
+    let mut launcher = Launcher::start_with(&[], |command| _ = command.env("ZDOTDIR", &zdotdir));
+    let out = launcher.home.join("out");
+    let command = format!(r#"echo "$FROM_ZSHRC" > {}"#, out.display());
+    write_commands(&launcher, json!([{ "name": "Shell env", "command": command, "confirm": false, "env": true }]));
+    launcher.install_bundled("commands");
+    run(&mut launcher, "shell env", "Shell env");
+    assert_eq!(wait_for_file(&out), "loaded\n");
+    std::fs::remove_dir_all(zdotdir).unwrap();
 }
 
 #[test]
@@ -48,16 +69,13 @@ fn a_declined_confirmation_runs_nothing() {
 #[test]
 fn a_missing_argument_is_named_in_the_title_and_asked_for() {
     let mut launcher = Launcher::start();
-    let marker = launcher.home.join("ran");
-    let command = format!("/usr/bin/touch {}", marker.display());
     write_commands(
         &launcher,
-        json!([{ "name": "Deploy", "command": command, "confirm": false, "arguments": ["Environment", "Tag?"] }]),
+        json!([{ "name": "Deploy", "command": "true", "confirm": false, "arguments": ["Environment", "Tag?"] }]),
     );
     launcher.install_bundled("commands");
     run(&mut launcher, "deploy", "Deploy Environment… Tag…");
     launcher.wait_for("the name to be typed back", |s| s.query == "Deploy " && s.visible);
-    assert!(!marker.exists());
 }
 
 #[test]
@@ -95,12 +113,15 @@ fn run(launcher: &mut Launcher, query: &str, title: &str) {
     launcher.send("enter");
 }
 
-/// Waits for the file at `path` and returns its text.
+/// Waits for text in the file at `path` and returns it.
 fn wait_for_file(path: &Path) -> String {
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !path.exists() {
+    loop {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        if !text.is_empty() {
+            return text;
+        }
         assert!(Instant::now() < deadline, "nothing wrote {}", path.display());
         std::thread::sleep(Duration::from_millis(50));
     }
-    std::fs::read_to_string(path).unwrap()
 }

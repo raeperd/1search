@@ -47,7 +47,8 @@ two decimal places.
 
 Rates come from `https://open.er-api.com/v6/latest/USD`, a free endpoint that needs no key. They
 are kept with the time they were fetched in `<onesearch.dir>/data/calculator.json` and fetched again
-once they are six hours old. When that fails, as with no network, the last stored rates are used.
+once they are six hours old. When that fails, as with no network, the last stored rates are used
+and the next try waits five minutes.
 The subtitle says how old the rates are, as in `100 USD to KRW · rates 3 h old`.
 
 To use another endpoint that answers in the same shape, `{"rates": {"USD": 1, "KRW": 1400, ...}}`,

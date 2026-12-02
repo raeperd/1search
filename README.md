@@ -4,7 +4,7 @@ An open-source launcher for macOS. Press a shortcut, type, and one list shows ap
 settings panes, windows, files and whatever your extensions return. Enter does the top row's action.
 
 The launcher is one Rust process. The UI is built with [Rune](https://github.com/anomalyco/rune),
-and every feature past application search is an extension in embedded Lua 5.4. The bundled ones
+and most features past application search are extensions in embedded Lua 5.4. The bundled ones
 live in `app/extensions/`, and yours go in `~/.1search/extensions/`. The launcher reloads a file the
 moment you save it, so you can ask an AI agent to write an extension and use it right away.
 

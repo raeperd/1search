@@ -121,9 +121,9 @@ return {
 
 Each row has a title, and can have a subtitle, an icon, a `score`, an action (`run`, `url` or
 `copy`) and more actions for the ⌘K menu. A folder extension's `icon.svg` is the icon of rows that
-name none. Each extension runs on its own thread, so a slow or broken one leaves the others alone. The `onesearch` table gives extensions HTTP, JSON,
-`exec`, files, a per-extension store and the clipboard. A user extension with the same name as a
-bundled one replaces it.
+name none. Each extension runs on its own thread, so a slow or broken one leaves the others alone.
+The `onesearch` table gives extensions HTTP, JSON, `exec`, files, a per-extension store and the
+clipboard. A user extension with the same name as a bundled one replaces it.
 
 [Extension API](docs/features/extension-api.md) is the full reference, with an example for every
 function. [Native API](docs/features/native-api.md) covers windows, pasting and the dictionary. For a

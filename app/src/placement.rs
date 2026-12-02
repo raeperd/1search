@@ -1,10 +1,14 @@
 // Where the launcher opens, and where a drag left it: the top-left of a dragged launcher, in
 // global top-left points, is kept next to the config file so the next show opens it there.
+// The launcher says what happened to it (`choose` on showing, `grew`, `hidden`); whether that
+// was a drag, and whether to keep it, is decided here.
 
 use std::path::PathBuf;
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSScreen};
+use objc2::rc::Retained;
+use objc2_app_kit::{NSApplication, NSScreen, NSWindow};
+use objc2_foundation::NSPoint;
 use rune::{DisplayId, DisplayTarget, OverlayPlacement};
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +22,9 @@ pub struct Placement {
     display: DisplayId,
     /// The display's top-left, in global points.
     origin: [f32; 2],
-    /// The full launcher from the display's top-left: x, y, width, height.
+    /// The top-left the launcher opened at, in global points. A drag is measured from here.
+    opened: [f32; 2],
+    /// The full launcher where it was last placed, from the display's top-left: x, y, width, height.
     frame: [f32; 4],
     compact_height: f32,
 }
@@ -54,6 +60,7 @@ impl Placement {
         Some(Placement {
             display: display.id.clone()?,
             origin: [left, top],
+            opened: [left + x, top + y],
             frame: [x, y, w, h],
             compact_height: COMPACT_HEIGHT * scale,
         })
@@ -67,15 +74,15 @@ impl Placement {
         (DisplayTarget::Id(self.display.clone()), OverlayPlacement::Rect { x, y, width, height })
     }
 
-    /// Moves the frame to where a drag left the launcher, so placing it again keeps it there.
-    pub fn follow(&mut self) {
+    /// The compact launcher grew to the full one: `target` is now where a drag left it.
+    pub fn grew(&mut self) {
         if let Some(Position { x, y }) = self.dragged() {
             (self.frame[0], self.frame[1]) = (x - self.origin[0], y - self.origin[1]);
         }
     }
 
-    /// Keeps where a drag left the launcher, for the next `choose`.
-    pub fn remember(&self) {
+    /// The launcher hid, or the app is quitting: the next `choose` opens it where a drag left it.
+    pub fn hidden(&self) {
         if let Some(now) = self.dragged() {
             _ = std::fs::write(file(), serde_json::to_vec(&now).unwrap());
         }
@@ -87,23 +94,34 @@ impl Placement {
     }
 
     /// Where the launcher is now, in global points, when `drag_to_move` is on and it was dragged
-    /// away from where it was placed.
+    /// away from where it opened.
     fn dragged(&self) -> Option<Position> {
-        let main_thread = MainThreadMarker::new()?;
-        let window = NSApplication::sharedApplication(main_thread)
-            .windows()
-            .iter()
-            .find(|window| window.title().to_string() == "1search")?;
-        // AppKit counts up from the bottom of the primary display, the first screen.
-        let primary = NSScreen::screens(main_thread).firstObject()?.frame();
+        let (window, top) = window()?;
         let frame = window.frame();
-        let now =
-            Position { x: frame.origin.x as f32, y: (primary.size.height - frame.origin.y - frame.size.height) as f32 };
+        let now = Position { x: frame.origin.x as f32, y: (top - frame.origin.y - frame.size.height) as f32 };
         (crate::config::current().drag_to_move
-            && ((now.x - self.origin[0] - self.frame[0]).abs() > 1.
-                || (now.y - self.origin[1] - self.frame[1]).abs() > 1.))
+            && ((now.x - self.opened[0]).abs() > 1. || (now.y - self.opened[1]).abs() > 1.))
             .then_some(now)
     }
+}
+
+/// Moves the launcher's window as a drag of its search bar does, so its top-left is here in
+/// global points. The `drag` control command's.
+pub fn drag(x: f32, y: f32) {
+    if let Some((window, top)) = window() {
+        window.setFrameOrigin(NSPoint::new(x as f64, top - y as f64 - window.frame().size.height));
+    }
+}
+
+/// The launcher's window, and the height of the primary display: AppKit counts up from the
+/// bottom of that display, the first screen.
+fn window() -> Option<(Retained<NSWindow>, f64)> {
+    let main_thread = MainThreadMarker::new()?;
+    let window = NSApplication::sharedApplication(main_thread)
+        .windows()
+        .iter()
+        .find(|window| window.title().to_string() == "1search")?;
+    Some((window, NSScreen::screens(main_thread).firstObject()?.frame().size.height))
 }
 
 #[derive(Serialize, Deserialize)]

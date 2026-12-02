@@ -21,6 +21,7 @@ local from_kelvin = {
   k = function(v) return v end,
 }
 
+local settings = require("settings")
 local currency = require("currency")
 local dates = require("dates")
 local timezones = require("timezones")
@@ -212,19 +213,39 @@ local function calculate(text)
   return evaluate(tokens), normalise(tokens)
 end
 
+-- An answer row. Enter copies the answer and adds it to the history, newest first, 50 at most.
+local function answer_row(answer, subtitle)
+  -- A direct answer to the typed text ranks above every name match.
+  return { title = answer, subtitle = subtitle, score = 150, run = function()
+    onesearch.clipboard.write(answer)
+    local history = onesearch.store.get("history") or {}
+    table.insert(history, 1, { answer = answer, expression = subtitle })
+    history[51] = nil
+    onesearch.store.set("history", history)
+  end }
+end
+
 return {
+  keyword = "calc",
   search = function(q)
+    -- `calc` alone lists the history; Enter copies an entry's answer again.
+    if q == "" then
+      local rows = {}
+      for _, entry in ipairs(onesearch.store.get("history") or {}) do
+        rows[#rows + 1] = { title = entry.answer, subtitle = entry.expression, copy = entry.answer }
+      end
+      return rows
+    end
     local result, expression, unit = calculate(q)
     if not result then
       local answer, subtitle = dates(q)
       if not answer then answer, subtitle = timezones(q) end
       if not answer then answer, subtitle = currency(q, amount) end
-      if answer then return { { title = answer, subtitle = subtitle, copy = answer, score = 150 } } end
+      if answer then return { answer_row(answer, subtitle) } end
     end
     if not result or result ~= result or result == math.huge or result == -math.huge then return {} end
-    local answer = string.format("%.10g", result):gsub("^%-0$", "0")
+    local answer = settings.number((string.format("%.10g", result):gsub("^%-0$", "0")))
     if unit then answer = answer .. " " .. unit end
-    -- A direct answer to the typed text ranks above every name match.
-    return { { title = answer, subtitle = expression, copy = answer, score = 150 } }
+    return { answer_row(answer, expression) }
   end,
 }

@@ -3,10 +3,11 @@
 
 local symbols = { ["$"] = "usd", ["€"] = "eur", ["£"] = "gbp", ["¥"] = "jpy", ["₩"] = "krw" }
 
+local settings = require("settings")
+
 local function rates_url()
-  local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "")
-  if ok and type(config) == "table" and type(config.rates_url) == "string" then return config.rates_url end
-  return "https://open.er-api.com/v6/latest/USD"
+  local url = settings.config().rates_url
+  return type(url) == "string" and url or "https://open.er-api.com/v6/latest/USD"
 end
 
 -- The stored rates, fetched again when older than six hours; the old ones when that fails.
@@ -51,6 +52,6 @@ return function(text, evaluate_amount)
   saved = load_rates(saved)
   local rates = saved and saved.rates
   if not (rates and rates[from] and rates[to]) then return nil end
-  local answer = string.format("%.2f %s", value / rates[from] * rates[to], to)
+  local answer = settings.number(string.format("%.2f", value / rates[from] * rates[to])) .. " " .. to
   return answer, tidied .. " " .. from .. " to " .. to .. " · rates " .. age(os.time() - saved.fetched) .. " old"
 end

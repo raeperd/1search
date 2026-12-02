@@ -91,7 +91,7 @@ fn currencies_convert_with_fetched_rates() {
     let mut launcher = launcher_with_rates_url(&serve_rates());
     launcher.install_bundled("calculator");
     for (query, title, subtitle) in [
-        ("100 usd to krw", "140000.00 KRW", "100 USD to KRW · rates under an hour old"),
+        ("100 usd to krw", "140,000.00 KRW", "100 USD to KRW · rates under an hour old"),
         ("€50 to usd", "62.50 USD", "50 EUR to USD · rates under an hour old"),
         ("1500 jpy in usd", "10.00 USD", "1500 JPY to USD · rates under an hour old"),
     ] {
@@ -177,4 +177,43 @@ fn times_are_shown_in_other_time_zones() {
     let (title, subtitle) = answer(&mut launcher, "time in est");
     assert_eq!(title, sh("TZ=Etc/GMT+5 date +%H:%M"));
     assert!(subtitle.starts_with("Time in EST · "), "{subtitle}");
+}
+
+/// Presses Enter on the selected row and waits for its answer on the clipboard.
+fn copy_selected(launcher: &mut Launcher, expected: &str) {
+    launcher.send("enter");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while clipboard() != expected && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(clipboard(), expected);
+}
+
+#[test]
+fn copied_answers_are_listed_by_calc_newest_first() {
+    let saved = clipboard();
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("calculator");
+    for (query, answer) in [("2+2", "4"), ("3*3", "9")] {
+        launcher.type_text(query);
+        launcher.listed(answer);
+        copy_selected(&mut launcher, answer);
+    }
+    launcher.type_text("calc");
+    assert_eq!(calculator_rows(&launcher.results("calc")), [("9", "3 × 3"), ("4", "2 + 2")]);
+    set_clipboard("something else");
+    copy_selected(&mut launcher, "9");
+    set_clipboard(&saved);
+}
+
+#[test]
+fn large_results_are_grouped_in_the_configured_number_format() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("calculator");
+    for (query, expected) in [("12345.5 + 1", "12,346.5"), ("9999.5 / 1", "9999.5")] {
+        assert_eq!(answer(&mut launcher, query).0, expected);
+    }
+    launcher.write_config(r#"{ "number_format": "1.234,56" }"#);
+    launcher.type_text("12345.5 + 1");
+    launcher.listed("12.346,5");
 }

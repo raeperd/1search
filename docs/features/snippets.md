@@ -15,7 +15,9 @@ subtitle is the body's first non-blank line.
 The keyword `snip` lists every snippet. `snip <text>` filters by name and also matches any snippet
 whose body contains the text.
 
-Enter copies the body to the clipboard with its placeholders filled in.
+Enter pastes the body, with its placeholders filled in, into the app you were working in, as
+[`onesearch.paste`](native-api.md#paste) does, so it also stays on the clipboard. The
+`Copy to Clipboard` action copies it without pasting.
 
 ## Placeholders
 
@@ -25,8 +27,27 @@ Enter copies the body to the clipboard with its placeholders filled in.
 | `{time}`                  | The time as `14:05`                            |
 | `{clipboard}`             | What was on the clipboard before Enter         |
 | `{date format="%d %B"}`   | The date in any `strftime` format              |
+| `{argument}`              | Text you type after the name; see below        |
+| `{argument name="who"}`   | The same, with a name to show while typing     |
+| `{snippet:Signature}`     | The body of the snippet named `Signature`      |
+| `{cursor}`                | Nothing; the caret is not moved there          |
 
 Any other `{token}` stays in the text as written, so a typo is easy to spot.
+
+### Arguments
+
+Type the snippet's name, a space and the values: `sig Alice` fills the first argument of the
+snippet named `sig` with `Alice`. Each word fills the next argument and the last argument takes
+the rest of the text. Repeats of one `name` share a value; each bare `{argument}` is its own.
+
+While an argument has no value the title shows its name, such as `sig who…`, so you see what to
+type next. An argument left without a value is pasted as nothing.
+
+### Including snippets
+
+`{snippet:<name>}` puts in another snippet's body, matched by name without regard to case. It
+goes one level deep: a `{snippet:...}` inside the included body stays as written, as does one
+naming a snippet that does not exist.
 
 ## Front matter
 

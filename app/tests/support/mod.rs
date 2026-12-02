@@ -32,6 +32,10 @@ pub struct Snapshot {
     pub theme: String,
     pub hotkey: Option<String>,
     pub selected: usize,
+    /// The selected entry of the open ⌘K action menu.
+    pub menu: Option<usize>,
+    /// Whether the status bar shows the ⌘K Actions hint.
+    pub actions_hint: bool,
 }
 
 #[derive(Deserialize, Debug)]

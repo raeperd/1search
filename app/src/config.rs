@@ -34,6 +34,8 @@ pub struct Config {
     pub keep_query_seconds: u64,
     /// Typing a snippet's `keyword:` in any app replaces it with the snippet.
     pub snippet_expansion: bool,
+    /// Whether 1search has a menu bar item.
+    pub menu_bar: bool,
 }
 
 impl Default for Config {
@@ -50,6 +52,7 @@ impl Default for Config {
             size: Size::Default,
             keep_query_seconds: 0,
             snippet_expansion: false,
+            menu_bar: true,
         }
     }
 }

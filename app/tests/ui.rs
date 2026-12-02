@@ -197,3 +197,22 @@ fn a_search_link_opens_the_launcher_with_its_text() {
     assert!(snapshot.visible);
     assert_eq!(snapshot.query, "activity mon");
 }
+
+#[test]
+fn the_menu_bar_menu_opens_the_launcher_and_clipboard_history() {
+    let mut launcher = Launcher::start();
+    launcher.send("menubar open");
+    launcher.wait_for("the launcher to show", |s| s.visible && s.query.is_empty());
+    launcher.send("toggle");
+    launcher.send("menubar clipboard");
+    launcher.wait_for("clipboard history", |s| s.visible && s.query == "clip ");
+}
+
+#[test]
+fn the_menu_bar_item_follows_the_config() {
+    let mut launcher = Launcher::start_with_config(r#"{ "menu_bar": false }"#);
+    launcher.wait_for("the hotkey to register", |s| s.hotkey.is_some());
+    assert!(!launcher.snapshot().menu_bar);
+    launcher.write_config(r#"{ "menu_bar": true }"#);
+    launcher.wait_for("the menu bar item", |s| s.menu_bar);
+}

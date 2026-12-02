@@ -40,6 +40,8 @@ pub struct Snapshot {
     pub hotkeys: Vec<String>,
     /// The window and text scale from the config's `size`, as of the last show.
     pub scale: f32,
+    /// Whether the menu bar item exists.
+    pub menu_bar: bool,
 }
 
 #[derive(Deserialize, Debug)]

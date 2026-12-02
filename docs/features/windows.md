@@ -6,7 +6,8 @@ frontmost while you type. Rows are subtitled `Window`.
 
 The extension ships in `app/extensions/windows`. All commands live in one table there: a name,
 extra search words, and a function from the display's usable area (without menu bar and Dock) and
-the window's current frame to the new frame.
+the window's current frame to the new frame. Custom sizes from the config join them; see
+[Settings](#settings).
 
 ## Finding a command
 
@@ -60,3 +61,33 @@ is left alone. It does not change the Restore point.
 Each command that moves the window saves the frame it had before, with the app's name, in the
 extension's store. Restore Window puts the frontmost window back to that frame when it belongs to
 the same app. Restore Window is a command too, so pressing it again undoes the restore.
+
+## Settings
+
+The extension reads these keys from `<onesearch.dir>/config.json` on every search:
+
+| Key              | Value                                      | Default  |
+| ---------------- | ------------------------------------------ | -------- |
+| `window_gap`     | Points around tiled windows                | `0`      |
+| `window_cycling` | `"none"`, `"sizes"` or `"displays"`         | `"none"` |
+| `window_sizes`   | A list of custom sizes                     | none     |
+
+**Gap.** The halves, quarters, thirds, two thirds, three fourths, Maximize, Center Half and Center
+Two Thirds keep `window_gap` points from the screen's border, and half of it on edges inside the
+screen (rounded so the two halves still add up to the gap), so two windows side by side have one
+gap between them.
+
+**Cycling.** With `"sizes"`, running the same half twice in a row on a window already there (within
+2 points) makes it one third, then two thirds, then half again, keeping its side. With
+`"displays"`, it moves the window to the same half of the next display. Any other command in
+between starts the cycle over. The halves are the only commands that cycle.
+
+**Custom sizes.** Each entry of `window_sizes` becomes a command of its name:
+
+```json
+{ "window_sizes": [{ "name": "Reading", "width": "60%", "height": "900", "position": "center" }] }
+```
+
+`width` and `height` are points or a percentage of the screen, and never larger than the screen.
+`position` is one of the nine cells `top-left`, `top`, `top-right`, `left`, `center`, `right`,
+`bottom-left`, `bottom` and `bottom-right`. Custom sizes get no gap and do not cycle.

@@ -41,35 +41,97 @@ local function resize(s, f, step)
   return { x = x, y = y, w = w, h = h }
 end
 
--- The same relative position and size on the display `step` away in onesearch.window.screens().
-local function other_display(s, f, step)
+-- The display `step` away from `s` in onesearch.window.screens(), wrapping around.
+local function next_screen(s, step)
   local screens = onesearch.window.screens()
   local index = 1
   for i, screen in ipairs(screens) do
     if screen.x == s.x and screen.y == s.y and screen.w == s.w and screen.h == s.h then index = i end
   end
-  local t = screens[(index - 1 + step) % #screens + 1]
+  return screens[(index - 1 + step) % #screens + 1]
+end
+
+-- The same relative position and size on the display `step` away.
+local function other_display(s, f, step)
+  local t = next_screen(s, step)
   local sx, sy = t.w / s.w, t.h / s.h
   return { x = t.x + floor((f.x - s.x) * sx), y = t.y + floor((f.y - s.y) * sy), w = floor(f.w * sx), h = floor(f.h * sy) }
 end
 
+-- config.json as of the last search: window_gap, window_cycling and window_sizes.
+local config = {}
+
+-- A tiled layout, with `window_gap` around it: the full gap at the screen's border, half of it
+-- between two windows (rounded down on the left and top, up on the right and bottom, so two
+-- neighbours are one gap apart).
+local function tile(layout)
+  return function(s, f)
+    local r, g = layout(s, f), config.window_gap or 0
+    local left = r.x <= s.x and g or floor(g / 2)
+    local top = r.y <= s.y and g or floor(g / 2)
+    local right = r.x + r.w >= s.x + s.w and g or g - floor(g / 2)
+    local bottom = r.y + r.h >= s.y + s.h and g or g - floor(g / 2)
+    return { x = r.x + left, y = r.y + top, w = r.w - left - right, h = r.h - top - bottom }
+  end
+end
+
+local function near(a, b)
+  return math.abs(a.x - b.x) <= 2 and math.abs(a.y - b.y) <= 2 and math.abs(a.w - b.w) <= 2 and math.abs(a.h - b.h) <= 2
+end
+
+-- A half that `place(s, fraction)` lays out. Run twice in a row on a window already there, `window_cycling`
+-- "sizes" steps it through 1/3, 2/3 and back to 1/2; "displays" moves it to the same half of the
+-- next display.
+local function half(place)
+  local at = function(fraction) return tile(function(s) return place(s, fraction) end) end
+  return function(s, f, again)
+    if not again then
+      return at(1 / 2)(s)
+    elseif config.window_cycling == "sizes" then
+      local fractions = { 1 / 2, 1 / 3, 2 / 3 }
+      for i, fraction in ipairs(fractions) do
+        if near(f, at(fraction)(s)) then return at(fractions[i % #fractions + 1])(s) end
+      end
+    elseif config.window_cycling == "displays" and near(f, at(1 / 2)(s)) then
+      return at(1 / 2)(next_screen(s, 1))
+    end
+    return at(1 / 2)(s)
+  end
+end
+
+-- A custom size from `window_sizes`: width and height in points or "<n>%" of the screen, at one of
+-- the nine cells named by `top`/`bottom` and `left`/`right`, or `center`.
+local function custom(size)
+  local function length(value, total)
+    local percent = tostring(value):match("^([%d.]+)%%$")
+    return math.min(total, floor(percent and total * tonumber(percent) / 100 or tonumber(value)))
+  end
+  local position = size.position or "center"
+  local px = position:find("left") and 0 or position:find("right") and 1 or 0.5
+  local py = position:find("top") and 0 or position:find("bottom") and 1 or 0.5
+  return function(s)
+    local w, h = length(size.width, s.w), length(size.height, s.h)
+    return { x = s.x + floor((s.w - w) * px), y = s.y + floor((s.h - h) * py), w = w, h = h }
+  end
+end
+
 local commands = {
-  { "Left Half", "", function(s) return columns(s, 0, 1 / 2) end },
-  { "Right Half", "", function(s) return columns(s, 1 / 2, 1) end },
-  { "Top Half", "", function(s) return rows(s, 0, 1 / 2) end },
-  { "Bottom Half", "", function(s) return rows(s, 1 / 2, 1) end },
-  { "Top Left Quarter", "corner", function(s) return rows(columns(s, 0, 1 / 2), 0, 1 / 2) end },
-  { "Top Right Quarter", "corner", function(s) return rows(columns(s, 1 / 2, 1), 0, 1 / 2) end },
-  { "Bottom Left Quarter", "corner", function(s) return rows(columns(s, 0, 1 / 2), 1 / 2, 1) end },
-  { "Bottom Right Quarter", "corner", function(s) return rows(columns(s, 1 / 2, 1), 1 / 2, 1) end },
-  { "First Three Fourths", "left", function(s) return span(s, 0, 3 / 4) end },
-  { "Last Three Fourths", "right", function(s) return span(s, 1 / 4, 1) end },
-  { "First Third", "left", function(s) return span(s, 0, 1 / 3) end },
-  { "Center Third", "middle", function(s) return span(s, 1 / 3, 2 / 3) end },
-  { "Last Third", "right", function(s) return span(s, 2 / 3, 1) end },
-  { "First Two Thirds", "left", function(s) return span(s, 0, 2 / 3) end },
-  { "Last Two Thirds", "right", function(s) return span(s, 1 / 3, 1) end },
-  { "Maximize", "fill full screen", function(s) return s end },
+  { "Left Half", "", half(function(s, a) return columns(s, 0, a) end) },
+  { "Right Half", "", half(function(s, a) return columns(s, 1 - a, 1) end) },
+  { "Top Half", "", half(function(s, a) return rows(s, 0, a) end) },
+  { "Bottom Half", "", half(function(s, a) return rows(s, 1 - a, 1) end) },
+  { "Top Left Quarter", "corner", tile(function(s) return rows(columns(s, 0, 1 / 2), 0, 1 / 2) end) },
+  { "Top Right Quarter", "corner", tile(function(s) return rows(columns(s, 1 / 2, 1), 0, 1 / 2) end) },
+  { "Bottom Left Quarter", "corner", tile(function(s) return rows(columns(s, 0, 1 / 2), 1 / 2, 1) end) },
+  { "Bottom Right Quarter", "corner", tile(function(s) return rows(columns(s, 1 / 2, 1), 1 / 2, 1) end) },
+  { "First Three Fourths", "left", tile(function(s) return span(s, 0, 3 / 4) end) },
+  { "Last Three Fourths", "right", tile(function(s) return span(s, 1 / 4, 1) end) },
+  { "First Third", "left", tile(function(s) return span(s, 0, 1 / 3) end) },
+  { "Center Third", "middle", tile(function(s) return span(s, 1 / 3, 2 / 3) end) },
+  { "Last Third", "right", tile(function(s) return span(s, 2 / 3, 1) end) },
+  { "First Two Thirds", "left", tile(function(s) return span(s, 0, 2 / 3) end) },
+  { "Last Two Thirds", "right", tile(function(s) return span(s, 1 / 3, 1) end) },
+  { "Maximize", "fill full screen", tile(function(s) return s end) },
   { "Almost Maximize", "fill", function(s) return centered(s, floor(s.w * 0.9), floor(s.h * 0.9)) end },
   { "Maximize Height", "fill vertical", function(s, f) return nudge(s, { x = f.x, y = s.y, w = f.w, h = s.h }, 0, 0) end },
   { "Maximize Width", "fill horizontal", function(s, f) return nudge(s, { x = s.x, y = f.y, w = s.w, h = f.h }, 0, 0) end },
@@ -78,8 +140,8 @@ local commands = {
     function(s) return centered(s, math.min(1025, floor(s.w * 0.6)), math.min(900, floor(s.h * 0.6))) end,
   },
   { "Center", "middle", function(s, f) return centered(s, math.min(f.w, s.w), math.min(f.h, s.h)) end },
-  { "Center Half", "middle", function(s) return span(s, 1 / 4, 3 / 4) end },
-  { "Center Two Thirds", "middle", function(s) return span(s, 1 / 6, 5 / 6) end },
+  { "Center Half", "middle", tile(function(s) return span(s, 1 / 4, 3 / 4) end) },
+  { "Center Two Thirds", "middle", tile(function(s) return span(s, 1 / 6, 5 / 6) end) },
   { "Make Larger", "bigger grow resize", function(s, f) return resize(s, f, 1) end },
   { "Make Smaller", "shrink resize", function(s, f) return resize(s, f, -1) end },
   -- Moves go a tenth of the screen per step and never off it; edges keep the size.
@@ -115,32 +177,41 @@ local commands = {
   },
 }
 
-local function apply(layout)
+-- Runs a command's layout on the frontmost window. `again` tells the layout this command was also
+-- the last one run, which cycling needs.
+local function apply(name, layout)
   local window = onesearch.window.frontmost()
-  local new = window and layout(onesearch.window.screen(), window)
+  local again = onesearch.store.get("last") == name
+  onesearch.store.set("last", name)
+  local new = window and layout(onesearch.window.screen(), window, again)
   if new and onesearch.window.set_frame(new.x, new.y, new.w, new.h) then
     onesearch.store.set("restore", { app = window.app, x = window.x, y = window.y, w = window.w, h = window.h })
   end
 end
 
--- Each command's search words from every word on, so a phrase such as "full screen" matches as typed.
-local words = {}
-for i, command in ipairs(commands) do
-  words[i] = {}
-  for start in command[2]:gmatch("()%S+") do words[i][#words[i] + 1] = command[2]:sub(start) end
+-- Search words from every word on, so a phrase such as "full screen" matches as typed.
+for _, command in ipairs(commands) do
+  command.words = {}
+  for start in command[2]:gmatch("()%S+") do command.words[#command.words + 1] = command[2]:sub(start) end
 end
 
 return {
   search = function(q)
     local text = q:match("^%s*(.-)%s*$")
     if #text < 2 then return {} end
+    local ok, read = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
+    config = ok and type(read) == "table" and read or {}
+    local list = { table.unpack(commands) }
+    for _, size in ipairs(type(config.window_sizes) == "table" and config.window_sizes or {}) do
+      list[#list + 1] = { size.name, "", custom(size), words = {} }
+    end
     -- The best 6; equal scores keep the table's order.
     local rows = {}
-    for i, command in ipairs(commands) do
-      local score = onesearch.match(text, command[1], words[i])
+    for i, command in ipairs(list) do
+      local score = onesearch.match(text, command[1], command.words)
       if score then
         rows[#rows + 1] = {
-          title = command[1], subtitle = "Window", score = score, order = i, run = function() apply(command[3]) end,
+          title = command[1], subtitle = "Window", score = score, order = i, run = function() apply(command[1], command[3]) end,
         }
       end
     end

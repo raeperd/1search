@@ -29,7 +29,7 @@ fn calculator_rows(snapshot: &Snapshot) -> Vec<(&str, &str)> {
 
 #[test]
 fn arithmetic_shows_the_result_and_enter_copies_it() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = launcher_with_calculator();
     launcher.type_text("(3 + 4)*2");
     assert_eq!(calculator_rows(&launcher.listed("14")), [("14", "(3 + 4) × 2")]);
@@ -38,9 +38,7 @@ fn arithmetic_shows_the_result_and_enter_copies_it() {
     while clipboard() != "14" && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(100));
     }
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "14");
+    assert_eq!(clipboard(), "14");
 }
 
 #[test]
@@ -191,7 +189,7 @@ fn copy_selected(launcher: &mut Launcher, expected: &str) {
 
 #[test]
 fn copied_answers_are_listed_by_calc_newest_first() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = Launcher::start();
     launcher.install_bundled("calculator");
     for (query, answer) in [("2+2", "4"), ("3*3", "9")] {
@@ -207,9 +205,7 @@ fn copied_answers_are_listed_by_calc_newest_first() {
     while clipboard() != "9" && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(100));
     }
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "9");
+    assert_eq!(clipboard(), "9");
 }
 
 #[test]

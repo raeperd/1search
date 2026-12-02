@@ -12,33 +12,31 @@ use support::*;
 
 #[test]
 fn clip_lists_copies_newest_first() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "1search clip first");
     copy(&launcher, "1search clip second");
     launcher.type_text("clip 1search clip");
     let results = launcher.results("clip 1search clip");
-    set_clipboard(&saved);
     assert_eq!(results.titles(), ["1search clip second", "1search clip first"]);
     assert!(results.rows[0].subtitle.starts_with("just now · 1 line"), "{results:?}");
 }
 
 #[test]
 fn copying_an_entry_again_moves_it_to_the_top() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "1search clip first");
     copy(&launcher, "1search clip second");
     copy(&launcher, "1search clip first");
     launcher.type_text("clip 1search clip");
     let results = launcher.results("clip 1search clip");
-    set_clipboard(&saved);
     assert_eq!(results.titles(), ["1search clip first", "1search clip second"]);
 }
 
 #[test]
 fn enter_pastes_the_entry_into_the_app_in_front() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let window = TestWindow::open("clipboard");
     copy(&launcher, "1search clip first\nsecond line");
@@ -53,12 +51,11 @@ fn enter_pastes_the_entry_into_the_app_in_front() {
     wait_until("the entry to be the newest", || {
         newest(&launcher).as_deref() == Some("1search clip first\nsecond line")
     });
-    set_clipboard(&saved);
 }
 
 #[test]
 fn copy_to_clipboard_copies_the_entry() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "1search clip first");
     copy(&launcher, "1search clip second");
@@ -67,18 +64,15 @@ fn copy_to_clipboard_copies_the_entry() {
     assert_eq!(results.rows[0].actions, ["Copy to Clipboard", "Paste as Plain Text", "Pin", "Delete Entry"]);
     launcher.send("action 1");
     wait_until("the entry to be the newest", || newest(&launcher).as_deref() == Some("1search clip first"));
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "1search clip first");
+    assert_eq!(clipboard(), "1search clip first");
 }
 
 #[test]
 fn delete_entry_removes_it_from_the_history() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "1search clip first");
     copy(&launcher, "1search clip second");
-    set_clipboard(&saved);
     launcher.type_text("clip clip first");
     launcher.results("clip clip first");
     launcher.send("action 4");
@@ -92,7 +86,7 @@ fn delete_entry_removes_it_from_the_history() {
 
 #[test]
 fn paste_as_plain_text_trims_and_normalises_line_endings() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let window = TestWindow::open("clipboard");
     copy(&launcher, "  1search plain\r\nline two \n");
@@ -101,12 +95,11 @@ fn paste_as_plain_text_trims_and_normalises_line_endings() {
     launcher.results("clip 1search plain");
     launcher.send("action 2");
     wait_until("the plain text to be pasted", || window.text() == "1search plain\nline two");
-    set_clipboard(&saved);
 }
 
 #[test]
 fn pinned_entries_are_listed_first_until_unpinned() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "1search clip a");
     copy(&launcher, "1search clip b");
@@ -121,7 +114,6 @@ fn pinned_entries_are_listed_first_until_unpinned() {
     launcher.send("action 3");
     launcher.type_text("clip 1search clip");
     let unpinned = launcher.results("clip 1search clip");
-    set_clipboard(&saved);
     assert_eq!(pinned.titles(), ["1search clip a", "1search clip c", "1search clip b"]);
     assert_eq!(pinned.rows[0].actions[2], "Unpin");
     assert!(pinned.rows[0].subtitle.starts_with("Pinned · "), "{pinned:?}");
@@ -130,14 +122,13 @@ fn pinned_entries_are_listed_first_until_unpinned() {
 
 #[test]
 fn the_limit_drops_the_oldest_unpinned_entry_and_keeps_pinned_ones() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let launcher = with_clipboard();
     let mut entries: Vec<serde_json::Value> =
         (0..200).map(|n| serde_json::json!({ "text": format!("old {n}"), "at": 0 })).collect();
     entries.push(serde_json::json!({ "text": "pinned", "at": 0, "pinned": true }));
     std::fs::write(launcher.home.join("clipboard.json"), serde_json::to_vec(&entries).unwrap()).unwrap();
     copy(&launcher, "1search clip new");
-    set_clipboard(&saved);
     let file = std::fs::read_to_string(launcher.home.join("clipboard.json")).unwrap();
     let texts: Vec<serde_json::Value> = serde_json::from_str(&file).unwrap();
     assert_eq!(texts.len(), 201);
@@ -146,7 +137,7 @@ fn the_limit_drops_the_oldest_unpinned_entry_and_keeps_pinned_ones() {
 
 #[test]
 fn with_history_off_nothing_is_recorded_or_listed() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = Launcher::start_with_config(r#"{ "clipboard_history": false }"#);
     launcher.install_bundled("clipboard");
     let kept = r#"[{"text":"1search clip kept","at":0}]"#;
@@ -155,14 +146,13 @@ fn with_history_off_nothing_is_recorded_or_listed() {
     thread::sleep(Duration::from_millis(1500));
     launcher.type_text("clip 1search clip");
     let results = launcher.results("clip 1search clip");
-    set_clipboard(&saved);
     assert!(results.rows.iter().all(|row| row.source != "clipboard"), "{results:?}");
     assert_eq!(std::fs::read_to_string(launcher.home.join("clipboard.json")).unwrap(), kept);
 }
 
 #[test]
 fn copied_files_are_listed_by_name_and_folder() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let (a, b) = make_files(&launcher);
     copy_files(&launcher, &[&a]);
@@ -172,7 +162,6 @@ fn copied_files_are_listed_by_name_and_folder() {
     let files = launcher.results("clip file");
     launcher.type_text("clip text 1search");
     let texts = launcher.results("clip text 1search");
-    set_clipboard(&saved);
     assert_eq!(files.titles(), ["2 files", "a.txt"]);
     let folder = launcher.home.join("files").display().to_string();
     assert!(files.rows.iter().all(|row| row.subtitle.ends_with(&folder)), "{files:?}");
@@ -181,7 +170,7 @@ fn copied_files_are_listed_by_name_and_folder() {
 
 #[test]
 fn files_paste_back_as_files_or_as_their_paths() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let (a, b) = make_files(&launcher);
     copy_files(&launcher, &[&a, &b]);
@@ -207,12 +196,11 @@ fn files_paste_back_as_files_or_as_their_paths() {
         let urls = urls();
         urls.starts_with("file://") && urls.contains("/a.txt file://") && urls.ends_with("/b.txt")
     });
-    set_clipboard(&saved);
 }
 
 #[test]
 fn a_copied_image_is_listed_with_its_size_and_pastes_back() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let image = copy_image(&launcher);
     copy(&launcher, "1search clip text");
@@ -231,15 +219,13 @@ fn a_copied_image_is_listed_with_its_size_and_pastes_back() {
         let output = Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap();
         String::from_utf8_lossy(&output.stdout).trim() == RED_PNG.len().to_string()
     });
-    set_clipboard(&saved);
 }
 
 #[test]
 fn deleting_an_image_entry_deletes_its_file() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let image = copy_image(&launcher);
-    set_clipboard(&saved);
     launcher.type_text("clip image");
     launcher.results("clip image");
     launcher.send("action 4");
@@ -248,13 +234,12 @@ fn deleting_an_image_entry_deletes_its_file() {
 
 #[test]
 fn a_copied_colour_shows_its_other_notations_and_a_swatch() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "#FF5733");
     copy(&launcher, "#0f0");
     copy(&launcher, "rgb(0, 128, 255)");
     copy(&launcher, "hsl(210, 100%, 50%)");
-    set_clipboard(&saved);
     launcher.type_text("clip");
     let results = launcher.results("clip");
     let subtitles: Vec<&str> = results.rows.iter().map(|row| row.subtitle.split_once(" · ").unwrap().1).collect();
@@ -293,7 +278,7 @@ fn deleting_a_colour_entry_deletes_its_swatch() {
 
 #[test]
 fn a_concealed_copy_is_not_recorded() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let script = r#"ObjC.import("AppKit");
         const board = $.NSPasteboard.generalPasteboard;
@@ -305,18 +290,16 @@ fn a_concealed_copy_is_not_recorded() {
     copy(&launcher, "1search clip after");
     launcher.type_text("clip 1search clip");
     let results = launcher.results("clip 1search clip");
-    set_clipboard(&saved);
     assert_eq!(results.titles(), ["1search clip after"]);
 }
 
 #[test]
 fn without_the_keyword_no_entries_are_listed() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "1search clip first");
     launcher.type_text("1search clip");
     let results = launcher.results("1search clip");
-    set_clipboard(&saved);
     assert!(results.rows.iter().all(|row| row.source != "clipboard"), "{results:?}");
 }
 

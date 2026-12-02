@@ -19,35 +19,32 @@ fn the_keyword_lists_matching_emoji() {
 
 #[test]
 fn enter_pastes_the_emoji_into_the_app_in_front() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_emoji();
     let window = TestWindow::open("emoji-paste");
     choose(&mut launcher, &window, "rocket", "🚀 rocket");
     assert_eq!(window.text(), "🚀");
-    set_clipboard(&saved);
 }
 
 #[test]
 fn copy_to_clipboard_copies_the_emoji_alone() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_emoji();
     launcher.type_text("emoji rocket");
     let results = launcher.results("emoji rocket");
     assert_eq!(results.rows[0].actions, ["Copy to Clipboard", "Pin"]);
     launcher.send("action 1");
     wait_until("the emoji to be copied", || clipboard() == "🚀");
-    set_clipboard(&saved);
 }
 
 #[test]
 fn emoji_chosen_twice_are_listed_without_text() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_emoji();
     let window = TestWindow::open("emoji-frequent");
     choose(&mut launcher, &window, "grinning face", "😀 grinning face");
     choose(&mut launcher, &window, "rocket", "🚀 rocket");
     choose(&mut launcher, &window, "rocket", "🚀 rocket");
-    set_clipboard(&saved);
     launcher.send("toggle");
     launcher.type_text("emoji");
     assert_eq!(launcher.results("emoji").titles(), ["🚀 rocket", "😀 grinning face"]);
@@ -55,11 +52,10 @@ fn emoji_chosen_twice_are_listed_without_text() {
 
 #[test]
 fn pinned_emoji_are_listed_first() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_emoji();
     let window = TestWindow::open("emoji-pins");
     choose(&mut launcher, &window, "rocket", "🚀 rocket");
-    set_clipboard(&saved);
     launcher.send("toggle");
     launcher.type_text("emoji grinning face");
     launcher.results("emoji grinning face");

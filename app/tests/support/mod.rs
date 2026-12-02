@@ -57,6 +57,15 @@ impl Launcher {
     }
 
     pub fn start_with_opened(opened: &[&str]) -> Self {
+        Self::launch(opened, &[])
+    }
+
+    /// Starts with these bundled extensions, as (file name, source).
+    pub fn start_with_bundled(bundled: &[(&str, &str)]) -> Self {
+        Self::launch(&[], bundled)
+    }
+
+    fn launch(opened: &[&str], bundled: &[(&str, &str)]) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let home = std::env::temp_dir().join(format!(
             "1search-e2e-{}-{}",
@@ -65,6 +74,11 @@ impl Launcher {
         ));
         _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("extensions")).unwrap();
+        // Bundled extensions stay out of a test unless it asks for them.
+        std::fs::create_dir_all(home.join("bundled")).unwrap();
+        for (name, source) in bundled {
+            std::fs::write(home.join("bundled").join(name), source).unwrap();
+        }
         // Links to real system apps, so results do not depend on what this machine has installed.
         std::fs::create_dir_all(home.join("apps")).unwrap();
         for app in ["Calculator", "Calendar", "Utilities/Activity Monitor"] {
@@ -87,6 +101,7 @@ impl Launcher {
         let mut child = Command::new(env!("CARGO_BIN_EXE_1search"))
             .env("NATIVECAST_CONTROL", "1")
             .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
+            .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))
             .env("NATIVECAST_APP_DIRS", home.join("apps"))
             .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
             .stdin(Stdio::piped())
@@ -152,6 +167,14 @@ impl Launcher {
     pub fn move_in(&mut self, staged: &Path, name: &str) {
         let after = self.snapshot().status_events;
         std::fs::rename(staged, self.extensions().join(name)).unwrap();
+        self.status(&format!("Loaded {name} in"), after);
+    }
+
+    /// Links `app/extensions/<name>`, a file or a folder, into the user extensions folder.
+    pub fn install_bundled(&mut self, name: &str) {
+        let after = self.snapshot().status_events;
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions").join(name);
+        std::os::unix::fs::symlink(source, self.extensions().join(name)).unwrap();
         self.status(&format!("Loaded {name} in"), after);
     }
 

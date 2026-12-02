@@ -21,12 +21,18 @@ use crate::Event;
 use crate::apps::Apps;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(50);
 
 pub enum Action {
     Url(String),
     Copy(String),
     Open(String),
+    /// The `run` callback at `index` among the rows the extension returned for search `seq`.
+    Run {
+        seq: u64,
+        index: usize,
+    },
 }
 
 pub struct Row {
@@ -48,11 +54,14 @@ struct Extension {
 enum Job {
     Search { seq: u64, query: String, rows: mpsc::Sender<Row> },
     Query { seq: u64, query: String, reply: mpsc::Sender<String> },
+    Run { seq: u64, index: usize },
 }
 
 pub struct Engine {
     apps: Apps,
     dir: PathBuf,
+    /// Extensions that ship with the app; a user extension with the same name replaces one.
+    bundled: Option<PathBuf>,
     extensions: Mutex<BTreeMap<String, Extension>>,
     /// The seq of the latest search; anything older is cancelled.
     current: Arc<AtomicU64>,
@@ -66,20 +75,29 @@ impl Engine {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".1search/extensions"));
         _ = std::fs::create_dir_all(&dir);
+        let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
+            .map(PathBuf::from)
+            .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("../Resources/extensions")));
         let engine = Arc::new(Self {
             apps: Apps::from_env(&home),
             dir,
+            bundled,
             extensions: Mutex::new(BTreeMap::new()),
             current: Arc::new(AtomicU64::new(0)),
             events,
         });
         let watcher_engine = engine.clone();
         thread::spawn(move || {
-            let mut names: Vec<String> = std::fs::read_dir(&watcher_engine.dir)
-                .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
-                .unwrap_or_default();
-            names.retain(|name| !name.starts_with('.'));
+            let mut names: Vec<String> = [Some(&watcher_engine.dir), watcher_engine.bundled.as_ref()]
+                .into_iter()
+                .flatten()
+                .filter_map(|dir| std::fs::read_dir(dir).ok())
+                .flatten()
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .filter(|name| !name.starts_with('.'))
+                .collect();
             names.sort();
+            names.dedup();
             for name in names {
                 watcher_engine.reload(&name);
             }
@@ -145,6 +163,12 @@ impl Engine {
         });
     }
 
+    pub fn run(&self, source: &str, seq: u64, index: usize) {
+        if let Some(extension) = self.extensions.lock().unwrap().get(source) {
+            _ = extension.jobs.send(Job::Run { seq, index });
+        }
+    }
+
     fn status(&self, message: String) {
         _ = self.events.send_blocking(Event::Status(message));
     }
@@ -182,10 +206,12 @@ impl Engine {
     }
 
     fn reload(&self, name: &str) {
-        let path = self.dir.join(name);
-        let entry = if path.is_dir() { Some(path.join("init.lua")) } else { Some(path).filter(|path| path.is_file()) };
-        let Some(entry) = entry.filter(|entry| entry.is_file() && entry.extension().is_some_and(|ext| ext == "lua"))
-        else {
+        let entry = [Some(&self.dir), self.bundled.as_ref()].into_iter().flatten().find_map(|dir| {
+            let path = dir.join(name);
+            let entry = if path.is_dir() { path.join("init.lua") } else { path };
+            (entry.is_file() && entry.extension().is_some_and(|ext| ext == "lua")).then_some(entry)
+        });
+        let Some(entry) = entry else {
             self.extensions.lock().unwrap().remove(name);
             return self.status(format!("Removed {name}"));
         };
@@ -216,6 +242,17 @@ impl Engine {
 struct Call {
     seq: Option<u64>,
     deadline: Instant,
+    limit: Duration,
+}
+
+impl Call {
+    fn new(seq: Option<u64>, limit: Duration) -> Self {
+        Self { seq, deadline: Instant::now() + limit, limit }
+    }
+
+    fn timed_out(&self) -> mlua::Error {
+        mlua::Error::runtime(format!("timed out after {}s", self.limit.as_secs()))
+    }
 }
 
 fn run(
@@ -236,13 +273,13 @@ fn run(
     let hook_cancelled = is_cancelled.clone();
     lua.set_hook(HookTriggers::new().every_nth_instruction(1000), move |_, _| match hook_call.get() {
         Some(call) if hook_cancelled(&call) => Err(mlua::Error::runtime("cancelled")),
-        Some(call) if Instant::now() > call.deadline => Err(mlua::Error::runtime("timed out after 5s")),
+        Some(call) if Instant::now() > call.deadline => Err(call.timed_out()),
         _ => Ok(VmState::Continue),
     })
     .expect("lua hook");
     let dir = entry.parent().unwrap().to_path_buf();
     let module = install_api(&lua, &dir, call.clone(), is_cancelled.clone()).and_then(|()| {
-        call.set(Some(Call { seq: None, deadline: Instant::now() + TIMEOUT }));
+        call.set(Some(Call::new(None, TIMEOUT)));
         let source = std::fs::read_to_string(entry)?;
         let module: Table = lua.load(source).set_name(format!("@{}", entry.display())).eval()?;
         call.set(None);
@@ -270,6 +307,8 @@ fn run(
             _ = events.send_blocking(Event::Status(format!("Error in {name}: {}", first_line(&error))));
         }
     };
+    // The `run` callbacks of the rows from the latest search this extension answered.
+    let mut callbacks: (u64, Vec<Function>) = (0, Vec::new());
     for job in queue {
         match job {
             Job::Search { seq, query, rows } => {
@@ -277,17 +316,18 @@ fn run(
                 if current.load(Ordering::SeqCst) != seq {
                     continue;
                 }
-                call.set(Some(Call { seq: Some(seq), deadline: Instant::now() + TIMEOUT }));
+                call.set(Some(Call::new(Some(seq), TIMEOUT)));
                 let result = context(&lua, seq, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
                 call.set(None);
-                match result.and_then(|items| parse_items(name, &dir, items)) {
+                callbacks = (seq, Vec::new());
+                match result.and_then(|items| parse_items(name, &dir, items, seq, &mut callbacks.1)) {
                     Ok(items) => items.into_iter().for_each(|row| _ = rows.send(row)),
                     Err(error) => report(seq, error),
                 }
             }
             Job::Query { seq, query, reply } => {
                 let Some(hook) = &query_hook else { continue };
-                call.set(Some(Call { seq: Some(seq), deadline: Instant::now() + TIMEOUT }));
+                call.set(Some(Call::new(Some(seq), TIMEOUT)));
                 let result = hook.call::<Option<String>>(query.clone());
                 call.set(None);
                 match result {
@@ -296,6 +336,15 @@ fn run(
                         report(seq, error);
                         _ = reply.send(query);
                     }
+                }
+            }
+            Job::Run { seq, index } => {
+                let Some(callback) = callbacks.1.get(index).filter(|_| callbacks.0 == seq) else { continue };
+                call.set(Some(Call::new(None, RUN_TIMEOUT)));
+                let result = callback.call::<()>(());
+                call.set(None);
+                if let Err(error) = result {
+                    _ = events.send_blocking(Event::Status(format!("Error in {name}: {}", first_line(&error))));
                 }
             }
         }
@@ -368,7 +417,7 @@ fn install_api(
                         return Ok(false);
                     }
                     if Instant::now() > call.deadline {
-                        return Err(mlua::Error::runtime("timed out after 5s"));
+                        return Err(call.timed_out());
                     }
                 }
                 thread::sleep(Duration::from_millis(10).min(until.saturating_duration_since(Instant::now())));
@@ -376,10 +425,41 @@ fn install_api(
             Ok(true)
         })?,
     )?;
+    api.set(
+        "exec",
+        lua.create_function(|_, (program, args): (String, Option<Vec<String>>)| {
+            let output = std::process::Command::new(program)
+                .args(args.unwrap_or_default())
+                .stdin(std::process::Stdio::null())
+                .output()
+                .map_err(mlua::Error::external)?;
+            Ok((
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+                output.status.code(),
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            ))
+        })?,
+    )?;
+    api.set(
+        "open",
+        lua.create_function(|_, target: String| {
+            let status = std::process::Command::new("open").arg(&target).status().map_err(mlua::Error::external)?;
+            if !status.success() {
+                return Err(mlua::Error::runtime(format!("could not open {target}")));
+            }
+            Ok(())
+        })?,
+    )?;
     lua.globals().set("onesearch", api)
 }
 
-fn parse_items(name: &str, dir: &Path, items: Value) -> mlua::Result<Vec<Row>> {
+fn parse_items(
+    name: &str,
+    dir: &Path,
+    items: Value,
+    seq: u64,
+    callbacks: &mut Vec<Function>,
+) -> mlua::Result<Vec<Row>> {
     let Value::Table(items) = items else { return Ok(Vec::new()) };
     items
         .sequence_values::<Table>()
@@ -389,12 +469,17 @@ fn parse_items(name: &str, dir: &Path, items: Value) -> mlua::Result<Vec<Row>> {
             let url: Option<String> = item.get("url")?;
             let copy: Option<String> = item.get("copy")?;
             let icon: Option<String> = item.get("icon")?;
+            let run: Option<Function> = item.get("run")?;
             Ok(Row {
                 source: name.to_string(),
                 subtitle: item.get::<Option<String>>("subtitle")?.unwrap_or_default(),
-                action: match url {
-                    Some(url) => Action::Url(url),
-                    None => Action::Copy(copy.unwrap_or_else(|| title.clone())),
+                action: match (run, url) {
+                    (Some(run), _) => {
+                        callbacks.push(run);
+                        Action::Run { seq, index: callbacks.len() - 1 }
+                    }
+                    (None, Some(url)) => Action::Url(url),
+                    (None, None) => Action::Copy(copy.unwrap_or_else(|| title.clone())),
                 },
                 title,
                 icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),

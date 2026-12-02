@@ -1,8 +1,10 @@
-// The bundled commands extension: custom commands from commands.json, and `> <text>`.
+// The bundled commands extension: custom commands from commands.json, `> <text>`, and
+// Import Raycast Scripts.
 // Run with scripts/test-e2e.sh commands.
 
 mod support;
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -98,6 +100,58 @@ fn run_shell_command_writes_its_output_to_a_file() {
     let output = wait_for_file(&launcher.home.join("output/Run Shell Command.txt"));
     assert!(output.starts_with("$ echo hi\nExit status 0, "), "{output}");
     assert!(output.ends_with("\n\nhi\n"), "{output}");
+}
+
+#[test]
+fn raycast_scripts_import_once_and_run() {
+    let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", "yes"));
+    let scripts = launcher.home.join("raycast");
+    let out = launcher.home.join("out");
+    std::fs::create_dir_all(scripts.join("images")).unwrap();
+    for (name, text) in [
+        (
+            "hello.sh",
+            format!(
+                "#!/bin/sh\n# @raycast.title Hello\n# @raycast.argument1 {{ \"type\": \"text\", \"placeholder\": \"Name\" }}\necho \"hi $1\" > {}\n",
+                out.display()
+            ),
+        ),
+        (
+            "loud.sh",
+            "#!/bin/sh\n# @raycast.title Loud\n# @raycast.mode fullOutput\n# @raycast.needsConfirmation true\n".into(),
+        ),
+        ("old.sh", "#!/bin/sh\n# @raycast.title Old\n".into()),
+        ("helper.sh", "#!/bin/sh\necho helper\n".into()),
+        ("notes.txt", "# @raycast.title Notes\n".into()),
+    ] {
+        std::fs::write(scripts.join(name), text).unwrap();
+        std::fs::set_permissions(scripts.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    launcher.write_config(&json!({ "raycast_scripts_dir": scripts }).to_string());
+    write_commands(&launcher, json!([{ "name": "Old", "command": "true" }]));
+    launcher.install_bundled("commands");
+
+    run(&mut launcher, "import raycast", "Import Raycast Scripts");
+    let file = launcher.home.join("commands.json");
+    launcher.wait_for("the import", |_| std::fs::read_to_string(&file).unwrap().contains("Hello"));
+    let commands: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let hello = format!("'{}' \"$@\"", scripts.join("hello.sh").display());
+    let loud = format!("'{}' \"$@\"", scripts.join("loud.sh").display());
+    assert_eq!(
+        commands["commands"],
+        json!([
+            { "name": "Old", "command": "true" },
+            { "name": "Hello", "command": hello, "dir": scripts, "confirm": false, "output": false, "arguments": ["Name"] },
+            { "name": "Loud", "command": loud, "dir": scripts, "confirm": true, "output": true, "arguments": [] },
+        ])
+    );
+
+    let after = launcher.snapshot().status_events;
+    run(&mut launcher, "import raycast", "Import Raycast Scripts");
+    launcher.status("Error in commands: runtime error: No new Raycast scripts", after);
+
+    run(&mut launcher, "hello bob", "Hello");
+    assert_eq!(wait_for_file(&out), "hi bob\n");
 }
 
 fn write_commands(launcher: &Launcher, commands: Value) {

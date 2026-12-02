@@ -1,5 +1,6 @@
 -- Custom commands: named shell commands kept in <onesearch.dir>/commands.json, found by name.
 -- Run Shell Command: `> <text>` runs the typed text.
+-- Import Raycast Scripts: adds Raycast script commands to commands.json (raycast.lua).
 
 -- Runs `cmd.command` in zsh from `cmd.dir` with `args` as $1, $2 …. With `cmd.output` it writes what
 -- the command printed to <onesearch.dir>/output/<name>.txt and opens that; otherwise it copies stdout.
@@ -51,11 +52,12 @@ return {
       end } }
     end
 
-    local file = onesearch.fs.read(onesearch.dir .. "/commands.json")
-    if not file then
-      return {}
-    end
     local rows = {}
+    local import = onesearch.match(q, "Import Raycast Scripts")
+    if import then
+      rows[1] = { title = "Import Raycast Scripts", subtitle = "Commands", score = import, run = require("raycast") }
+    end
+    local file = onesearch.fs.read(onesearch.dir .. "/commands.json") or "{}"
     for _, cmd in ipairs(onesearch.json.decode(file).commands or {}) do
       -- The whole name followed by arguments counts as an exact match.
       local score, rest = onesearch.match(q, cmd.name), ""

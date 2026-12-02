@@ -564,6 +564,13 @@ fn install_api(
             Ok(())
         })?,
     )?;
+    notes.set("list", lua.create_function(|_, ()| Ok(crate::notes::list()))?)?;
+    notes.set(
+        "path",
+        lua.create_function(|_, name: String| {
+            Ok(crate::notes::name(&name).map(|name| crate::notes::path(&name).to_string_lossy().into_owned()))
+        })?,
+    )?;
     api.set("notes", notes)?;
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
     let fs = lua.create_table()?;

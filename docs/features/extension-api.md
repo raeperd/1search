@@ -333,13 +333,17 @@ return { {
 Under the test harness (`NATIVECAST_CONTROL` set) no dialog shows: the answer is true when
 `NATIVECAST_CONFIRM` is `yes`.
 
-### onesearch.notes.open(name)
+### onesearch.notes.open(name), notes.list(), notes.path(name)
 
-Opens the [notes window](notes.md) on the note of that name, or on a new note when the name is
-empty.
+`open` opens the [notes window](notes.md) on the note of that name, or on a new note when the name
+is empty. `list` returns every note's name, most recently edited first. `path` returns the note's
+file, whether or not it exists yet, or nil when the text names no note. `open` and `path` read a
+name the same way, so `a/b` is the note `a-b` to both.
 
 ```lua
 return { { title = "Open Groceries", run = function() onesearch.notes.open("groceries") end } }
+local latest = onesearch.notes.list()[1]
+onesearch.fs.append(onesearch.notes.path("inbox"), q .. "\n")
 ```
 
 ### Native macOS functions

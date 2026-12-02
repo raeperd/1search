@@ -2,15 +2,20 @@
 // file under `<data dir>/notes/`, and so does closing the window; there is no save command.
 // ⌘P opens a switcher over the notes, ⌘N starts a new note.
 
-use std::path::PathBuf;
+use std::sync::Mutex;
 
 use rune::{
     App, AppSpec, Color, Cx, El, Key, KeyEvent, MacWindowOptions, TextEdit, TextStyle, Tx, WindowOptions, WindowSpec,
     col, el, row, text, text_input,
 };
 
-use crate::Palette;
 use crate::config::{self, Theme};
+use crate::snapshot::NotesWindow;
+use crate::{Palette, notes};
+
+/// The window as the `snapshot` control command reports it: set when a note opens, brought up to
+/// date by each frame, none once the window closes.
+pub static SHOWN: Mutex<Option<NotesWindow>> = Mutex::new(None);
 
 #[derive(Default)]
 pub struct Notes {
@@ -23,16 +28,17 @@ pub struct Notes {
 }
 
 impl Notes {
-    /// Shows the note called `name`, saving the one shown before. A missing file is an empty
-    /// note; an empty name starts a new note.
+    /// Shows the note `name` names, saving the one shown before. A missing file is an empty
+    /// note; a text that names none, such as an empty one, starts a new note.
     pub fn open(&mut self, name: &str, tx: &mut Tx) {
         self.save(true, tx);
         self.switcher = None;
-        self.name = name.to_string();
-        let text = if name.is_empty() { None } else { std::fs::read_to_string(path(name)).ok() };
+        self.name = notes::name(name).unwrap_or_default();
+        let text = if self.name.is_empty() { None } else { std::fs::read_to_string(notes::path(&self.name)).ok() };
         self.edit.replace_text(text.unwrap_or_default());
         self.edit.focused = true;
-        tx.set_title(if name.is_empty() { "New Note" } else { name });
+        tx.set_title(if self.name.is_empty() { "New Note" } else { &self.name });
+        *SHOWN.lock().unwrap() = Some(NotesWindow { note: self.name.clone(), switcher: None });
     }
 
     /// Types `text` at the cursor of the switcher's filter, or else of the note, as the keyboard
@@ -57,6 +63,7 @@ impl Notes {
         self.name.clear();
         self.edit.replace_text("");
         self.switcher = None;
+        *SHOWN.lock().unwrap() = None;
     }
 
     /// Writes the note's file. A new note is named first, by its first line once `finished` or
@@ -66,17 +73,17 @@ impl Notes {
             let text = &self.edit.text;
             let Some(first) = text.lines().find(|line| !line.trim().is_empty()) else { return };
             let ended = text[text.find(first).unwrap() + first.len()..].contains('\n');
-            let name = first.trim_start_matches(['#', ' ']).trim().replace('/', "-");
-            if name.is_empty() || !(finished || ended) {
+            let Some(name) = notes::name(first.trim_start_matches(['#', ' ']).trim()) else { return };
+            if !(finished || ended) {
                 return;
             }
             self.name = (1..)
                 .map(|n| if n == 1 { name.clone() } else { format!("{name} {n}") })
-                .find(|name| !path(name).exists())
+                .find(|name| !notes::path(name).exists())
                 .unwrap();
             tx.set_title(&self.name);
         }
-        let file = path(&self.name);
+        let file = notes::path(&self.name);
         if let Err(error) =
             std::fs::create_dir_all(file.parent().unwrap()).and_then(|()| std::fs::write(&file, &self.edit.text))
         {
@@ -128,27 +135,8 @@ impl Notes {
     /// The notes whose name contains the switcher's filter, ignoring case, most recently edited first.
     fn matches(&self) -> Vec<String> {
         let filter = self.switcher.as_ref().map_or(String::new(), |(filter, _)| filter.text.to_lowercase());
-        let mut notes: Vec<(std::time::SystemTime, String)> = std::fs::read_dir(dir())
-            .into_iter()
-            .flatten()
-            .filter_map(|entry| {
-                let entry = entry.ok()?;
-                let name = entry.file_name().into_string().ok()?.strip_suffix(".md")?.to_string();
-                Some((entry.metadata().ok()?.modified().ok()?, name))
-            })
-            .filter(|(_, name)| name.to_lowercase().contains(&filter))
-            .collect();
-        notes.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
-        notes.into_iter().map(|(_, name)| name).collect()
+        notes::list().into_iter().filter(|name| name.to_lowercase().contains(&filter)).collect()
     }
-}
-
-fn path(name: &str) -> PathBuf {
-    dir().join(format!("{name}.md"))
-}
-
-fn dir() -> PathBuf {
-    config::data_dir().join("notes")
 }
 
 fn view(notes: &Notes, cx: &mut Cx<Notes>) -> El {
@@ -168,7 +156,11 @@ fn view(notes: &Notes, cx: &mut Cx<Notes>) -> El {
         .fill(palette.background)
         // Room for the window's own title bar, which Rune draws over the content.
         .child(el().h(20.));
-    if let Some((filter, selected)) = &notes.switcher {
+    let matches = notes.switcher.as_ref().map(|_| notes.matches());
+    if let Some(shown) = &mut *SHOWN.lock().unwrap() {
+        *shown = NotesWindow { note: notes.name.clone(), switcher: matches.clone() };
+    }
+    if let Some(((filter, selected), matches)) = notes.switcher.as_ref().zip(matches) {
         let field = text_input(filter, body)
             .key("switcher")
             .label("Switch to note")
@@ -184,7 +176,7 @@ fn view(notes: &Notes, cx: &mut Cx<Notes>) -> El {
             .on_edit(|notes: &mut Notes| &mut notes.switcher.as_mut().unwrap().0)
             .on_input_key(Notes::on_key)
             .on_input_change(|notes: &mut Notes, _| notes.switcher.as_mut().unwrap().1 = 0);
-        return notes.matches().into_iter().enumerate().fold(window.child(field), |window, (index, name)| {
+        return matches.into_iter().enumerate().fold(window.child(field), |window, (index, name)| {
             window.child(
                 row()
                     .w_full()

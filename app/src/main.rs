@@ -10,6 +10,7 @@ mod login;
 mod mac;
 mod matcher;
 mod native_api;
+mod notes;
 mod notes_window;
 mod placement;
 mod results;
@@ -314,10 +315,6 @@ impl Launcher {
         }
         if let Some(name) = url.strip_prefix("onesearch://note/") {
             let name = percent_decode(name);
-            // A name is a file in the notes folder, never a path out of it.
-            if name.contains('/') {
-                return;
-            }
             self.notes.update(move |notes, tx| notes.open(&name, tx));
             self.notes.open();
             return self.hide();
@@ -682,6 +679,7 @@ impl Launcher {
                     extensions: self.engine.loaded(),
                     hotkeys: self.registered_searches.iter().map(|(accelerator, _)| accelerator.clone()).collect(),
                     config: (*config::raw()).clone(),
+                    notes_window: notes_window::SHOWN.lock().unwrap().clone(),
                 };
                 println!("{}", serde_json::to_string(&snapshot).unwrap());
             }

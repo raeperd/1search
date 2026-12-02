@@ -1,5 +1,5 @@
 // The bundled notes extension, against real Markdown files in the test's notes folder.
-// Run with scripts/test-e2e.sh notes. Never presses Enter on a row that opens a note.
+// Run with scripts/test-e2e.sh notes.
 
 mod support;
 
@@ -52,6 +52,15 @@ fn a_plus_appends_the_line_to_today_s_note() {
 }
 
 #[test]
+fn enter_on_a_note_opens_it_in_the_notes_window() {
+    let mut launcher = with_notes();
+    launcher.type_text("note ideas");
+    assert_eq!(launcher.results("note ideas").titles(), ["ideas"]);
+    launcher.send("enter");
+    assert_eq!(window(&mut launcher, "ideas").switcher, None);
+}
+
+#[test]
 fn typing_in_the_notes_window_saves_the_note() {
     let mut launcher = with_notes();
     // What Enter on a note does through `onesearch.notes.open`, in the control commands' order.
@@ -89,11 +98,38 @@ fn the_switcher_opens_a_note_by_part_of_its_name() {
 }
 
 #[test]
+fn the_switcher_lists_the_notes_the_keyword_lists() {
+    let mut launcher = with_notes();
+    launcher.send("open onesearch://note/ideas");
+    launcher.send("note-key cmd+p");
+    let shows = |s: &Snapshot| s.notes_window.as_ref().is_some_and(|window| window.switcher.is_some());
+    let window = launcher.wait_for("the switcher", shows).notes_window.unwrap();
+    assert_eq!(window.switcher.unwrap(), ["groceries", "ideas"]);
+}
+
+#[test]
+fn a_slash_in_a_new_note_s_name_becomes_a_dash() {
+    let mut launcher = with_notes();
+    launcher.type_text("note a/b");
+    assert_eq!(launcher.results("note a/b").titles(), ["Create note \"a/b\""]);
+    launcher.send("enter");
+    window(&mut launcher, "a-b");
+    assert_eq!(std::fs::read_to_string(launcher.home.join("notes/a-b.md")).unwrap(), "# a/b\n");
+    assert!(!launcher.home.join("notes/a").exists());
+}
+
+#[test]
 fn the_window_s_commands_are_listed_without_the_keyword() {
     let mut launcher = with_notes();
     launcher.type_text("notes");
     let rows = notes(launcher.results("notes"));
     assert!(rows.contains(&("Show Notes".to_string(), "Notes".to_string())), "{rows:?}");
+}
+
+/// The notes window once it shows the note called `name`.
+fn window(launcher: &mut Launcher, name: &str) -> NotesWindow {
+    let shows = |s: &Snapshot| s.notes_window.as_ref().is_some_and(|window| window.note == name);
+    launcher.wait_for(&format!("the notes window on {name:?}"), shows).notes_window.unwrap()
 }
 
 /// The text of the note called `name` once it contains `expected`, waiting up to 5 seconds.

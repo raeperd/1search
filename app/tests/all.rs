@@ -150,7 +150,16 @@ fn a_run_hotkey_performs_a_bundled_command_without_showing_the_launcher() {
         r#"{ "hotkeys": { "ctrl+alt+shift+f12": { "run": "1search settings" } } }"#,
     ));
     launcher.send("hotkey ctrl+alt+shift+f12");
-    launcher.wait_for("the settings window", |s| s.settings_open && !s.visible);
+    // Hidden on every look, not only at the end: opening the settings window hides the launcher too.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let snapshot = launcher.snapshot();
+        assert!(!snapshot.visible, "{snapshot:?}");
+        if snapshot.settings_open {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the settings window never opened");
+    }
 }
 
 #[test]

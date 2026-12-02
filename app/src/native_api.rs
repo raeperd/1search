@@ -1,0 +1,44 @@
+// The Lua side of the macOS calls in `mac.rs`: `onesearch.window` and `onesearch.mac`.
+
+use mlua::{Lua, Table};
+
+use crate::mac::{self, Frame};
+
+pub fn install(lua: &Lua, api: &Table) -> mlua::Result<()> {
+    let window = lua.create_table()?;
+    window.set(
+        "frontmost",
+        lua.create_function(|lua, ()| {
+            let Some(window) = mac::frontmost() else { return Ok(None) };
+            let table = frame_table(lua, &window.frame)?;
+            table.set("app", window.app)?;
+            table.set("title", window.title)?;
+            Ok(Some(table))
+        })?,
+    )?;
+    window.set(
+        "set_frame",
+        lua.create_function(|_, (x, y, w, h): (f64, f64, f64, f64)| Ok(mac::set_frame(Frame { x, y, w, h })))?,
+    )?;
+    window.set("screen", lua.create_function(|lua, ()| mac::screen().map(|f| frame_table(lua, &f)).transpose())?)?;
+    window.set(
+        "screens",
+        lua.create_function(|lua, ()| {
+            mac::screens().iter().map(|f| frame_table(lua, f)).collect::<mlua::Result<Vec<_>>>()
+        })?,
+    )?;
+    api.set("window", window)?;
+
+    let mac_table = lua.create_table()?;
+    mac_table.set("trusted", lua.create_function(|_, ()| Ok(mac::trusted()))?)?;
+    api.set("mac", mac_table)
+}
+
+fn frame_table(lua: &Lua, frame: &Frame) -> mlua::Result<Table> {
+    let table = lua.create_table()?;
+    table.set("x", frame.x)?;
+    table.set("y", frame.y)?;
+    table.set("w", frame.w)?;
+    table.set("h", frame.h)?;
+    Ok(table)
+}

@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{App, AppSpec, Color, Cx, El, ScrollSpec, TextEdit, TextStyle, col, el, row, text, text_input};
+use rune::{
+    App, AppSpec, Color, Cx, El, MacWindowOptions, ScrollSpec, TextEdit, TextStyle, col, el, row, text, text_input,
+};
 use serde_json::Value;
 
 use crate::Palette;
@@ -357,6 +359,8 @@ pub fn remove(field: &str, key: &str) {
 pub fn app() -> App<Settings> {
     App::new(AppSpec::new("1search Settings", (560., 640.), || unreachable!(), view))
         .windowless()
+        // Rune's content runs under the title bar, which hides the title unless asked to show it.
+        .macos_window(MacWindowOptions::default().show_title(true))
         .on_close(|_, _| {
             OPEN.store(false, Ordering::SeqCst);
             WELCOME.store(false, Ordering::SeqCst);

@@ -52,6 +52,8 @@ pub struct Snapshot {
     pub expanded: bool,
     /// The launcher's top-left in global points, as it last opened.
     pub position: Option<[f32; 2]>,
+    /// Where each heading (`heading-<section>`) and row (`row-<index>`) was last laid out: x, y, width, height.
+    pub layout: std::collections::HashMap<String, [f32; 4]>,
 }
 
 #[derive(Deserialize, Debug, PartialEq)]
@@ -118,6 +120,11 @@ impl Launcher {
     /// Starts with this text in the config file; without it the file does not exist.
     pub fn start_with_config(config: &str) -> Self {
         Self::launch(&[], &[], Some(config), |_| {})
+    }
+
+    /// Starts with these apps opened before and this text in the config file.
+    pub fn start_with_opened_and_config(opened: &[&str], config: &str) -> Self {
+        Self::launch(opened, &[], Some(config), |_| {})
     }
 
     fn launch(

@@ -59,8 +59,11 @@ function run(argv) {
   const edit = $.NSMenu.alloc.initWithTitle('Edit');
   edit.addItemWithTitleActionKeyEquivalent('Paste', 'paste:', 'v');
   const item = $.NSMenuItem.new;
+  item.title = 'Edit';
   item.submenu = edit;
   app.mainMenu = $.NSMenu.new;
+  app.mainMenu.addItem($.NSMenuItem.new);
+  app.mainMenu.itemAtIndex(0).submenu = $.NSMenu.new;
   app.mainMenu.addItem(item);
   window.makeKeyAndOrderFront(null);
   window.makeFirstResponder(text);
@@ -200,4 +203,18 @@ fn define_finds_a_common_word_and_not_a_made_up_one() {
     );
     launcher.type_text("x");
     launcher.listed("true nil");
+}
+
+#[test]
+fn menu_lists_the_front_apps_commands_and_enter_clicks_one() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("menu");
+    let window = TestWindow::open(&launcher.home, "native-menu");
+    set_clipboard("from the menu");
+    launcher.send("toggle");
+    launcher.type_text("menu paste");
+    let snapshot = launcher.listed("Paste");
+    assert_eq!(snapshot.rows[0].subtitle, "Edit > Paste  ⌘V");
+    launcher.send("enter");
+    wait_until("the menu item to paste", || window.text() == "from the menu");
 }

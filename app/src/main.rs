@@ -247,8 +247,20 @@ impl Launcher {
     }
 
     fn open_selected(&mut self, tx: &mut Tx) {
+        self.perform(None, tx);
+    }
+
+    /// Does the selected row's action, or with `extra` its n-th extra action counting from 1, then hides.
+    fn perform(&mut self, extra: Option<usize>, tx: &mut Tx) {
         let Some(row) = self.rows.get(self.selected) else { return };
-        match &row.action {
+        let action = match extra {
+            None => &row.action,
+            Some(n) => match n.checked_sub(1).and_then(|index| row.actions.get(index)) {
+                Some(extra) => &extra.action,
+                None => return,
+            },
+        };
+        match action {
             Action::Url(url) => _ = tx.open_url(url),
             Action::Open(path) => self.engine.open(path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
@@ -274,6 +286,7 @@ impl Launcher {
             "commit" => _ = self.input.finish_composition(),
             "next" if self.selected + 1 < self.rows.len() => self.select(self.selected + 1, tx),
             "enter" => self.open_selected(tx),
+            "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
             "toggle" => self.toggle(),
             "snapshot" => {
                 let rows: Vec<_> = self
@@ -285,7 +298,8 @@ impl Launcher {
                             .icon(row)
                             .filter(|(_, image)| row.icon.is_some() || image.size().is_some())
                             .map(|(path, _)| path);
-                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon })
+                        let actions: Vec<_> = row.actions.iter().map(|action| &action.title).collect();
+                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions })
                     })
                     .collect();
                 let snapshot = serde_json::json!({

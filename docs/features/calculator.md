@@ -1,9 +1,12 @@
 # Calculator
 
 Type a calculation and the answer shows as a row: the title is the result and the subtitle is the
-expression, tidied up. Enter copies the result. There is no keyword. Text that is not a
-calculation, such as `calendar` or `1password`, shows no calculator row, and neither does a lone
-number or constant like `42` or `pi`, except a 9- or 10-digit number, which is read as Unix time.
+expression, tidied up. Enter copies the result and adds it to the history. The keyword `calc` is
+optional: `calc 2+2` shows only the calculator's row, and `calc` alone shows the history. Like any
+keyword, it hides app results, so find the Calculator app by typing more of its name. Text that is
+not a calculation, such as `calendar` or `1password`, shows no calculator row, and neither does a
+lone number or constant like `42` or `pi`, except a 9- or 10-digit number, which is read as Unix
+time.
 
 The extension ships in `app/extensions/calculator`. It parses the text itself; nothing you type is
 run as Lua.
@@ -92,3 +95,14 @@ time is applied. Zone abbreviations are fixed offsets that ignore daylight savin
 
 Results have at most 10 significant digits and no trailing zeros: `1/3` is `0.3333333333`,
 `0.1+0.2` is `0.3`. Division by zero shows nothing.
+
+Results of 10,000 and above are grouped: `12345.5 + 1` is `12,346.5`. Set `number_format` in
+`<onesearch.dir>/config.json` to `"1.234,56"` for a dot between groups and a decimal comma
+(`12.346,5`); the default is `"1,234.56"`. Enter copies the result as shown. Typed numbers always
+use a decimal point.
+
+## History
+
+Each result copied with Enter goes to the top of the history, which keeps the last 50 in
+`<onesearch.dir>/data/calculator.json`. Type `calc` to list it, newest first; Enter on an entry
+copies its result again.

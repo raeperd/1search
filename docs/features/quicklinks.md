@@ -39,7 +39,7 @@ deeplink are percent-encoded; values put into a file path are not.
 ## Fallbacks
 
 For every search, each quicklink with an `{argument}` adds a row `Search <name> for "<text>"` that
-fills in everything you typed. The extension sets `fallback = true`, so once the app supports that flag its rows come after every other source's results.
+fills in everything you typed. All quicklinks rows come after every other source's results.
 
 With no `quicklinks.json`, Google and DuckDuckGo are offered this way.
 

@@ -25,11 +25,17 @@ fn unrelated_text_offers_a_fallback() {
     assert_eq!(rows("tokio"), [(r#"Search gh for "tokio""#.into(), "https://github.com/search?q=tokio".into())]);
 }
 
+#[test]
+fn fallback_rows_come_after_other_sources() {
+    let mut launcher = launcher();
+    launcher.install("echo.lua", &echo("echo"));
+    launcher.type_text("tokio");
+    assert_eq!(launcher.results("tokio").titles(), ["echo tokio", r#"Search gh for "tokio""#]);
+}
+
 /// The (title, subtitle) of each quicklinks row for `query`.
 fn rows(query: &str) -> Vec<(String, String)> {
-    let mut launcher = Launcher::start();
-    std::fs::write(launcher.home.join("quicklinks.json"), QUICKLINKS).unwrap();
-    launcher.install_bundled("quicklinks");
+    let mut launcher = launcher();
     launcher.type_text(query);
     launcher
         .results(query)
@@ -38,4 +44,11 @@ fn rows(query: &str) -> Vec<(String, String)> {
         .filter(|row| row.source == "quicklinks")
         .map(|row| (row.title, row.subtitle))
         .collect()
+}
+
+fn launcher() -> Launcher {
+    let mut launcher = Launcher::start();
+    std::fs::write(launcher.home.join("quicklinks.json"), QUICKLINKS).unwrap();
+    launcher.install_bundled("quicklinks");
+    launcher
 }

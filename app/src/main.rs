@@ -12,6 +12,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::io::BufRead;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent,
@@ -52,6 +53,8 @@ struct Launcher {
     tray: Option<Tray>,
     /// The selected entry of the open ⌘K action menu.
     menu: Option<usize>,
+    /// When the launcher last hid, to keep its search for `keep_query_seconds`.
+    hidden_at: Option<Instant>,
     /// The registered global shortcut, as the config names it.
     hotkey: Option<(String, ShortcutId)>,
     /// The config's search hotkeys as last applied, and the ones that registered.
@@ -59,6 +62,8 @@ struct Launcher {
     registered_searches: Vec<(String, ShortcutId)>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
+    /// The config's `size` as of the last show, so the window and its text scale together.
+    scale: f32,
 }
 
 fn main() {
@@ -106,10 +111,12 @@ fn main() {
             active: false,
             tray: tray.ok(),
             menu: None,
+            hidden_at: None,
             hotkey: None,
             search_hotkeys: BTreeMap::new(),
             registered_searches: Vec::new(),
             dark: Cell::new(true),
+            scale: 1.,
         };
         let reload = me.clone();
         config::watch(move || reload.update(|launcher, _| launcher.apply_config()));
@@ -264,11 +271,16 @@ impl Launcher {
     }
 
     fn show(&mut self) {
-        self.rows.clear();
-        self.selected = 0;
-        self.input.replace_text("");
+        let config = config::current();
+        let keep = Duration::from_secs(config.keep_query_seconds);
+        if self.hidden_at.is_none_or(|hidden_at| hidden_at.elapsed() >= keep) {
+            self.rows.clear();
+            self.selected = 0;
+            self.input.replace_text("");
+            self.search(String::new());
+        }
         self.input.focused = true;
-        self.search(String::new());
+        self.scale = config.size.scale();
         self.set_visible(true);
         // The middle of the display the pointer is on; AppKit's own centring sits higher.
         // Rune does not say where the pointer is, so find its display here.
@@ -279,8 +291,8 @@ impl Launcher {
             Some((display.id.filter(|_| inside)?, width as f32, height as f32))
         });
         if let Some((id, width, height)) = under_pointer {
-            let rect =
-                OverlayPlacement::Rect { x: (width - 640.) / 2., y: (height - 420.) / 2., width: 640., height: 420. };
+            let (w, h) = (640. * self.scale, 420. * self.scale);
+            let rect = OverlayPlacement::Rect { x: (width - w) / 2., y: (height - h) / 2., width: w, height: h };
             self.me.place(DisplayTarget::Id(id), rect);
         }
         self.me.show();
@@ -289,6 +301,7 @@ impl Launcher {
 
     fn hide(&mut self) {
         self.menu = None;
+        self.hidden_at = Some(Instant::now());
         self.set_visible(false);
         self.me.hide();
     }
@@ -436,6 +449,7 @@ impl Launcher {
                     "selected": self.selected,
                     "menu": self.menu,
                     "actionsHint": self.selected_actions().is_some(),
+                    "scale": self.scale,
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                     "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),
@@ -508,6 +522,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         Theme::System => cx.system_dark(),
     };
     launcher.dark.set(dark);
+    cx.zoom(launcher.scale);
     let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
         Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);

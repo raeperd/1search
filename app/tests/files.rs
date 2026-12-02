@@ -8,21 +8,26 @@ use support::*;
 
 #[test]
 fn the_keyword_lists_matching_files_in_the_home_folder() {
-    let rows = files("file Downloads");
+    let rows = files("{}", "file Downloads");
     assert!(rows.len() <= 20, "{rows:?}");
     assert_eq!(rows.first(), Some(&("Downloads".to_string(), "~".to_string())), "{rows:?}");
 }
 
 #[test]
-fn an_ordinary_search_lists_a_few_files_under_the_apps() {
-    let rows = files("Downloads");
+fn an_ordinary_search_lists_no_files_by_default() {
+    assert_eq!(files("{}", "Downloads"), []);
+}
+
+#[test]
+fn with_files_in_launcher_an_ordinary_search_lists_a_few_files_under_the_apps() {
+    let rows = files(r#"{ "files_in_launcher": true }"#, "Downloads");
     assert!(rows.len() <= 5, "{rows:?}");
     assert!(rows.contains(&("Downloads".to_string(), "~".to_string())), "{rows:?}");
 }
 
-/// The (title, subtitle) rows the files extension lists for `query`.
-fn files(query: &str) -> Vec<(String, String)> {
-    let mut launcher = Launcher::start();
+/// The (title, subtitle) rows the files extension lists for `query` with this config.
+fn files(config: &str, query: &str) -> Vec<(String, String)> {
+    let mut launcher = Launcher::start_with_config(config);
     launcher.install_bundled("files");
     launcher.type_text(query);
     launcher

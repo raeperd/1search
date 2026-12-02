@@ -31,17 +31,19 @@ local function encode(value)
   return "{ " .. table.concat(parts, ", ") .. " }"
 end
 
--- The custom command for a Raycast script, or nil when it has no shebang or no title.
-local function command(dir, file)
+-- The custom command for the Raycast script at `path`, or nil when it has no shebang or no title.
+local function from_script(dir, path)
   -- A folder in the list fails to read.
-  local ok, text = pcall(onesearch.fs.read, dir .. "/" .. file)
+  local ok, text = pcall(onesearch.fs.read, path)
   if not ok or not text or text:sub(1, 2) ~= "#!" then
     return nil
   end
+  text = text .. "\n"
   local field = function(name)
     return text:match("@raycast%." .. name .. "[ \t]+([^\n]-)%s*\n")
   end
-  if not field("title") then
+  local title = field("title")
+  if not title then
     return nil
   end
   local arguments = {}
@@ -54,8 +56,8 @@ local function command(dir, file)
   end
   local mode = field("mode")
   return {
-    name = field("title"),
-    command = "'" .. (dir .. "/" .. file):gsub("'", "'\\''") .. "' \"$@\"",
+    name = title,
+    command = "'" .. path:gsub("'", "'\\''") .. "' \"$@\"",
     dir = field("currentDirectoryPath") or dir,
     confirm = field("needsConfirmation") == "true",
     output = mode == "compact" or mode == "fullOutput",
@@ -78,7 +80,7 @@ return function()
     taken[cmd.name] = true
   end
   for _, name in ipairs(onesearch.fs.list(dir)) do
-    local cmd = command(dir, name)
+    local cmd = from_script(dir, dir .. "/" .. name)
     if cmd and not taken[cmd.name] then
       taken[cmd.name] = true
       added[#added + 1] = cmd

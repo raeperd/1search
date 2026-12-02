@@ -1,4 +1,5 @@
-// The bundled commands extension: custom commands from commands.json, and `> <text>`.
+// The bundled commands extension: custom commands from commands.json, `> <text>`, and
+// Import Raycast Scripts.
 // Run with scripts/test-e2e.sh commands.
 
 mod support;

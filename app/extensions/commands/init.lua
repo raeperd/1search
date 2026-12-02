@@ -1,5 +1,6 @@
 -- Custom commands: named shell commands kept in <onesearch.dir>/commands.json, found by name.
 -- Run Shell Command: `> <text>` runs the typed text.
+-- Import Raycast Scripts: adds Raycast script commands to commands.json (raycast.lua).
 
 -- Runs `cmd.command` in zsh from `cmd.dir` with `args` as $1, $2 …. With `cmd.output` it writes what
 -- the command printed to <onesearch.dir>/output/<name>.txt and opens that; otherwise it copies stdout.

@@ -11,6 +11,6 @@ Each row shows the file name, with its folder as the subtitle (your home folder 
 Press Enter to open it as Finder would.
 
 Names that start with the text come first, then shorter paths. Anything under `~/Library` or inside
-an application bundle is left out. Matching ignores case.
+an application bundle is left out.
 
 The extension lives in `app/extensions/files/init.lua` and ships with the app.

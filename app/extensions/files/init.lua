@@ -9,19 +9,19 @@ local function find(text, limit, ctx)
   end
   local needle = text:lower()
   local found = {}
-  -- Spotlight can print thousands of paths; enough candidates to rank is all we read.
+  -- Spotlight can print thousands of paths; only the first 200 kept ones are parsed and ranked.
   for path in out:gmatch("[^\n]+") do
-    if not path:find(home_pattern .. "/Library/") and not path:find("%.app/") then
+    if not (path .. "/"):find(home_pattern .. "/Library/") and not path:find("%.app/") then
       local folder, name = path:match("^(.*)/([^/]+)$")
-      found[#found + 1] = { path = path, folder = folder, name = name, prefix = name:lower():sub(1, #needle) == needle }
+      found[#found + 1] = { path = path, folder = folder, name = name, starts = name:lower():sub(1, #needle) == needle }
       if #found >= 200 then
         break
       end
     end
   end
   table.sort(found, function(a, b)
-    if a.prefix ~= b.prefix then
-      return a.prefix
+    if a.starts ~= b.starts then
+      return a.starts
     end
     if #a.path ~= #b.path then
       return #a.path < #b.path
@@ -31,10 +31,9 @@ local function find(text, limit, ctx)
   local results = {}
   for i = 1, math.min(limit, #found) do
     local file = found[i]
-    local folder = file.folder == home and "~" or file.folder:gsub(home_pattern .. "/", "~/", 1)
     results[i] = {
       title = file.name,
-      subtitle = folder,
+      subtitle = (file.folder:gsub(home_pattern, "~", 1)),
       run = function()
         onesearch.open(file.path)
       end,

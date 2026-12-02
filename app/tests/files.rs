@@ -10,7 +10,7 @@ use support::*;
 fn the_keyword_lists_matching_files_in_the_home_folder() {
     let rows = files("file Downloads");
     assert!(rows.len() <= 20, "{rows:?}");
-    assert_eq!(rows[0], ("Downloads".to_string(), "~".to_string()));
+    assert_eq!(rows.first(), Some(&("Downloads".to_string(), "~".to_string())), "{rows:?}");
 }
 
 #[test]

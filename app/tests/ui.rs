@@ -253,3 +253,24 @@ fn list_settings_take_entries_and_lose_them() {
     assert_eq!(config["favorites"], serde_json::json!(["Activity Monitor"]));
     assert_eq!(config["hotkeys"], serde_json::json!({}));
 }
+
+#[test]
+fn a_compact_launcher_grows_once_there_is_text_or_down() {
+    let mut launcher = Launcher::start_with_config(r#"{ "window_mode": "compact" }"#);
+    launcher.send("toggle");
+    launcher.wait_for("the compact launcher", |s| s.visible && !s.expanded);
+    launcher.type_text("calc");
+    launcher.wait_for("the full list", |s| s.expanded && s.titles().contains(&"Calculator"));
+    launcher.send("toggle");
+    launcher.send("toggle");
+    launcher.wait_for("the compact launcher again", |s| s.visible && !s.expanded);
+    launcher.send("key down");
+    launcher.wait_for("the full list", |s| s.expanded);
+}
+
+#[test]
+fn an_expanded_launcher_always_shows_its_list() {
+    let mut launcher = Launcher::start();
+    launcher.send("toggle");
+    launcher.wait_for("the full launcher", |s| s.visible && s.expanded);
+}

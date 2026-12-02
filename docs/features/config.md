@@ -20,6 +20,7 @@ missing file, a missing field, or a file that is not valid JSON means the defaul
 | `keep_query_seconds` | `0`    | Reopening within this many seconds keeps the last search and its results; `0` always opens on an empty search. |
 | `menu_bar` | `true`           | Whether 1search has a [menu bar](menu-bar.md) item. |
 | `disabled` | `[]`           | Extensions that are not loaded; see [Turning extensions off](disabled-extensions.md). |
+| `window_mode` | `"expanded"`  | `"compact"` opens the launcher as just its search field, growing to the full list once there is text or you press Down. |
 
 Changes apply as soon as the file is saved, without a restart: the launcher
 registers the new hotkey and releases the old one, and the next frame draws the
@@ -35,7 +36,8 @@ Hotkeys are written as modifiers and a key joined by `+`, such as
 
 Command-, and the menu bar's Settings… open a window with the settings above as
 controls: a text field for the hotkey (saved on Return), a choice for the theme
-and size, a number field for `keep_query_seconds` and a switch for `menu_bar`.
+and size, a choice for the window mode, a number field for `keep_query_seconds` and
+switches for `menu_bar` and `snippet_expansion`.
 Each change is written to the file at once and applies through the same reload
 as an edit by hand. Below them, each list setting (`favorites`, `hidden`,
 `app_dirs`, `aliases` and `hotkeys`) shows its entries with a Remove button and

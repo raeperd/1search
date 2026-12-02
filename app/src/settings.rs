@@ -203,6 +203,10 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
             choice("size", &spelled(config.size), &[("default", "Default"), ("large", "Large"), ("larger", "Larger")]),
         ))
         .child(setting(
+            "Window mode",
+            choice("window_mode", &spelled(config.window_mode), &[("expanded", "Expanded"), ("compact", "Compact")]),
+        ))
+        .child(setting(
             "Keep search for (seconds)",
             field(&settings.keep_query_seconds)
                 .key("keep_query_seconds")

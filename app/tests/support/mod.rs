@@ -46,6 +46,8 @@ pub struct Snapshot {
     pub settings_open: bool,
     /// The loaded extensions, by name.
     pub extensions: Vec<Extension>,
+    /// Whether the list shows; false while a compact launcher is just its search field.
+    pub expanded: bool,
 }
 
 #[derive(Deserialize, Debug, PartialEq)]

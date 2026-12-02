@@ -51,11 +51,12 @@ return {
       end } }
     end
 
-    local file = onesearch.fs.read(onesearch.dir .. "/commands.json")
-    if not file then
-      return {}
-    end
     local rows = {}
+    local import = onesearch.match(q, "Import Raycast Scripts")
+    if import then
+      rows[1] = { title = "Import Raycast Scripts", subtitle = "Commands", score = import, run = require("raycast") }
+    end
+    local file = onesearch.fs.read(onesearch.dir .. "/commands.json") or "{}"
     for _, cmd in ipairs(onesearch.json.decode(file).commands or {}) do
       -- The whole name followed by arguments counts as an exact match.
       local score, rest = onesearch.match(q, cmd.name), ""

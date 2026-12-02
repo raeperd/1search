@@ -44,6 +44,25 @@ Otherwise, when the command succeeds, what it printed (trimmed) goes on the clip
 When it exits non-zero, the status line shows the last line of its error output. A command gets 30
 seconds, counted from Enter so the confirmation dialog uses part of it, and is stopped after that.
 
+## Importing Raycast script commands
+
+Set `raycast_scripts_dir` in `~/.1search/config.json` to a folder of
+[Raycast script commands](https://github.com/raycast/script-commands), then run **Import Raycast
+Scripts**. Every file in the folder with both a shebang line and an `@raycast.title` becomes a custom
+command that runs the script, with any arguments passed on; other files are skipped. A dialog says
+how many commands will be added first. Names already in `commands.json` are skipped, so importing
+the same folder again only adds new scripts.
+
+| Raycast setting | Becomes |
+| --- | --- |
+| `@raycast.title` | `name` |
+| `@raycast.mode` | `output`, for `compact` and `fullOutput` |
+| `@raycast.needsConfirmation` | `confirm` |
+| `@raycast.argument1` to `3` | `arguments`, named after their placeholders; `optional` adds `?` |
+| `@raycast.currentDirectoryPath` | `dir`; otherwise the scripts folder |
+
+Importing rewrites `commands.json`, so its formatting changes.
+
 ## Run Shell Command
 
 Type `>` followed by a command, such as `> ls ~/Downloads`, to get a single row `Run "ls

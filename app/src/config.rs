@@ -40,6 +40,8 @@ pub struct Config {
     pub disabled: Vec<String>,
     /// Whether the launcher opens with its list, or as just the search field until there is text.
     pub window_mode: WindowMode,
+    /// Whether macOS starts 1search when the user logs in.
+    pub launch_at_login: bool,
 }
 
 impl Default for Config {
@@ -59,6 +61,7 @@ impl Default for Config {
             menu_bar: true,
             disabled: Vec::new(),
             window_mode: WindowMode::Expanded,
+            launch_at_login: false,
         }
     }
 }

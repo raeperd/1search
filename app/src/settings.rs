@@ -261,6 +261,7 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
         ))
         .child(setting("Show in menu bar", switch("menu_bar", config.menu_bar)))
         .child(setting("Expand snippets", switch("snippet_expansion", config.snippet_expansion)))
+        .child(setting("Launch at login", switch("launch_at_login", config.launch_at_login)))
         .child(lists)
         .child(extensions)
         .child(row().w_full().child(button("Open Config File").on_press(|_: &mut Settings| config::edit())))

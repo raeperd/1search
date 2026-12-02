@@ -42,6 +42,22 @@ fn commands_are_ranked_by_how_well_their_name_matches() {
 }
 
 #[test]
+fn one_character_lists_no_command_in_any_script() {
+    let mut launcher = Launcher::start_with_config(
+        r#"{ "window_sizes": [{ "name": "왼쪽 창", "width": "50%", "height": "300", "position": "top-left" }] }"#,
+    );
+    launcher.install_bundled("windows");
+    let mut listed = |query: &str| -> Vec<String> {
+        launcher.type_text(query);
+        let rows = launcher.results(query).rows;
+        rows.into_iter().filter(|row| row.source == "windows").map(|row| row.title).collect()
+    };
+    assert_eq!(listed("왼쪽"), ["왼쪽 창"]);
+    // One Hangul syllable is three bytes, and still one character.
+    assert_eq!(listed("왼"), [""; 0]);
+}
+
+#[test]
 fn left_half_restore_and_right_edge_move_the_frontmost_window() {
     let mut launcher = Launcher::start();
     launcher.install_bundled("windows");

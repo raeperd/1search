@@ -18,7 +18,7 @@ use notify::Watcher;
 use smol::channel::Sender;
 
 use crate::Event;
-use crate::apps::Apps;
+use crate::apps::{self, Apps};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,7 +29,8 @@ const DEFAULT_SCORE: f64 = 50.;
 pub enum Action {
     Url(String),
     Copy(String),
-    Open(String),
+    /// Something the applications source does with the app at this path.
+    App(apps::Verb, String),
     /// The `run` callback at `index` among the rows the extension returned for search `seq`.
     Run {
         seq: u64,
@@ -44,14 +45,20 @@ pub struct Row {
     pub action: Action,
     /// More things to do with the row besides `action`.
     pub actions: Vec<RowAction>,
-    /// An image file the extension named; application rows draw the app icon instead.
-    pub icon: Option<String>,
+    pub icon: Option<Icon>,
     /// How well the row answers the search; the list is sorted by it, highest first.
     pub score: f64,
     /// From a `fallback` extension: listed below every other row, whatever its score.
     pub fallback: bool,
     /// The heading the row is listed under. Only an empty or keyword search keeps it; a typed search is one flat list.
     pub section: Option<String>,
+}
+
+pub enum Icon {
+    /// An image file.
+    File(String),
+    /// The icon macOS shows for the app at this path.
+    App(String),
 }
 
 /// A loaded extension, as `snapshot` lists it.
@@ -160,23 +167,9 @@ impl Engine {
             let keyword = extensions.iter().any(|(_, ext)| ext.keyword.as_deref() == Some(first)).then_some(first);
             let text = if keyword.is_some() { rest.trim() } else { query.trim() };
             let (rows, results) = mpsc::channel();
+            // Applications answer first, so they come before extension rows of the same score.
             if keyword.is_none() {
-                let apps = if text.is_empty() { engine.apps.suggested(seq) } else { engine.apps.search(seq, text) };
-                let favorites = &crate::config::current().favorites;
-                for app in apps {
-                    let section = if favorites.contains(&app.name) { "Favorites" } else { "Suggestions" };
-                    _ = rows.send(Row {
-                        section: Some(section.to_string()),
-                        source: "apps".to_string(),
-                        subtitle: app.subtitle(),
-                        actions: app.actions(),
-                        title: app.name,
-                        action: Action::Open(app.path),
-                        icon: None,
-                        score: app.score,
-                        fallback: false,
-                    });
-                }
+                engine.apps.search(seq, text).into_iter().for_each(|row| _ = rows.send(row));
             }
             for (_, extension) in &extensions {
                 let runs = match keyword {
@@ -207,11 +200,9 @@ impl Engine {
         extensions.iter().map(|(name, ext)| Loaded { name: name.clone(), bundled: ext.bundled }).collect()
     }
 
-    pub fn open(self: &Arc<Self>, path: String) {
+    pub fn run_app(self: &Arc<Self>, verb: apps::Verb, path: String) {
         let engine = self.clone();
-        thread::spawn(move || {
-            engine.apps.open(&path);
-        });
+        thread::spawn(move || engine.apps.run(verb, &path));
     }
 
     pub fn run(&self, source: &str, seq: u64, index: usize) {
@@ -793,7 +784,7 @@ fn parse_items(
                 icon: icon
                     .map(|icon| dir.join(icon))
                     .or_else(|| default_icon.map(Path::to_path_buf))
-                    .map(|path| path.to_string_lossy().into_owned()),
+                    .map(|path| Icon::File(path.to_string_lossy().into_owned())),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
                 fallback,
                 section: item.get("section")?,

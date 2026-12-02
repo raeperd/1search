@@ -60,9 +60,7 @@ struct Launcher {
     input: TextEdit,
     /// The text of the latest search, with the text an input method is still composing.
     query: String,
-    /// The seq of the latest search asked of the engine, the launcher's own or a `run` hotkey's.
-    seq: u64,
-    /// The launcher's own search, as listed.
+    /// The rows of the latest search, as listed.
     results: Results,
     images: Option<ImageCache>,
     icons: HashMap<String, Image>,
@@ -85,8 +83,6 @@ struct Launcher {
     registered_searches: Vec<(String, ShortcutId)>,
     /// The `launch_at_login` setting as last applied.
     launch_at_login: Option<bool>,
-    /// A `run` hotkey's search in the background.
-    running: Option<Results>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
     /// Where the list's headings and rows were last laid out, by key, for the snapshot.
@@ -122,7 +118,6 @@ fn main() {
             engine,
             input: TextEdit::new(""),
             query: String::new(),
-            seq: 0,
             results: Results::default(),
             images: None,
             icons: HashMap::new(),
@@ -138,7 +133,6 @@ fn main() {
             search_hotkeys: BTreeMap::new(),
             registered_searches: Vec::new(),
             launch_at_login: None,
-            running: None,
             dark: Cell::new(true),
             scale: 1.,
             layout: HashMap::new(),
@@ -298,11 +292,7 @@ impl Launcher {
             Hotkey::Search(text) => self.search_for(text),
             // Searched in the background, without showing the launcher; `on_event` performs the
             // top row once the search is done.
-            Hotkey::Run { run } => {
-                self.seq += 1;
-                self.running.insert(Results::default()).search(self.seq);
-                self.engine.search(self.seq, run.clone());
-            }
+            Hotkey::Run { run } => self.engine.search(self.results.begin_run(), run.clone()),
         }
     }
 
@@ -347,37 +337,7 @@ impl Launcher {
     }
 
     fn on_event(&mut self, event: Event, tx: &mut Tx) {
-        let event = match &mut self.running {
-            Some(run) => match run.take(event, false) {
-                Change::Done => {
-                    let run = std::mem::take(run);
-                    self.running = None;
-                    // A newer search cancelled this one, so its rows may be partial; a fallback is
-                    // no result. Otherwise the top row, as Enter would.
-                    if let Some(top) = run.rows().iter().find(|row| !row.fallback).filter(|_| run.seq() == self.seq) {
-                        self.act(top, &top.action, tx);
-                    }
-                    // This search cancelled the launcher's own, and extensions now run only its rows'
-                    // callbacks: an open launcher searches again, a hidden one forgets its kept search.
-                    if self.visible {
-                        self.search(self.typed());
-                    } else {
-                        self.hidden_at = None;
-                    }
-                    return;
-                }
-                Change::Other(event) => event,
-                Change::Started | Change::Row(_) | Change::Error(_) => return,
-            },
-            None => event,
-        };
-        // Only the latest search counts, so a `run` hotkey's search leaves the list as it is.
-        let change = if self.results.seq() == self.seq {
-            self.results.take(event, self.menu.is_some())
-        } else {
-            Change::Other(event)
-        };
-        match change {
+        match self.results.handle(event, self.menu.is_some()) {
             Change::Started => {
                 self.layout.clear();
                 tx.scroll_to("results", 0., 0.);
@@ -401,7 +361,20 @@ impl Launcher {
                 self.search_error = true;
                 self.status_events += 1;
             }
-            Change::Done => {}
+            Change::Ran(top) => {
+                // The top row, as Enter would.
+                if let Some(top) = &top {
+                    self.act(top, &top.action, tx);
+                }
+                // This search cancelled the launcher's own, and extensions now run only its rows'
+                // callbacks: an open launcher searches again, a hidden one forgets its kept search.
+                if self.visible {
+                    self.search(self.typed());
+                } else {
+                    self.hidden_at = None;
+                }
+            }
+            Change::Nothing => {}
             Change::Other(Event::Status(message)) => {
                 self.status = message;
                 self.search_error = false;
@@ -440,14 +413,12 @@ impl Launcher {
         if !query.is_empty() {
             self.expand();
         }
-        self.seq += 1;
-        self.results.search(self.seq);
         self.menu = None;
         self.query = query;
         if std::mem::take(&mut self.search_error) {
             self.status = "Ready".to_string();
         }
-        self.engine.search(self.seq, self.query.clone());
+        self.engine.search(self.results.begin(), self.query.clone());
     }
 
     fn toggle(&mut self) {
@@ -458,7 +429,7 @@ impl Launcher {
         let config = config::current();
         let keep = Duration::from_secs(config.keep_query_seconds);
         if self.hidden_at.is_none_or(|hidden_at| hidden_at.elapsed() >= keep) {
-            self.results = Results::default();
+            self.results.clear();
             self.input.replace_text("");
             self.search(String::new());
         }

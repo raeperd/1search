@@ -148,9 +148,9 @@ impl Engine {
                     _ = rows.send(Row {
                         source: "apps".to_string(),
                         subtitle: app.subtitle(),
+                        actions: app.actions(),
                         title: app.name,
                         action: Action::Open(app.path),
-                        actions: Vec::new(),
                         icon: None,
                     });
                 }
@@ -177,8 +177,7 @@ impl Engine {
     pub fn open(self: &Arc<Self>, path: String) {
         let engine = self.clone();
         thread::spawn(move || {
-            _ = std::process::Command::new("open").arg(&path).status();
-            engine.apps.record_open(&path);
+            engine.apps.open(&path);
         });
     }
 

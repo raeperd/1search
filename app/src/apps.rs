@@ -6,10 +6,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use objc2::rc::Retained;
+use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::config::{self, Config};
+use crate::extensions::{Action, RowAction};
 
 const MAX_RESULTS: usize = 8;
 // Three recent opens lift a mid-word match over an unused prefix match.
@@ -29,6 +32,25 @@ pub struct App {
 }
 
 impl App {
+    /// Show in Finder, Copy Path, Copy Bundle Identifier, and Quit, Restart and Force Quit while it runs.
+    /// Actions that only `Apps::open` can do are encoded as `<verb>:<path>` in an `Action::Open`.
+    pub fn actions(&self) -> Vec<RowAction> {
+        let action = |title: &str, action| RowAction { title: title.to_string(), action };
+        let mut actions = vec![
+            action("Show in Finder", Action::Open(format!("reveal:{}", self.path))),
+            action("Copy Path", Action::Copy(self.path.clone())),
+        ];
+        if let Some(id) = &self.bundle.id {
+            actions.push(action("Copy Bundle Identifier", Action::Copy(id.clone())));
+        }
+        if running_app(&self.path).is_some() {
+            for (title, verb) in [("Quit", "quit"), ("Restart", "restart"), ("Force Quit", "force-quit")] {
+                actions.push(action(title, Action::Open(format!("{verb}:{}", self.path))));
+            }
+        }
+        actions
+    }
+
     /// The path, after the alias when there is one.
     pub fn subtitle(&self) -> String {
         match &self.alias {
@@ -150,8 +172,31 @@ impl Apps {
         favored
     }
 
+    /// Opens the app at `target` and counts the open, or does one of the actions `App::actions` encodes.
+    pub fn open(&self, target: &str) {
+        match target.split_once(':') {
+            Some(("reveal", path)) => _ = std::process::Command::new("open").args(["-R", path]).status(),
+            Some(("quit", path)) => _ = running_app(path).map(|app| app.terminate()),
+            Some(("force-quit", path)) => _ = running_app(path).map(|app| app.forceTerminate()),
+            Some(("restart", path)) => {
+                let Some(app) = running_app(path).filter(|app| app.terminate()) else { return };
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while !app.isTerminated() && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                if app.isTerminated() {
+                    _ = std::process::Command::new("open").arg(path).status();
+                }
+            }
+            _ => {
+                _ = std::process::Command::new("open").arg(target).status();
+                self.record_open(target);
+            }
+        }
+    }
+
     /// Counts the open for the app, and, after a non-empty search, for the text searched.
-    pub fn record_open(&self, path: &str) {
+    fn record_open(&self, path: &str) {
         let mut state = self.state.lock().unwrap();
         let State { usage, picks, query, .. } = &mut *state;
         if let Some(dir) = self.usage_file.parent() {
@@ -212,6 +257,16 @@ impl Apps {
             })
             .collect()
     }
+}
+
+/// The running app whose bundle is at `path`, following links; AppKit reports real paths.
+fn running_app(path: &str) -> Option<Retained<NSRunningApplication>> {
+    let real = std::fs::canonicalize(path).ok()?;
+    objc2::rc::autoreleasepool(|_| {
+        NSWorkspace::sharedWorkspace().runningApplications().iter().find(|app| {
+            app.bundleURL().and_then(|url| url.path()).is_some_and(|bundle| Path::new(&bundle.to_string()) == real)
+        })
+    })
 }
 
 fn read_bundle(path: &Path, name: &str, modified: Option<SystemTime>) -> Bundle {

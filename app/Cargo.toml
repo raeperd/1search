@@ -25,7 +25,7 @@ smol = "2"
 ureq = "3"
 dispatch2 = "0.3"
 objc2-core-foundation = "0.3"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString", "NSURL"] }
 
 [patch.crates-io]
 winit = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }

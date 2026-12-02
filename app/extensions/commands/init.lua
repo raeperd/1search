@@ -20,7 +20,10 @@ local function run(cmd, args)
     local path = onesearch.dir .. "/output/" .. cmd.name .. ".txt"
     local line = table.concat({ cmd.command, table.unpack(args) }, " ")
     onesearch.fs.write(path, ("$ %s\nExit status %s, %d s\n\n%s%s"):format(line, tostring(status), os.time() - started, out, err))
-    onesearch.open(path)
+    -- Under the test harness the editor stays closed: an open TextEdit would outlive the test.
+    if not os.getenv("NATIVECAST_CONTROL") then
+      onesearch.open(path)
+    end
     return
   end
   if status ~= 0 then

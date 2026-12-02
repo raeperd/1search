@@ -1,7 +1,7 @@
-// The folders are read on every search, so an app installed while the launcher
+// The scopes are read on every search, so an app installed while the launcher
 // runs shows up at once.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -28,23 +28,32 @@ struct Usage {
 }
 
 pub struct Apps {
-    dirs: Vec<PathBuf>,
+    /// Each scope is a folder, searched one level of subfolders deep, or a single `.app`.
+    scopes: Vec<PathBuf>,
     usage_file: PathBuf,
     usage: Mutex<HashMap<String, Usage>>,
 }
 
 impl Apps {
     pub fn from_env(home: &Path) -> Self {
-        let dirs = match std::env::var("NATIVECAST_APP_DIRS") {
-            Ok(dirs) => dirs.split(':').map(PathBuf::from).collect(),
-            Err(_) => vec!["/Applications".into(), "/System/Applications".into(), home.join("Applications")],
+        let scopes = match std::env::var("NATIVECAST_APP_DIRS") {
+            Ok(scopes) => scopes.split(':').map(PathBuf::from).collect(),
+            Err(_) => vec![
+                "/Applications".into(),
+                "/System/Applications".into(),
+                home.join("Applications"),
+                "/System/Library/CoreServices/Applications".into(),
+                "/System/Library/CoreServices/Finder.app".into(),
+                // Safari lives here; /Applications/Safari.app is a link to it.
+                "/System/Cryptexes/App/System/Applications".into(),
+            ],
         };
         let usage_file = std::env::var_os("NATIVECAST_USAGE_FILE")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".1search/usage.json"));
         let usage =
             std::fs::read(&usage_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Self { dirs, usage_file, usage: Mutex::new(usage) }
+        Self { scopes, usage_file, usage: Mutex::new(usage) }
     }
 
     pub fn search(&self, query: &str) -> Vec<App> {
@@ -81,35 +90,41 @@ impl Apps {
         _ = std::fs::write(&self.usage_file, serde_json::to_vec(&*usage).unwrap());
     }
 
+    /// An app reachable through two scopes, or through a link, is listed once, under the first path found.
     fn list(&self) -> Vec<App> {
-        let mut apps = Vec::new();
-        for dir in &self.dirs {
-            for entry in names(dir) {
-                let path = dir.join(&entry);
-                if entry.ends_with(".app") {
-                    apps.push(app(&path, &entry));
+        let mut found = Vec::new();
+        let is_app = |path: &Path| path.extension().is_some_and(|ext| ext == "app");
+        for scope in &self.scopes {
+            if is_app(scope) {
+                found.push(scope.clone());
+                continue;
+            }
+            for path in children(scope) {
+                if is_app(&path) {
+                    found.push(path);
                 } else {
-                    apps.extend(
-                        names(&path)
-                            .into_iter()
-                            .filter(|inner| inner.ends_with(".app"))
-                            .map(|inner| app(&path.join(&inner), &inner)),
-                    );
+                    found.extend(children(&path).into_iter().filter(|inner| is_app(inner)));
                 }
             }
         }
-        apps
+        let mut seen = HashSet::new();
+        found
+            .into_iter()
+            .filter(|path| std::fs::canonicalize(path).is_ok_and(|real| seen.insert(real)))
+            .map(|path| app(&path))
+            .collect()
     }
 }
 
-fn app(path: &Path, file: &str) -> App {
+fn app(path: &Path) -> App {
     // macOS stores Hangul file names decomposed (NFD); the search text is composed.
-    App { name: file.trim_end_matches(".app").nfc().collect(), path: path.to_string_lossy().into_owned() }
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    App { name: stem.nfc().collect(), path: path.to_string_lossy().into_owned() }
 }
 
-fn names(dir: &Path) -> Vec<String> {
+fn children(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
-        .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
+        .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.path())).collect())
         .unwrap_or_default()
 }
 

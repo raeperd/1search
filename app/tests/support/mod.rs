@@ -57,15 +57,20 @@ impl Launcher {
     }
 
     pub fn start_with_opened(opened: &[&str]) -> Self {
-        Self::launch(opened, &[])
+        Self::launch(opened, &[], |_| {})
     }
 
     /// Starts with these bundled extensions, as (file name, source).
     pub fn start_with_bundled(bundled: &[(&str, &str)]) -> Self {
-        Self::launch(&[], bundled)
+        Self::launch(&[], bundled, |_| {})
     }
 
-    fn launch(opened: &[&str], bundled: &[(&str, &str)]) -> Self {
+    /// `configure` runs last on the app's command, so it can change the environment set here.
+    pub fn start_with(opened: &[&str], configure: impl FnOnce(&mut Command)) -> Self {
+        Self::launch(opened, &[], configure)
+    }
+
+    fn launch(opened: &[&str], bundled: &[(&str, &str)], configure: impl FnOnce(&mut Command)) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let home = std::env::temp_dir().join(format!(
             "1search-e2e-{}-{}",
@@ -98,7 +103,8 @@ impl Launcher {
             .collect();
         std::fs::write(home.join("usage.json"), serde_json::to_vec(&usage).unwrap()).unwrap();
 
-        let mut child = Command::new(env!("CARGO_BIN_EXE_1search"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_1search"));
+        command
             .env("NATIVECAST_CONTROL", "1")
             .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
             .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))
@@ -106,9 +112,9 @@ impl Launcher {
             .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::null());
+        configure(&mut command);
+        let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take().unwrap();
         let lines = BufReader::new(child.stdout.take().unwrap()).lines();
         let mut launcher = Self { child, stdin, lines, home };

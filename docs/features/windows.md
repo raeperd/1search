@@ -10,9 +10,10 @@ the window's current frame to the new frame.
 
 ## Finding a command
 
-Two or more characters list commands whose name starts with the text first, then those with a word
-or search word that starts with it, in table order, at most 6. `half` lists the four halves and
-Center Half; `max` lists Maximize and Almost Maximize.
+Two or more characters list commands whose name starts with the text first, then those where it
+starts at a word of the name or of the search words, in table order, at most 6. `half` lists the
+four halves and Center Half; `max` lists Maximize and Almost Maximize; `two thirds` lists First Two
+Thirds and Last Two Thirds.
 
 ## Commands
 
@@ -38,6 +39,6 @@ Center Half; `max` lists Maximize and Almost Maximize.
 
 ## Restore Window
 
-Each command that moves the window saves the frame it had before, in the extension's store.
-Restore Window puts the window back to that frame, when it belongs to the same app. Restore Window
-itself does not save, so pressing it again does nothing new.
+Each command that moves the window saves the frame it had before, with the app's name, in the
+extension's store. Restore Window puts the frontmost window back to that frame when it belongs to
+the same app. Restore Window is a command too, so pressing it again undoes the restore.

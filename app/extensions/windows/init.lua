@@ -1,5 +1,5 @@
 -- Window commands: move and resize the frontmost app's focused window on the display it is on.
--- Each layout takes the display's usable area `s` and the window's frame `w` and returns the new frame.
+-- Each layout takes the display's usable area `s` and the window `f` (frame and app) and returns the new frame.
 
 local floor = math.floor
 
@@ -65,52 +65,41 @@ local commands = {
   { "Make Smaller", "shrink resize", function(s, f) return resize(s, f, -1) end },
   { "Move to Next Display", "screen monitor", function(s, f) return other_display(s, f, 1) end },
   { "Move to Previous Display", "screen monitor", function(s, f) return other_display(s, f, -1) end },
-  { "Restore Window", "undo", false },
+  {
+    "Restore Window", "undo",
+    function(_, f)
+      local saved = onesearch.store.get("restore")
+      if saved and saved.app == f.app then return saved end
+    end,
+  },
 }
 
 local function apply(layout)
   local window = onesearch.window.frontmost()
-  if not window then return end
-  local frame = { x = window.x, y = window.y, w = window.w, h = window.h }
-  if not layout then
-    local saved = onesearch.store.get("restore")
-    if saved and saved.app == window.app then
-      onesearch.window.set_frame(saved.x, saved.y, saved.w, saved.h)
-    end
-    return
-  end
-  local new = layout(onesearch.window.screen(), frame)
-  if onesearch.window.set_frame(new.x, new.y, new.w, new.h) then
-    frame.app = window.app
-    onesearch.store.set("restore", frame)
-  end
-end
-
--- 1 when the name starts with the text, 2 when one of its words or search words does, nil otherwise.
-local function rank(command, text)
-  local name = command[1]:lower()
-  if name:sub(1, #text) == text then return 1 end
-  for word in (name .. " " .. command[2]):gmatch("%S+") do
-    if word:sub(1, #text) == text then return 2 end
+  local new = window and layout(onesearch.window.screen(), window)
+  if new and onesearch.window.set_frame(new.x, new.y, new.w, new.h) then
+    onesearch.store.set("restore", { app = window.app, x = window.x, y = window.y, w = window.w, h = window.h })
   end
 end
 
 return {
+  -- Commands whose name starts with the text come first, then those with a word that does.
   search = function(q)
     local text = q:lower():gsub("^%s+", ""):gsub("%s+$", "")
     if #text < 2 then return {} end
-    local found = {}
-    for i, command in ipairs(commands) do
-      local r = rank(command, text)
-      if r then found[#found + 1] = { rank = r, index = i, command = command } end
+    local by_name, by_word = {}, {}
+    for _, command in ipairs(commands) do
+      local name = command[1]:lower()
+      if name:sub(1, #text) == text then
+        by_name[#by_name + 1] = command
+      elseif (" " .. name .. " " .. command[2]):find(" " .. text, 1, true) then
+        by_word[#by_word + 1] = command
+      end
     end
-    table.sort(found, function(a, b)
-      if a.rank ~= b.rank then return a.rank < b.rank end
-      return a.index < b.index
-    end)
+    table.move(by_word, 1, #by_word, #by_name + 1, by_name)
     local results = {}
-    for i = 1, math.min(6, #found) do
-      local command = found[i].command
+    for i = 1, math.min(6, #by_name) do
+      local command = by_name[i]
       results[i] = { title = command[1], subtitle = "Window", run = function() apply(command[3]) end }
     end
     return results

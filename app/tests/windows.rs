@@ -15,23 +15,16 @@ type Frame = (i64, i64, i64, i64);
 fn commands_are_listed_by_name_and_word_prefix() {
     let mut launcher = Launcher::start();
     launcher.install_bundled("windows");
-    launcher.type_text("half");
-    let rows = launcher.results("half").rows;
-    let titles: Vec<_> = rows
-        .iter()
-        .filter(|row| row.source == "windows")
-        .map(|row| (row.title.as_str(), row.subtitle.as_str()))
-        .collect();
-    assert_eq!(
-        titles,
-        [
-            ("Left Half", "Window"),
-            ("Right Half", "Window"),
-            ("Top Half", "Window"),
-            ("Bottom Half", "Window"),
-            ("Center Half", "Window")
-        ]
-    );
+    let mut listed = |query: &str| -> Vec<String> {
+        launcher.type_text(query);
+        let rows = launcher.results(query).rows;
+        rows.into_iter()
+            .filter(|row| row.source == "windows" && row.subtitle == "Window")
+            .map(|row| row.title)
+            .collect()
+    };
+    assert_eq!(listed("half"), ["Left Half", "Right Half", "Top Half", "Bottom Half", "Center Half"]);
+    assert_eq!(listed("two thirds"), ["First Two Thirds", "Last Two Thirds"]);
 }
 
 #[test]
@@ -42,6 +35,7 @@ fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
     launcher.install_bundled("windows");
     Command::new("open").args(["-a", "TextEdit"]).arg(&file).status().unwrap();
     let title = file.file_name().unwrap().to_str().unwrap().to_string();
+    let _opened = Opened { file: file.clone(), title: title.clone() };
     wait_until("the TextEdit window", || front_app().contains("TextEdit.app") && frame(&title).is_some());
     float_in_aerospace(&title);
     let original = (120, 140, 500, 400);
@@ -58,12 +52,23 @@ fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
     wait_until("the left half", || frame(&title) == Some((x, y, (w as f64 / 2.0).round() as i64, h)));
     run(&mut launcher, "restore window", "Restore Window");
     wait_until("the original frame", || frame(&title) == Some(original));
+}
 
-    // Through System Events: scripting TextEdit itself can wait on an Automation prompt.
-    osascript(&format!(
-        r#"tell application "System Events" to tell process "TextEdit" to click (first button of window "{title}" whose subrole is "AXCloseButton")"#
-    ));
-    _ = std::fs::remove_file(&file);
+/// Closes the test's TextEdit window and deletes its file, also when an assertion fails.
+struct Opened {
+    file: std::path::PathBuf,
+    title: String,
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        // Through System Events: scripting TextEdit itself can wait on an Automation prompt.
+        osascript(&format!(
+            r#"tell application "System Events" to tell process "TextEdit" to click (first button of window "{}" whose subrole is "AXCloseButton")"#,
+            self.title
+        ));
+        _ = std::fs::remove_file(&self.file);
+    }
 }
 
 /// A tiling window manager such as AeroSpace puts a moved window back; floating the window frees it.

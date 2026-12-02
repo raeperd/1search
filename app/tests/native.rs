@@ -96,3 +96,30 @@ fn set_frame_moves_the_frontmost_window_inside_its_screen() {
     assert_eq!(fields[..4], ["osascript", "native-frame", "true", "40 30 500 360"], "{written}");
     assert!(fields[4].parse::<u32>().unwrap() >= 1, "{written}");
 }
+
+#[test]
+fn list_shows_both_windows_and_focus_brings_the_back_one_to_front() {
+    let mut launcher = Launcher::start();
+    let back = TestWindow::open(&launcher.home, "native-back");
+    let front = TestWindow::open(&launcher.home, "native-front");
+    let written = run(
+        &mut launcher,
+        r#"
+        local found = {}
+        for _, w in ipairs(onesearch.window.list()) do
+            if w.title == "native-back" or w.title == "native-front" then
+                found[#found + 1] = w.title .. ":" .. w.pid .. ":" .. w.app
+                if w.title == "native-back" then back = w.id end
+            end
+        end
+        write(table.concat(found, ",") .. "|" .. tostring(onesearch.window.focus(back)))
+        "#,
+    );
+    let (back_pid, front_window_pid) = (back.0.id(), front.0.id());
+    assert_eq!(
+        written,
+        format!("native-front:{front_window_pid}:osascript,native-back:{back_pid}:osascript|true"),
+        "front to back, then focus"
+    );
+    wait_until("the back window's app to be in front", || front_pid() == back_pid);
+}

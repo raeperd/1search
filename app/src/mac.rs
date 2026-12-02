@@ -2,12 +2,16 @@
 // points with the origin at the top-left of the primary display, as the
 // Accessibility API uses; AppKit's bottom-left screen frames are flipped to match.
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 
 use objc2::rc::Retained;
-use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
-use objc2_core_foundation::{CFRetained, CFString, CFType, CGPoint, CGSize};
+use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSScreen, NSWorkspace};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGSize,
+};
+use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
 use objc2_foundation::NSRect;
 
 pub struct Frame {
@@ -15,6 +19,13 @@ pub struct Frame {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+}
+
+pub struct ListedWindow {
+    pub id: u32,
+    pub app: String,
+    pub title: String,
+    pub pid: i32,
 }
 
 pub struct Window {
@@ -33,12 +44,44 @@ pub fn frontmost() -> Option<Window> {
     let (app, window) = front_window()?;
     Some(Window {
         app: app.localizedName().map(|name| name.to_string()).unwrap_or_default(),
-        title: attribute(&window, "AXTitle")
-            .and_then(|title| title.downcast::<CFString>().ok())
-            .map(|title| title.to_string())
-            .unwrap_or_default(),
+        title: title(&window),
         frame: frame(&window)?,
     })
+}
+
+/// On-screen windows of regular apps, front to back.
+pub fn list() -> Vec<ListedWindow> {
+    let mut apps = HashMap::new();
+    on_screen()
+        .into_iter()
+        .filter_map(|(id, pid)| {
+            let (app, windows) = apps
+                .entry(pid)
+                .or_insert_with(|| {
+                    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+                        .filter(|app| app.activationPolicy() == NSApplicationActivationPolicy::Regular)?;
+                    Some((app.localizedName()?.to_string(), windows_of(pid)))
+                })
+                .as_ref()?;
+            // A window the app does not list in AXWindows is no window the user can focus.
+            let (_, window) = windows.iter().find(|(window_id, _)| *window_id == id)?;
+            Some(ListedWindow { id, app: app.clone(), title: title(window), pid })
+        })
+        .collect()
+}
+
+/// Raises the window with this id and makes its app frontmost; true when both took.
+pub fn focus(id: u32) -> bool {
+    let Some((_, pid)) = on_screen().into_iter().find(|(window_id, _)| *window_id == id) else { return false };
+    let Some((_, window)) = windows_of(pid).into_iter().find(|(window_id, _)| *window_id == id) else {
+        return false;
+    };
+    let Some(app) = app_element(pid) else { return false };
+    // Activate first, then raise: activating afterwards would bring the app's previous main window forward.
+    let frontmost =
+        unsafe { AXUIElementSetAttributeValue(&app, &CFString::from_str("AXFrontmost"), CFBoolean::new(true)) == 0 };
+    let raised = unsafe { AXUIElementPerformAction(&window, &CFString::from_str("AXRaise")) == 0 };
+    frontmost && raised
 }
 
 /// Moves and resizes the focused window of the frontmost app; true when the window took both.
@@ -87,9 +130,54 @@ fn displays() -> Vec<(Frame, Frame)> {
 /// The frontmost app and its focused window.
 fn front_window() -> Option<(Retained<NSRunningApplication>, CFRetained<CFType>)> {
     let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
-    let element = unsafe { CFRetained::from_raw(NonNull::new(AXUIElementCreateApplication(app.processIdentifier()))?) };
-    let window = attribute(&element, "AXFocusedWindow")?;
+    let window = attribute(&*app_element(app.processIdentifier())?, "AXFocusedWindow")?;
     Some((app, window))
+}
+
+fn app_element(pid: i32) -> Option<CFRetained<CFType>> {
+    Some(unsafe { CFRetained::from_raw(NonNull::new(AXUIElementCreateApplication(pid))?) })
+}
+
+/// Window ids and owner pids of the on-screen windows in the normal layer, front to back.
+fn on_screen() -> Vec<(u32, i32)> {
+    let options = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    let Some(info) = CGWindowListCopyWindowInfo(options, 0) else { return Vec::new() };
+    (0..info.count())
+        .filter_map(|index| {
+            let entry = unsafe { &*info.value_at_index(index).cast::<CFDictionary>() };
+            let number = |key: &str| {
+                let value = unsafe { entry.value((&*CFString::from_str(key) as *const CFString).cast()) };
+                unsafe { value.cast::<CFNumber>().as_ref() }?.as_i64()
+            };
+            (number("kCGWindowLayer")? == 0)
+                .then_some((number("kCGWindowNumber")? as u32, number("kCGWindowOwnerPID")? as i32))
+        })
+        .collect()
+}
+
+/// The app's windows as Accessibility elements, with their window ids.
+fn windows_of(pid: i32) -> Vec<(u32, CFRetained<CFType>)> {
+    let Some(windows) = app_element(pid)
+        .and_then(|app| attribute(&app, "AXWindows"))
+        .and_then(|windows| windows.downcast::<CFArray>().ok())
+    else {
+        return Vec::new();
+    };
+    (0..windows.count())
+        .filter_map(|index| {
+            let window = unsafe { &*windows.value_at_index(index).cast::<CFType>() };
+            let mut id = 0;
+            (unsafe { _AXUIElementGetWindow(window, &mut id) } == 0)
+                .then(|| (id, unsafe { CFRetained::retain(NonNull::from(window)) }))
+        })
+        .collect()
+}
+
+fn title(window: &CFType) -> String {
+    attribute(window, "AXTitle")
+        .and_then(|title| title.downcast::<CFString>().ok())
+        .map(|title| title.to_string())
+        .unwrap_or_default()
 }
 
 fn frame(window: &CFType) -> Option<Frame> {
@@ -129,5 +217,8 @@ unsafe extern "C" {
     fn AXUIElementCopyAttributeValue(element: &CFType, attribute: &CFString, value: *mut *const CFType) -> i32;
     fn AXUIElementSetAttributeValue(element: &CFType, attribute: &CFString, value: &CFType) -> i32;
     fn AXValueCreate(kind: u32, value: *const c_void) -> *mut CFType;
+    fn AXUIElementPerformAction(element: &CFType, action: &CFString) -> i32;
+    /// Private, but the only way from an Accessibility window to its window id; window switchers rely on it.
+    fn _AXUIElementGetWindow(element: &CFType, id: *mut u32) -> i32;
     fn AXValueGetValue(value: &CFType, kind: u32, out: *mut c_void) -> u8;
 }

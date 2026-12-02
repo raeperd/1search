@@ -24,11 +24,23 @@ fn commands_are_listed_by_name_and_word_prefix() {
             .collect()
     };
     assert_eq!(listed("half"), ["Left Half", "Right Half", "Top Half", "Bottom Half", "Center Half"]);
-    assert_eq!(listed("two thirds"), ["First Two Thirds", "Last Two Thirds"]);
+    assert_eq!(listed("two thirds"), ["First Two Thirds", "Last Two Thirds", "Center Two Thirds"]);
+    // Name start, then a word of the name, then a search word; at most 6.
+    assert_eq!(
+        listed("right"),
+        [
+            "Right Half",
+            "Top Right Quarter",
+            "Bottom Right Quarter",
+            "Move Right",
+            "Move to Right Edge",
+            "Last Three Fourths"
+        ]
+    );
 }
 
 #[test]
-fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
+fn left_half_restore_and_right_edge_move_the_frontmost_window() {
     let file = std::env::temp_dir().join(format!("1search-windows-{}.txt", std::process::id()));
     std::fs::write(&file, "window test").unwrap();
     let mut launcher = Launcher::start();
@@ -52,6 +64,8 @@ fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
     wait_until("the left half", || frame(&title) == Some((x, y, (w as f64 / 2.0).round() as i64, h)));
     run(&mut launcher, "restore window", "Restore Window");
     wait_until("the original frame", || frame(&title) == Some(original));
+    run(&mut launcher, "move to right edge", "Move to Right Edge");
+    wait_until("the right edge", || frame(&title) == Some((x + w - 500, 140, 500, 400)));
 }
 
 /// Closes the test's TextEdit window and deletes its file, also when an assertion fails.

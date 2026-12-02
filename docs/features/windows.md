@@ -10,10 +10,11 @@ the window's current frame to the new frame.
 
 ## Finding a command
 
-Two or more characters list commands whose name starts with the text first, then those where it
-starts at a word of the name or of the search words, in table order, at most 6. `half` lists the
-four halves and Center Half; `max` lists Maximize and Almost Maximize; `two thirds` lists First Two
-Thirds and Last Two Thirds.
+Two or more characters are scored with `onesearch.match` against the name and the command's
+search words, as applications are ([ranking.md](ranking.md)): the whole name, then the start of
+the name, then the start of a word in it, then a search word. The best 6 are listed; equal scores
+keep the table's order. `half` lists the four halves and Center Half; `right` lists Right Half
+first.
 
 ## Commands
 
@@ -21,9 +22,12 @@ Thirds and Last Two Thirds.
 | -------- | -------- |
 | Halves   | Left Half, Right Half, Top Half, Bottom Half |
 | Quarters | Top Left Quarter, Top Right Quarter, Bottom Left Quarter, Bottom Right Quarter |
+| Fourths  | First Three Fourths, Last Three Fourths |
 | Thirds   | First Third, Center Third, Last Third, First Two Thirds, Last Two Thirds |
-| Sizing   | Maximize, Almost Maximize, Reasonable Size, Center, Center Half, Make Larger, Make Smaller |
+| Sizing   | Maximize, Almost Maximize, Maximize Height, Maximize Width, Reasonable Size, Center, Center Half, Center Two Thirds, Make Larger, Make Smaller |
+| Moving   | Move Left, Move Right, Move Up, Move Down, Move to Left Edge, Move to Right Edge, Move to Top Edge, Move to Bottom Edge |
 | Displays | Move to Next Display, Move to Previous Display |
+| Fullscreen | Toggle Fullscreen |
 | Undo     | Restore Window |
 
 ## Sizes
@@ -31,11 +35,24 @@ Thirds and Last Two Thirds.
 - Edges are rounded to whole points, so neighbouring thirds meet without a gap or an overlap.
 - Almost Maximize is 90% of the screen, centred.
 - Reasonable Size is 60% of the screen, centred, and never larger than 1025 × 900.
-- Center keeps the window's size. Center Half is half the width at full height, centred.
+- Center keeps the window's size. Center Half is half the width at full height, centred, and
+  Center Two Thirds two thirds of it.
+- On a portrait display (taller than wide) the thirds, two thirds, three fourths, Center Half and
+  Center Two Thirds stack top to bottom: First Third is the top row. Left, Right, Top and Bottom
+  commands keep their side.
+- Maximize Height and Maximize Width fill one direction and keep the other.
+- Move Left, Right, Up and Down move the window by a tenth of the screen and stop at its edge. The
+  Move to … Edge commands keep the size and put the window against that edge.
 - Make Larger and Make Smaller change the size by 5% of the screen, about the window's centre, and
   stay between 200 × 150 and the full screen. The window is kept on the screen.
 - Move to Next Display and Move to Previous Display keep the window's position and size relative
   to the usable area, on the next or previous display in the system's order, wrapping around.
+
+## Toggle Fullscreen
+
+The window API cannot enter fullscreen, so Toggle Fullscreen presses the app's own `Enter Full
+Screen` or `Exit Full Screen` menu item, under whichever menu the app keeps it. An app without one
+is left alone. It does not change the Restore point.
 
 ## Restore Window
 

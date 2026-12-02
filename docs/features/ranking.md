@@ -45,8 +45,9 @@ Bundled extensions place rows that are not name matches around that scale:
 
 - 150: a direct answer to the typed text, above every plain name match: the calculator's result
   and Open in Browser.
-- 30: file search results in an ordinary search, so files sit below named entries; with the
-  keyword, text found only in a snippet's body; text found only inside an emoji keyword.
+- 30: file search results in an ordinary search when `files_in_launcher` is on, so files sit below
+  named entries; a menu command that matches only through a menu above it; with the keyword, text
+  found only in a snippet's body; text found only inside an emoji keyword.
 - 0: a quicklink's `Search … for "…"` row, below the quicklinks found by name (all quicklinks rows
   are fallback rows).
 

@@ -38,16 +38,21 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
   empty search lists the apps you open most.
 - [Keys](docs/features/keys.md). Arrows or Control-N/P move the selection, Command-K opens a row's
   action menu, and Command-1 to 9 pick a row from an empty search. The hotkey can also be a double
-  tap of a modifier, such as `"hotkey": "double:cmd"`.
+  tap of a modifier, such as `"hotkey": "double:cmd"`. A `hotkeys` entry gives a search its own
+  shortcut, and `{ "run": "left half" }` runs that search's top row without showing the launcher.
 - [Config file](docs/features/config.md). `~/.1search/config.json` sets the hotkey, theme, window
   size and more. Command-, or the `1search Settings` row opens a settings window that writes the
-  same file. `"window_mode": "compact"` opens the launcher as just its search field.
+  same file, and the first start opens it on a welcome with the permissions 1search needs.
+  `"window_mode": "compact"` opens the launcher as just its search field, `"launch_at_login": true`
+  starts 1search when you log in, and `"drag_to_move": true` lets you drag the launcher to where it
+  should open.
 - [Sections](docs/features/sections.md). An empty search lists your favorite apps and suggestions
   under headings, and a keyword search can group its rows the same way.
 - [Menu bar](docs/features/menu-bar.md). The `1S` item opens the launcher, the clipboard history
   and the settings. `"menu_bar": false` removes it.
 - [Deeplinks](docs/features/deeplinks.md). `open "onesearch://search?text=calc"` shows the launcher
-  with that text searched. This only works for the packaged app.
+  with that text searched, and `onesearch://note/<name>` opens a note. This only works for the
+  packaged app.
 - [1search commands](docs/features/app-commands.md). 1search Settings, Open Config File, Open
   Extensions Folder, Export Backup, Import Backup and Check for Updates are rows like any other.
 - [Turning extensions off](docs/features/disabled-extensions.md). List names under `disabled` in the
@@ -74,7 +79,8 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 - [System actions](docs/features/system.md). `lock` lists Lock Screen. There are also Sleep, volume,
   media keys, Empty Trash and more. The destructive ones ask before they run.
 - [Window management](docs/features/windows.md). `left half`, `max` and `center` move and resize the
-  focused window of the app you were in.
+  focused window of the app you were in. The config can add a gap around windows, cycle a half
+  through thirds, and name custom sizes such as `Reading` that become commands.
 - [Switch windows](docs/features/switcher.md). `win` lists open windows, front to back, and Enter
   brings one forward. Plain searches also list up to five matching windows.
 - [Search menu bar items](docs/features/menu.md). `menu export` lists the front app's menu commands
@@ -91,19 +97,23 @@ hotkey also need Input Monitoring.
 ### Your text and files
 
 - [Clipboard history](docs/features/clipboard.md). `clip` lists what you copied, newest first, and
-  Enter pastes an entry. The ⌘K menu can pin, delete or paste as plain text.
+  Enter pastes an entry. Copied files, images and colours are kept too. The ⌘K menu can pin, delete
+  or paste as plain text.
 - [Snippets](docs/features/snippets.md). Put `.txt` or `.md` files in `~/.1search/snippets/`, type a
   name, and Enter pastes the body with placeholders such as the date filled in.
 - [Snippet expansion](docs/features/snippets-expansion.md). Give a snippet a `keyword: ;sig` and set
   `"snippet_expansion": true`. Typing `;sig` in any app then replaces it with the body.
-- [Notes](docs/features/notes.md). Markdown files in `~/.1search/notes/`. `note <text>` finds or
-  creates one, and `note + <text>` appends a line to today's note.
+- [Notes](docs/features/notes.md). Markdown files in `~/.1search/notes/`, edited in a floating notes
+  window. `note <text>` finds or creates one, `note + <text>` appends a line to today's note, and
+  `Show Notes` opens the window on the last note you edited.
 - [File search](docs/features/files.md). `file invoice` asks Spotlight for files in your home
   folder. Set `"files_in_launcher": true` to also list up to five files under plain searches.
 - [Quicklinks](docs/features/quicklinks.md). Save links in `~/.1search/quicklinks.json`, with
-  `{argument}` for text typed after the name, so `gh rust` opens a GitHub search.
+  `{argument}` for text typed after the name, so `gh rust` opens a GitHub search. `ql` lists them,
+  and `ql add <name> <link>` saves a new one.
 - [Custom commands](docs/features/commands.md). Name shell commands in `~/.1search/commands.json`
-  and run them by name. `> echo hi` runs the typed text in zsh.
+  and run them by name, with named arguments. `> echo hi` runs the typed text in zsh, and Import
+  Raycast Scripts turns a folder of Raycast script commands into custom commands.
 
 ## Extensions
 

@@ -22,6 +22,12 @@ Press Control+Option+Space, or pick Open 1search from the `1S` menu, and start t
 were in stays in front while the launcher is open and gets the keyboard back when it closes.
 Settings live in `~/.1search/config.json`, and changes apply when you save the file.
 
+To release, bump `version` in `app/Cargo.toml` and push the tag `v<version>`. The Release workflow
+attaches `1search.dmg` to a GitHub release. It signs with Developer ID and notarizes when these
+secrets are set, and signs ad hoc otherwise: `DEVELOPER_ID_P12` (the base64 of the exported
+certificate), `DEVELOPER_ID_P12_PASSWORD`, and an App Store Connect API key as `NOTARY_KEY` (the
+`.p8` contents), `NOTARY_KEY_ID` and `NOTARY_ISSUER`.
+
 `scripts/verify-hotkey-focus.sh` covers what the tests cannot reach, the real shortcut and Korean
 IME typing. Run it on an unlocked screen.
 

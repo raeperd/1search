@@ -6,7 +6,8 @@ on the clipboard. The `Copy to Clipboard` action copies it without pasting.
 
 - `emoji grin` lists 😀 grinning face, 😁 beaming face with smiling eyes, and the rest.
 - Rows whose name starts with the text come first, then rows where a word starts with it,
-  then rows that contain it anywhere. At most 30 rows show.
+  then rows whose words' initials start with it (`gf` for grinning face), then rows that
+  contain it anywhere. At most 30 rows show.
 - The text matches the name and the Unicode group and subgroup, so `emoji transport-air`
   and `emoji animal` work too.
 - Without the `emoji` keyword the extension lists nothing, so ordinary searches stay clean.

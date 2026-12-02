@@ -16,9 +16,9 @@ A bare list of `{ "name", "link" }` objects works too.
 
 ## Finding one
 
-Type the start of a quicklink's name, the start of any word in it, or any part of it, and its row
-appears with the name as title and the destination as subtitle. Better matches come first. Enter
-opens it.
+Type the start of a quicklink's name, the start of any word in it, the initials of its words, or
+any part of it, and its row appears with the name as title and the destination as subtitle. Better
+matches come first. Enter opens it.
 
 | Link | Opens as |
 | --- | --- |

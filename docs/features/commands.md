@@ -22,7 +22,8 @@ is read on every search, so an edit applies at once.
 | `env` | Load your `.zshrc` by running `/bin/zsh -ilc`, so aliases and `PATH` changes work. Slower to start. |
 
 A command is listed when its name starts with what you typed, then when one of its words does, then
-when the text is anywhere in its name. The row shows the name, with the command below it.
+when the initials of its words do, then when the text is anywhere in its name. The row shows the
+name, with the command below it.
 
 Enter runs `/bin/zsh -lc <command>`, or `-ilc` with `env` on. Words typed after the full name become
 the arguments `$1`, `$2` …: `deploy staging` runs Deploy with `$1` set to `staging`. They are never

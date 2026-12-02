@@ -4,8 +4,9 @@ Dragging an app to the Trash leaves its support files in your Library folder. `u
 finds them and moves them to the Trash along with the app. Nothing is deleted permanently: if a
 file was the wrong one, drag it back out of the Trash.
 
-- `uninstall <text>` lists up to 8 installed apps whose name contains the text, ignoring case, from
-  `/Applications`, `~/Applications` and every folder in `app_dirs` in `~/.1search/config.json`.
+- `uninstall <text>` lists up to 8 installed apps whose name contains the text, or whose words'
+  initials start with it, ignoring case, from `/Applications`, `~/Applications` and every folder in
+  `app_dirs` in `~/.1search/config.json`.
   Each row is titled `Uninstall <App>` and subtitled with the number of leftover items, such as
   `4 leftover items`. Sizes are left out: measuring a large container can take longer than a search
   may.

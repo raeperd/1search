@@ -13,8 +13,8 @@ the window's current frame to the new frame. Custom sizes from the config join t
 
 Two or more characters are scored with `onesearch.match` against the name and the command's
 search words, as applications are ([ranking.md](ranking.md)): the whole name, then the start of
-the name, then the start of a word in it, then a search word or phrase, then the text anywhere in
-the name. The best 6 are listed; equal scores
+the name, then the start of a word in it, then a search word or phrase, then the initials of its
+words, then the text anywhere in the name. The best 6 are listed; equal scores
 keep the table's order. `half` lists the four halves and Center Half; `right` lists Right Half
 first.
 

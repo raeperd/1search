@@ -7,8 +7,8 @@ The extension ships in `app/extensions/settings/init.lua`. It keeps one table of
 ## Matching
 
 - Text shorter than 2 characters lists no pane. No keyword is needed.
-- A pane matches when the text, ignoring case, starts its name, starts a word in its name, or starts one of its extra words.
-- Name matches come first, then word matches, then extra-word matches. At most 5 rows.
+- A pane matches when the text, ignoring case, starts its name, starts a word in its name, starts one of its extra words, starts the initials of its name's words, or is anywhere in its name.
+- Name matches come first, then word matches, extra-word matches, initials and text anywhere in the name. At most 5 rows.
 
 ## Panes
 

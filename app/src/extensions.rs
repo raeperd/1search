@@ -346,6 +346,8 @@ fn run(
     })
     .expect("lua hook");
     let dir = entry.parent().unwrap().to_path_buf();
+    // A folder extension's `icon.svg` is the icon of its rows that name none.
+    let default_icon = Some(dir.join("icon.svg")).filter(|icon| entry.ends_with("init.lua") && icon.is_file());
     let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone(), extensions).and_then(|()| {
         call.set(Some(Call::new(None, TIMEOUT)));
         let source = std::fs::read_to_string(entry)?;
@@ -389,7 +391,9 @@ fn run(
                 let result = context(&lua, seq, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
                 call.set(None);
                 callbacks = (seq, Vec::new());
-                match result.and_then(|items| parse_items(name, &dir, fallback, items, seq, &mut callbacks.1)) {
+                match result.and_then(|items| {
+                    parse_items(name, &dir, default_icon.as_deref(), fallback, items, seq, &mut callbacks.1)
+                }) {
                     Ok(items) => items.into_iter().for_each(|row| _ = rows.send(row)),
                     Err(error) => report(seq, error),
                 }
@@ -724,6 +728,7 @@ fn match_score(query: &str, name: &str, words: &[String]) -> Option<i64> {
 fn parse_items(
     name: &str,
     dir: &Path,
+    default_icon: Option<&Path>,
     fallback: bool,
     items: Value,
     seq: u64,
@@ -747,7 +752,10 @@ fn parse_items(
                 action: parse_action(&item, &title, seq, callbacks)?,
                 actions,
                 title,
-                icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),
+                icon: icon
+                    .map(|icon| dir.join(icon))
+                    .or_else(|| default_icon.map(Path::to_path_buf))
+                    .map(|path| path.to_string_lossy().into_owned()),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
                 fallback,
                 section: item.get("section")?,

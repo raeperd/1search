@@ -129,3 +129,17 @@ fn an_ordinary_search_finishes_within_a_second() {
         assert!(started.elapsed() < Duration::from_secs(1), "{query} took {:?}", started.elapsed());
     }
 }
+
+#[test]
+fn extension_rows_draw_their_extension_icon() {
+    let mut launcher = Launcher::start_with_every_bundled();
+    for query in ["2+2", "github.com", "blue", "lock", "emoji rocket", "define apple", "> echo hi"] {
+        launcher.type_text(query);
+        let snapshot = launcher.results(query);
+        assert!(snapshot.rows.iter().any(|row| row.source != "apps"), "{query}: {snapshot:?}");
+        for row in snapshot.rows.iter().filter(|row| row.source != "apps") {
+            let icon = row.icon.as_deref().unwrap_or_default();
+            assert!(icon.ends_with(&format!("/{}/icon.svg", row.source)), "{query}: {row:?}");
+        }
+    }
+}

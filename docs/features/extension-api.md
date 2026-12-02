@@ -1,0 +1,244 @@
+# Extension API
+
+An extension is a Lua file, `~/.1search/extensions/<name>.lua`, or a folder
+`~/.1search/extensions/<name>/` with an `init.lua`. 1search loads it at start and reloads it when
+it changes. Each extension runs on its own thread with its own Lua state, so a slow or broken one
+leaves the others alone. `require` finds modules in the extension's folder.
+
+Extensions in the repo folder `app/extensions/` ship inside the app and load from
+`1search.app/Contents/Resources/extensions`. A user extension with the same file or folder name
+replaces the bundled one.
+
+## The returned table
+
+```lua
+return {
+  keyword = "sys",                -- optional
+  fallback = true,                -- optional
+  query = function(q) end,        -- optional
+  search = function(q, ctx)       -- needs `search` or `query`, or both
+    return { { title = "...", subtitle = "...", icon = "icon.svg", run = function() end } }
+  end,
+}
+```
+
+### keyword
+
+With a keyword, typing `sys sleep` runs only this extension and passes it `sleep`. Without a
+keyword typed, every extension runs for every non-empty search.
+
+```lua
+return { keyword = "gh", search = function(q) return { { title = "Open " .. q, url = "https://github.com/" .. q } } end }
+```
+
+### fallback
+
+`fallback = true` puts the extension's rows below every other source's rows, for "search the web
+for …" style rows. They show once every other extension has answered.
+
+```lua
+return {
+  fallback = true,
+  search = function(q) return { { title = "Search Google for " .. q, url = "https://google.com/search?q=" .. onesearch.url.encode(q) } } end,
+}
+```
+
+### query
+
+`query(q)` runs before any search and may return a new query for every extension. Return nil to
+leave it alone.
+
+```lua
+return { query = function(q) if q == "삼전" then return "삼성전자" end end }
+```
+
+### search
+
+`search(q, ctx)` returns a list of rows. `ctx.cancelled()` turns true once a newer search
+starts; a cancelled search's rows are thrown away. Loading, a search and a query hook each get
+5 seconds.
+
+```lua
+return {
+  search = function(q, ctx)
+    local rows = {}
+    for i = 1, 100 do
+      if ctx.cancelled() then return {} end
+      rows[#rows + 1] = { title = q .. " " .. i }
+    end
+    return rows
+  end,
+}
+```
+
+## Rows
+
+| Field      | Meaning                                                             |
+| ---------- | ------------------------------------------------------------------- |
+| `title`    | Required.                                                           |
+| `subtitle` | The smaller second line.                                            |
+| `icon`     | An image file, relative to the extension's folder.                  |
+| `run`      | A function Enter calls.                                             |
+| `url`      | A URL Enter opens.                                                  |
+| `copy`     | Text Enter copies.                                                  |
+| `actions`  | More things to do with the row: a list of `{ title, run/url/copy }`. |
+
+Enter does the first of `run`, `url` and `copy` the row has; with none it copies the title. Then
+the launcher hides.
+
+`run` is called on the extension's own thread, in the same Lua state as the search that returned
+it, so it can use the search's local variables. It gets 30 seconds, and typing does not cancel
+it. An error shows in the status line as `Error in <name>: ...`, where the name is the file or
+folder name, such as `say.lua`.
+
+```lua
+return {
+  keyword = "say",
+  search = function(q)
+    return { { title = "Say " .. q, run = function() onesearch.exec("/usr/bin/say", { q }) end } }
+  end,
+}
+```
+
+Each entry in `actions` picks from its own `run`, `url` and `copy` the same way. The control
+command `action <n>` performs the n-th action of the selected row, counting from 1; the ⌘K menu
+is built on it.
+
+```lua
+local path = os.getenv("HOME") .. "/notes.txt"
+return {
+  keyword = "notes",
+  search = function(q)
+    return { {
+      title = "notes.txt",
+      run = function() onesearch.open(path) end,
+      actions = {
+        { title = "Show in Finder", run = function() onesearch.exec("/usr/bin/open", { "-R", path }) end },
+        { title = "Copy Path", copy = path },
+      },
+    } }
+  end,
+}
+```
+
+The snippets below are parts of a `search` function or a `run` callback, where `q` is the query.
+
+## onesearch
+
+### onesearch.http.get(url)
+
+Fetches the URL and returns the body and the status code; a 404 is a status, not an error. A
+network error raises. It stops at the calling search's or `run`'s deadline.
+
+```lua
+local body, status = onesearch.http.get("https://api.github.com/users/" .. onesearch.url.encode(q))
+```
+
+### onesearch.json.decode(text)
+
+Turns JSON text into Lua tables. A JSON `null` becomes a userdata placeholder, not `nil`,
+so it is truthy.
+
+```lua
+local user = onesearch.json.decode(body)
+return { { title = user.name } }
+```
+
+### onesearch.url.encode(text)
+
+Percent-encodes text for a URL.
+
+```lua
+local url = "https://duckduckgo.com/?q=" .. onesearch.url.encode("1search lua")
+```
+
+### onesearch.sleep(ms)
+
+Waits, and returns false when the search was cancelled meanwhile.
+
+```lua
+if not onesearch.sleep(200) then return {} end  -- debounce
+```
+
+### onesearch.exec(program, args)
+
+Runs the program directly, without a shell, and returns stdout, the exit status and stderr. The
+exit status is nil when a signal ended the program. The program is stopped at the call's deadline.
+
+```lua
+local out, status, err = onesearch.exec("/usr/bin/mdfind", { "-name", q })
+if status ~= 0 then error(err) end
+```
+
+### onesearch.open(target)
+
+Opens a file, an application or a URL, as the `open` command does.
+
+```lua
+onesearch.open("/System/Applications/Calculator.app")
+onesearch.open("https://example.com")
+```
+
+### onesearch.dir
+
+The 1search data folder: `~/.1search`, or the folder named by `NATIVECAST_DATA_DIR`.
+
+```lua
+local links = onesearch.fs.read(onesearch.dir .. "/quicklinks.json")
+```
+
+### onesearch.fs.read(path), fs.list(dir), fs.write(path, text), fs.append(path, text)
+
+A leading `~` is the home folder. `read` returns the text, or nil when the file is missing.
+`list` returns the sorted entry names, or an empty table when the folder is missing. `write`
+replaces the file; `append` adds to its end. Both create missing folders.
+
+```lua
+local todo = onesearch.fs.read("~/todo.txt") or ""
+for _, name in ipairs(onesearch.fs.list("~/Desktop")) do print(name) end
+onesearch.fs.append("~/todo.txt", q .. "\n")
+```
+
+### onesearch.store.get(key), store.set(key, value)
+
+Keeps values between runs in `<onesearch.dir>/data/<extension>.json`, one file per extension.
+Values are anything JSON can hold. Setting nil removes the key.
+
+```lua
+local count = (onesearch.store.get("count") or 0) + 1
+onesearch.store.set("count", count)
+```
+
+### onesearch.clipboard.read(), clipboard.write(text)
+
+Reads or replaces the text on the clipboard.
+
+```lua
+onesearch.clipboard.write(onesearch.clipboard.read():upper())
+```
+
+For the clipboard history, see [clipboard.md](clipboard.md).
+
+### onesearch.confirm(message)
+
+Shows a dialog and returns true when the user clicks OK. Use it before something that cannot be
+undone.
+
+```lua
+return { {
+  title = "Empty Trash",
+  run = function()
+    if onesearch.confirm("Empty the Trash?") then
+      onesearch.exec("/usr/bin/osascript", { "-e", 'tell app "Finder" to empty trash' })
+    end
+  end,
+} }
+```
+
+Under the test harness (`NATIVECAST_CONTROL` set) no dialog shows: the answer is true when
+`NATIVECAST_CONFIRM` is `yes`.
+
+### Native macOS functions
+
+`onesearch.window`, `onesearch.paste`, `onesearch.dictionary` and `onesearch.mac` are described
+in [native-api.md](native-api.md).

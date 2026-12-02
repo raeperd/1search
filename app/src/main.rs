@@ -181,8 +181,8 @@ impl Launcher {
                 }
                 // After every row that ranks as high, so equal scores keep their arrival order.
                 let index = self.rows.partition_point(|r| (!r.fallback, r.score) >= (!row.fallback, row.score));
-                // The top row stays selected until the user moves; a row they chose stays chosen.
-                if self.selected > 0 && index <= self.selected {
+                // The top row stays selected until the user moves or opens its menu; then their row stays chosen.
+                if (self.selected > 0 || self.menu.is_some()) && index <= self.selected {
                     self.selected += 1;
                 }
                 self.rows.insert(index, row);

@@ -344,8 +344,8 @@ fn run(
                 let result = context(&lua, seq, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
                 call.set(None);
                 callbacks = (seq, Vec::new());
-                match result.and_then(|items| parse_items(name, &dir, items, seq, &mut callbacks.1)) {
-                    Ok(items) => items.into_iter().for_each(|row| _ = rows.send(Row { fallback, ..row })),
+                match result.and_then(|items| parse_items(name, &dir, fallback, items, seq, &mut callbacks.1)) {
+                    Ok(items) => items.into_iter().for_each(|row| _ = rows.send(row)),
                     Err(error) => report(seq, error),
                 }
             }
@@ -659,6 +659,7 @@ fn match_score(query: &str, name: &str, words: &[String]) -> Option<i64> {
 fn parse_items(
     name: &str,
     dir: &Path,
+    fallback: bool,
     items: Value,
     seq: u64,
     callbacks: &mut Vec<Function>,
@@ -683,7 +684,7 @@ fn parse_items(
                 title,
                 icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
-                fallback: false,
+                fallback,
             })
         })
         .collect()

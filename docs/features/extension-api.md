@@ -33,8 +33,8 @@ return { keyword = "gh", search = function(q) return { { title = "Open " .. q, u
 
 ### fallback
 
-`fallback = true` puts the extension's rows below every other source's rows, for "search the web
-for …" style rows. They show once every other extension has answered.
+`fallback = true` puts the extension's rows below every other source's rows, whatever their
+score, for "search the web for …" style rows.
 
 ```lua
 return {

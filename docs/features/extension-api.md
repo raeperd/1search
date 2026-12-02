@@ -82,6 +82,7 @@ return {
 | `url`      | A URL Enter opens.                                                  |
 | `copy`     | Text Enter copies.                                                  |
 | `actions`  | More things to do with the row: a list of `{ title, run/url/copy }`. |
+| `score`    | Where the row ranks in the list, highest first; 50 when missing.    |
 
 Enter does the first of `run`, `url` and `copy` the row has; with none it copies the title. Then
 the launcher hides.
@@ -120,6 +121,10 @@ return {
   end,
 }
 ```
+
+Every source's rows go into one list sorted by `score`; equal scores keep the order they
+arrived in. A name match scored with [`onesearch.match`](#onesearchmatchquery-name-words) ranks
+next to applications that match as well. [ranking.md](ranking.md) has the full scale.
 
 The snippets below are parts of a `search` function or a `run` callback, where `q` is the query.
 
@@ -218,6 +223,20 @@ onesearch.clipboard.write(onesearch.clipboard.read():upper())
 ```
 
 For the clipboard history, see [clipboard.md](clipboard.md).
+
+### onesearch.match(query, name, words)
+
+Scores `query` against `name` and an optional list of extra search words, on the scale
+applications use, ignoring case: 100 for the whole name, 80 for the start of the name, 60 for the
+start of a word in the name, 55 for the start of an extra word, 40 for anywhere in the name. Returns
+nil when nothing matches.
+
+```lua
+local score = onesearch.match(q, "Bluetooth", { "headphones", "airpods" })
+if score then
+  return { { title = "Bluetooth", score = score } }
+end
+```
 
 ### onesearch.confirm(message)
 

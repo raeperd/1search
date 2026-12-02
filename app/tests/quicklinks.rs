@@ -37,7 +37,7 @@ const PLACEHOLDERS: &str = r#"[
   { "name": "repo", "link": "https://github.com/{argument name=\"Owner\"}/{argument name=\"Repository\"}" },
   { "name": "crates", "link": "https://crates.io/search?q={argument default=\"rust lang\"}" },
   { "name": "raw", "link": "https://example.com/{argument | raw}" },
-  { "name": "journal", "link": "~/Journal/{date format=\"yyyy-MM-dd\"}.md" },
+  { "name": "journal", "link": "~/Journal/{date format=\"EEEE dd MMMM yyyy\"}.md" },
   { "name": "paste", "link": "https://example.com/?q={clipboard}" }
 ]"#;
 
@@ -66,7 +66,7 @@ fn raw_leaves_a_value_unencoded() {
 
 #[test]
 fn a_date_format_fills_in_today() {
-    let today = std::process::Command::new("date").arg("+%Y-%m-%d").output().unwrap().stdout;
+    let today = std::process::Command::new("date").env("LC_ALL", "C").arg("+%A %d %B %Y").output().unwrap().stdout;
     let home = std::env::var("HOME").unwrap();
     let path = format!("{home}/Journal/{}.md", String::from_utf8(today).unwrap().trim());
     assert_eq!(rows_in(PLACEHOLDERS, "journal")[0], ("journal".into(), path));

@@ -42,13 +42,13 @@ one word after the name, in the order they appear in the link, and the last take
 `github.com/rust-lang/rust` for `repo rust-lang rust`. Arguments with the same name share a value.
 
 Values put into a web link or deeplink are percent-encoded; values put into a file path are not.
-`| raw` turns encoding off for one value: `{argument | raw}`, `{clipboard | raw}`. A link that
-starts with `~` or `/` once filled in opens as a file.
+`| raw` turns encoding off for one value: `{argument | raw}`, `{clipboard | raw}`.
 
 ## Fallbacks
 
 For every search, each quicklink with an `{argument}` adds a row `Search <name> for "<text>"` that
-fills in everything you typed as its first argument. All quicklinks rows come after every other source's results.
+fills in everything you typed as its first argument. All quicklinks rows come after every other
+source's results.
 
 With no `quicklinks.json`, Google and DuckDuckGo are offered this way.
 

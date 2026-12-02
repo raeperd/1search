@@ -84,7 +84,7 @@ local function row(quicklink, typed, score, title)
   end
   if problem then
     return { title = title, subtitle = problem, score = score, run = function() end }
-  elseif target:match("^[~/]") then
+  elseif is_file then
     target = target:gsub("^~", os.getenv("HOME"))
     return { title = title, subtitle = target, score = score, run = function() onesearch.open(target) end }
   end

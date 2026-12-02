@@ -1,5 +1,5 @@
 // The bundled Switch Windows extension. Run with scripts/test-e2e.sh switcher.
-// Opens a TextEdit document with a distinctive name and Calculator, then closes both.
+// Opens a TextEdit document with a distinctive name and Calculator, then ends both unless they were already running.
 
 mod support;
 
@@ -11,6 +11,7 @@ use support::*;
 
 #[test]
 fn enter_on_a_listed_window_brings_its_app_to_the_front() {
+    let running = ["TextEdit", "Calculator"].map(|app| (app, is_running(app)));
     let name = format!("quokka{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{name}.txt"));
     std::fs::write(&file, "switcher").unwrap();
@@ -28,9 +29,12 @@ fn enter_on_a_listed_window_brings_its_app_to_the_front() {
     launcher.send("enter");
     wait_until("TextEdit to be frontmost", || front_app().contains("TextEdit.app"));
 
-    let script = format!(r#"tell application "TextEdit" to close (every document whose name is "{name}.txt")"#);
-    osascript(&script);
-    osascript(r#"tell application "Calculator" to quit"#);
+    // AppleScript would wait on an Automation prompt, so apps this test launched are ended instead.
+    for (app, was_running) in running {
+        if !was_running {
+            _ = Command::new("pkill").args(["-x", app]).status();
+        }
+    }
     _ = std::fs::remove_file(file);
 }
 
@@ -38,8 +42,8 @@ fn open(args: &[&str]) {
     assert!(Command::new("open").args(args).status().unwrap().success());
 }
 
-fn osascript(script: &str) {
-    _ = Command::new("osascript").args(["-e", script]).status();
+fn is_running(app: &str) -> bool {
+    Command::new("pgrep").args(["-x", app]).output().unwrap().status.success()
 }
 
 fn wait_until(what: &str, check: impl Fn() -> bool) {

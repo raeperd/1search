@@ -5,7 +5,6 @@ mod support;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 use support::*;
 
@@ -106,14 +105,10 @@ const PNG: [u8; 73] = [
     185, 72, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
 
-/// Runs the command and returns once it finished: the extension searches only after its run returns.
+/// Runs the command and returns once it finished.
 fn run(launcher: &mut Launcher, title: &str) {
     launcher.type_text(title);
-    launcher.listed(title);
+    let after = launcher.listed(title).runs_finished;
     launcher.send("enter");
-    launcher.type_text("config");
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !launcher.results("config").titles().contains(&"Open Config File") {
-        assert!(Instant::now() < deadline, "{title} did not finish");
-    }
+    launcher.ran(after);
 }

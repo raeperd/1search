@@ -168,7 +168,11 @@ impl Launcher {
     }
 
     pub fn wait_for(&mut self, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapshot {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        self.wait_within(Duration::from_secs(5), what, check)
+    }
+
+    fn wait_within(&mut self, limit: Duration, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        let deadline = Instant::now() + limit;
         loop {
             let snapshot = self.snapshot();
             if check(&snapshot) {
@@ -193,6 +197,13 @@ impl Launcher {
 
     pub fn status(&mut self, prefix: &str, after: u64) -> Snapshot {
         self.wait_for(&format!("status {prefix:?}"), |s| s.status_events > after && s.status.starts_with(prefix))
+    }
+
+    /// Waits for a run to end, failed or not, past the `runs_finished` read before starting it: a
+    /// row's `run` callback or an app row's action. A failed run's status is in the snapshot returned.
+    pub fn ran(&mut self, after: u64) -> Snapshot {
+        // The app gives a `run` callback 30 seconds.
+        self.wait_within(Duration::from_secs(35), "a run to finish", |s| s.runs_finished > after)
     }
 
     /// Built outside and moved in, so the watcher sees one change and loads once.

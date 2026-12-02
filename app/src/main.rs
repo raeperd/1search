@@ -40,6 +40,8 @@ const ICON: f32 = 28.;
 
 pub enum Event {
     Status(String),
+    /// A row's `run` callback or an app row's action ended; a failed one sent its `Status` first.
+    RunFinished,
     /// An extension's error in the search with this seq; the next search clears it.
     SearchError(u64, String),
     SearchStarted(u64),
@@ -71,6 +73,8 @@ struct Launcher {
     search_error: bool,
     /// Counts status changes, so a test can tell a repeated status from a new one.
     status_events: u64,
+    /// Counts the runs that ended, so a test can wait for one.
+    runs_finished: u64,
     visible: bool,
     active: bool,
     tray: Option<Tray>,
@@ -126,6 +130,7 @@ fn main() {
             status: "Loading extensions…".to_string(),
             search_error: false,
             status_events: 0,
+            runs_finished: 0,
             visible: false,
             active: false,
             tray: None,
@@ -377,6 +382,7 @@ impl Launcher {
                 self.search_error = false;
                 self.status_events += 1;
             }
+            Change::Other(Event::RunFinished) => self.runs_finished += 1,
             Change::Other(Event::Hide) => self.hide(),
             Change::Other(Event::Search(text)) => self.show_search(&text),
             Change::Other(Event::Link(url)) => self.open_url(&url),
@@ -656,6 +662,7 @@ impl Launcher {
                 let snapshot = Snapshot {
                     status: self.status.clone(),
                     status_events: self.status_events,
+                    runs_finished: self.runs_finished,
                     query: self.typed(),
                     composing: self.input.is_composing(),
                     searching: self.results.searching(),

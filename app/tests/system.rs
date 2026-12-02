@@ -60,9 +60,10 @@ fn declining_empty_trash_leaves_the_trash_alone() {
         ),
     );
     launcher.type_text("probe");
-    launcher.listed("probe");
+    let after = launcher.listed("probe").runs_finished;
     launcher.send("enter");
-    wait_until("the probe to be declined", || declined.exists());
+    launcher.ran(after);
+    assert!(declined.exists(), "the probe was not declined");
     launcher.uninstall("probe.lua");
 
     let marker = std::path::Path::new(&std::env::var("HOME").unwrap()).join(".Trash/1search-system-test");
@@ -71,13 +72,14 @@ fn declining_empty_trash_leaves_the_trash_alone() {
     let after = launcher.snapshot().status_events;
     launcher.send("toggle");
     launcher.type_text("empty trash");
-    assert_eq!(launcher.results("empty trash").titles(), ["Empty Trash"]);
+    let listed = launcher.results("empty trash");
+    assert_eq!(listed.titles(), ["Empty Trash"]);
     launcher.send("enter");
-    std::thread::sleep(Duration::from_secs(1));
+    let ran = launcher.ran(listed.runs_finished);
     let kept = marker.exists();
     _ = std::fs::remove_file(&marker);
     assert!(kept, "Empty Trash ran although the user declined");
-    assert_eq!(launcher.snapshot().status_events, after, "running the action reported a status");
+    assert_eq!(ran.status_events, after, "running the action reported a status");
 }
 
 /// The titles of the System Action rows for `query`.

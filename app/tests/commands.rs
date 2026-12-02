@@ -61,10 +61,9 @@ fn a_declined_confirmation_runs_nothing() {
     let command = format!("/usr/bin/touch {}", marker.display());
     write_commands(&launcher, json!([{ "name": "Touch marker", "command": command }]));
     launcher.install_bundled("commands");
+    let after = launcher.snapshot().runs_finished;
     run(&mut launcher, "touch", "Touch marker");
-    // Runs and searches share the extension's thread, so this search finishes after the run.
-    launcher.type_text("Touch");
-    launcher.results("Touch");
+    launcher.ran(after);
     assert!(!marker.exists());
 }
 

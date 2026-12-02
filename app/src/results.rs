@@ -50,8 +50,8 @@ impl Results {
                 Event::SearchDone(done) if done == *seq => {
                     let rows = std::mem::take(rows);
                     self.running = None;
-                    // A newer search cancelled this one, so its rows may be partial; a fallback is no result.
-                    return Change::Ran(rows.into_iter().find(|row| !row.fallback).filter(|_| done == self.seq));
+                    // A newer search cancelled this one, so its rows may be partial.
+                    return Change::Ran(rows.into_iter().next().filter(|_| done == self.seq));
                 }
                 Event::SearchStarted(started) | Event::SearchError(started, _) if started == *seq => {
                     return Change::Nothing;
@@ -108,8 +108,7 @@ impl Results {
 /// Inserts a row where the launcher lists it and returns its index: after every row that ranks
 /// as high, so equal scores keep their arrival order.
 fn insert(rows: &mut Vec<Row>, row: Row) -> usize {
-    let rank = |r: &Row| (!r.fallback, r.score);
-    let index = rows.partition_point(|r| rank(r) >= rank(&row));
+    let index = rows.partition_point(|r| r.score >= row.score);
     rows.insert(index, row);
     index
 }

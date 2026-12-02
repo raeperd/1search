@@ -49,8 +49,6 @@ pub struct Row {
     pub icon: Option<Icon>,
     /// How well the row answers the search; the list is sorted by it, highest first.
     pub score: f64,
-    /// From a `fallback` extension: listed below every other row, whatever its score.
-    pub fallback: bool,
 }
 
 pub enum Icon {
@@ -91,7 +89,7 @@ pub struct Engine {
     dir: PathBuf,
     /// Extensions that ship with the app; a user extension with the same name replaces one.
     bundled: Option<PathBuf>,
-    extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
+    extensions: Mutex<BTreeMap<String, Extension>>,
     /// The seq of the latest search; anything older is cancelled.
     current: Arc<AtomicU64>,
 }
@@ -108,7 +106,7 @@ impl Engine {
             apps: Apps::from_env(&home),
             dir,
             bundled,
-            extensions: Arc::default(),
+            extensions: Mutex::default(),
             current: Arc::new(AtomicU64::new(0)),
         });
         let watcher_engine = engine.clone();
@@ -269,8 +267,7 @@ impl Engine {
         let (loaded, load_result) = mpsc::channel();
         let current = self.current.clone();
         let thread_name = name.to_string();
-        let extensions = self.extensions.clone();
-        thread::spawn(move || run(&thread_name, &entry, current, loaded, queue, extensions));
+        thread::spawn(move || run(&thread_name, &entry, current, loaded, queue));
         match load_result.recv() {
             Ok(Ok(Declared { keyword, has_query_hook })) => {
                 let extension = Extension { jobs, keyword, has_query_hook, bundled };
@@ -311,7 +308,6 @@ fn run(
     current: Arc<AtomicU64>,
     loaded: mpsc::Sender<Result<Declared, String>>,
     queue: mpsc::Receiver<Job>,
-    extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
 ) {
     let lua = Lua::new();
     let call: Rc<Cell<Option<Call>>> = Rc::new(Cell::new(None));
@@ -330,7 +326,7 @@ fn run(
     let dir = entry.parent().unwrap().to_path_buf();
     // A folder extension's `icon.svg` is the icon of its rows that name none.
     let default_icon = Some(dir.join("icon.svg")).filter(|icon| entry.ends_with("init.lua") && icon.is_file());
-    let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone(), extensions).and_then(|()| {
+    let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone()).and_then(|()| {
         call.set(Some(Call::new(None, TIMEOUT)));
         let source = std::fs::read_to_string(entry)?;
         let module: Table = lua.load(source).set_name(format!("@{}", entry.display())).eval()?;
@@ -338,16 +334,15 @@ fn run(
         let search: Option<Function> = module.get("search")?;
         let query: Option<Function> = module.get("query")?;
         let keyword: Option<String> = module.get("keyword")?;
-        let fallback: Option<bool> = module.get("fallback")?;
         if search.is_none() && query.is_none() {
             return Err(mlua::Error::runtime("the returned table has neither `search` nor `query`"));
         }
-        Ok((search, query, keyword, fallback.unwrap_or(false)))
+        Ok((search, query, keyword))
     });
-    let (search, query_hook, fallback) = match module {
-        Ok((search, query, keyword, fallback)) => {
+    let (search, query_hook) = match module {
+        Ok((search, query, keyword)) => {
             _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some() }));
-            (search, query, fallback)
+            (search, query)
         }
         Err(error) => {
             _ = loaded.send(Err(first_line(&error)));
@@ -373,9 +368,9 @@ fn run(
                 let result = context(&lua, seq, keyword, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
                 call.set(None);
                 callbacks = (seq, Vec::new());
-                match result.and_then(|items| {
-                    parse_items(name, &dir, default_icon.as_deref(), fallback, items, seq, &mut callbacks.1)
-                }) {
+                match result
+                    .and_then(|items| parse_items(name, &dir, default_icon.as_deref(), items, seq, &mut callbacks.1))
+                {
                     Ok(items) => items.into_iter().for_each(|row| _ = rows.send(row)),
                     Err(error) => report(seq, error),
                 }
@@ -422,7 +417,6 @@ fn install_api(
     dir: &Path,
     call: Rc<Cell<Option<Call>>>,
     is_cancelled: impl Fn(&Call) -> bool + Clone + 'static,
-    extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
 ) -> mlua::Result<()> {
     let package: Table = lua.globals().get("package")?;
     let path: String = package.get("path")?;
@@ -704,17 +698,6 @@ fn install_api(
         })?,
     )?;
     api.set(
-        "extensions",
-        lua.create_function(move |_, ()| Ok(extensions.lock().unwrap().keys().cloned().collect::<Vec<_>>()))?,
-    )?;
-    api.set(
-        "search",
-        lua.create_function(|_, text: String| {
-            crate::emit(Event::Search(text));
-            Ok(())
-        })?,
-    )?;
-    api.set(
         "match",
         lua.create_function(|_, (query, name, words): (String, String, Option<Vec<String>>)| {
             // The letters in order (20) rank applications only: an extension lists every row it scores.
@@ -742,7 +725,6 @@ fn parse_items(
     name: &str,
     dir: &Path,
     default_icon: Option<&Path>,
-    fallback: bool,
     items: Value,
     seq: u64,
     callbacks: &mut Vec<Function>,
@@ -770,7 +752,6 @@ fn parse_items(
                     .or_else(|| default_icon.map(Path::to_path_buf))
                     .map(|path| Icon::File(path.to_string_lossy().into_owned())),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
-                fallback,
             })
         })
         .collect()

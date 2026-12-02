@@ -60,8 +60,6 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 - Turning extensions off. List names under `disabled` in the
   config, such as `["calculator"]`, or flip their switches in the settings window, and those
   extensions are not loaded.
-- Fallbacks. Below every search, a `Search Files for "<text>"` row hands
-  the text to file search.
 
 ### Answers
 

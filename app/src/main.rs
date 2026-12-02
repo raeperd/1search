@@ -48,8 +48,6 @@ pub enum Event {
     SearchDone(u64),
     /// `onesearch.paste` hides the launcher before it sends Cmd+V.
     Hide,
-    /// `onesearch.search`: show the launcher with this text searched.
-    Search(String),
     /// `onesearch.open` with a `onesearch://` link, handled here rather than by whichever copy
     /// of the app macOS would pick.
     Link(String),
@@ -340,7 +338,6 @@ impl Launcher {
             }
             Change::Other(Event::RunFinished) => self.runs_finished += 1,
             Change::Other(Event::Hide) => self.hide(),
-            Change::Other(Event::Search(text)) => self.show_search(&text),
             Change::Other(Event::Link(url)) => self.open_url(&url),
             Change::Other(Event::SearchError(..) | Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_)) => {
             }

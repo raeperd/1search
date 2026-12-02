@@ -12,7 +12,7 @@ fn with_settings() -> Launcher {
 }
 
 fn panes(snapshot: &Snapshot) -> Vec<&str> {
-    snapshot.rows.iter().filter(|row| row.source == "settings").map(|row| row.title.as_str()).collect()
+    snapshot.rows_from("settings").into_iter().map(|row| row.title.as_str()).collect()
 }
 
 #[test]

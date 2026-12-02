@@ -23,6 +23,11 @@ impl Snapshot {
     pub fn titles(&self) -> Vec<&str> {
         self.rows.iter().map(|row| row.title.as_str()).collect()
     }
+
+    /// The rows that `source` listed, in the list's order.
+    pub fn rows_from(&self, source: &str) -> Vec<&Row> {
+        self.rows.iter().filter(|row| row.source == source).collect()
+    }
 }
 
 pub struct Launcher {

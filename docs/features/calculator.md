@@ -38,6 +38,26 @@ may be any expression, as in `2 * 3 kg to lb`.
 | Data        | b, kb, mb, gb, tb (1 kb = 1000 b) |
 | Time        | s, min, h, day                 |
 
+## Currency
+
+Convert money with `to` or `in` and three-letter currency codes: `100 usd to krw`,
+`50 eur in usd`, `1500 jpy to usd`. A `$`, `€`, `£`, `¥` or `₩` in front of the amount names its
+currency, as in `$100 to krw` or `₩14000 to usd`; the target still needs its code. Money answers have
+two decimal places.
+
+Rates come from `https://open.er-api.com/v6/latest/USD`, a free endpoint that needs no key. They
+are kept with the time they were fetched in `<onesearch.dir>/data/calculator.json` and fetched again
+once they are six hours old. When that fails, as with no network, the last stored rates are used
+and the next try waits five minutes.
+The subtitle says how old the rates are, as in `100 USD to KRW · rates 3 h old`.
+
+To use another endpoint that answers in the same shape, `{"rates": {"USD": 1, "KRW": 1400, ...}}`,
+set `rates_url` in `<onesearch.dir>/config.json`:
+
+```json
+{ "rates_url": "https://example.com/latest.json" }
+```
+
 ## Results
 
 Results have at most 10 significant digits and no trailing zeros: `1/3` is `0.3333333333`,

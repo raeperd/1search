@@ -1,4 +1,4 @@
--- Answers arithmetic, percent phrases and unit conversions as you type.
+-- Answers arithmetic, percent phrases, unit and currency conversions as you type.
 -- Text that is not a calculation returns nothing, so app searches stay untouched.
 
 local units = {
@@ -20,6 +20,8 @@ local from_kelvin = {
   f = function(v) return (v - 273.15) * 9 / 5 + 32 end,
   k = function(v) return v end,
 }
+
+local currency = require("currency")
 
 local constants = { pi = math.pi, e = math.exp(1) }
 
@@ -180,16 +182,23 @@ local function normalise(tokens)
   return table.concat(out)
 end
 
+-- The value of an expression and its tidied text, or nil.
+local function amount(text)
+  local tokens = tokenize(text)
+  local v = tokens and evaluate(tokens)
+  if v then return v, normalise(tokens) end
+end
+
 local function convert(text)
-  local amount, from, word, to = text:match("^(.-)%s*(%a+)%s+(%a+)%s+(%a+)%s*$")
-  if not amount or (word:lower() ~= "to" and word:lower() ~= "in") then return nil end
+  local expression, from, word, to = text:match("^(.-)%s*(%a+)%s+(%a+)%s+(%a+)%s*$")
+  if not expression or (word:lower() ~= "to" and word:lower() ~= "in") then return nil end
   from, to = from:lower(), to:lower()
   local a, b = units[from], units[to]
-  local tokens = tokenize(amount)
-  local v = tokens and evaluate(tokens)
-  if not (a and b and v and a[1] == b[1]) then return nil end
+  if not (a and b and a[1] == b[1]) then return nil end
+  local v, tidied = amount(expression)
+  if not v then return nil end
   local result = a[1] == "temperature" and from_kelvin[to](to_kelvin[from](v)) or v * a[2] / b[2]
-  return result, normalise(tokens) .. " " .. from .. " to " .. to, to
+  return result, tidied .. " " .. from .. " to " .. to, to
 end
 
 local function calculate(text)
@@ -204,6 +213,10 @@ end
 return {
   search = function(q)
     local result, expression, unit = calculate(q)
+    if not result then
+      local money, subtitle = currency(q, amount)
+      if money then return { { title = money, subtitle = subtitle, copy = money } } end
+    end
     if not result or result ~= result or result == math.huge or result == -math.huge then return {} end
     local answer = string.format("%.10g", result):gsub("^%-0$", "0")
     if unit then answer = answer .. " " .. unit end

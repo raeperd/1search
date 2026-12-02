@@ -8,8 +8,8 @@ The extension ships in `app/extensions/snippets`.
 
 ## Searching
 
-Type two or more characters and the snippets whose name starts with them, or has a word that
-starts with them, are listed: name prefixes first, at most 6. The title is the name and the
+Type two or more characters and the snippets whose name starts with them, has a word that starts
+with them, or contains them are listed, in that order, at most 6. The title is the name and the
 subtitle is the body's first non-blank line.
 
 The keyword `snip` lists every snippet. `snip <text>` filters by name and also matches any snippet

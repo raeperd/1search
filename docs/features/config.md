@@ -11,18 +11,42 @@ missing file, a missing field, or a file that is not valid JSON means the defaul
 }
 ```
 
+The launcher reads these fields:
+
 | Field    | Default            | Meaning                                                        |
 | -------- | ------------------ | -------------------------------------------------------------- |
-| `hotkey` | `"ctrl+alt+space"` | The global shortcut that shows and hides the launcher.         |
+| `hotkey` | `"ctrl+alt+space"` | The global shortcut that shows and hides the launcher; see [Keys](keys.md). |
 | `theme`  | `"dark"`           | `"dark"`, `"light"`, or `"system"` to follow macOS appearance. |
-| `hotkeys`| `{}`               | Shortcuts that open a search; see [Keys](keys.md#shortcuts-for-searches). |
+| `app_dirs` | `[]`             | More folders or single `.app` bundles to find apps in; see [Applications](apps.md). The [uninstaller](uninstall.md) looks there too. |
+| `aliases` | `{}`              | A short name per app, such as `{ "Visual Studio Code": "vs" }`; see [Applications](apps.md). |
+| `hidden` | `[]`               | App names never listed; see [Applications](apps.md). |
+| `favorites` | `[]`            | App names listed first, in order, on an empty search; see [Sections](sections.md). |
+| `hotkeys`| `{}`               | Shortcuts that open a search or run its top row; see [Keys](keys.md#shortcuts-for-searches). |
 | `size`   | `"default"`        | `"large"` draws the window and its text 10% larger, `"larger"` 20%. |
 | `keep_query_seconds` | `0`    | Reopening within this many seconds keeps the last search and its results; `0` always opens on an empty search. |
+| `snippet_expansion` | `false` | Typing a snippet's keyword in any app replaces it; see [Snippet expansion](snippets-expansion.md). |
 | `menu_bar` | `true`           | Whether 1search has a [menu bar](menu-bar.md) item. |
 | `disabled` | `[]`           | Extensions that are not loaded; see [Turning extensions off](disabled-extensions.md). |
 | `window_mode` | `"expanded"`  | `"compact"` opens the launcher as just its search field, growing to the full list once there is text or you press Down. |
 | `launch_at_login` | `false`  | `true` writes a LaunchAgent, `~/Library/LaunchAgents/dev.1search.app.plist`, that starts this copy of 1search at login; `false` removes it. Nothing is loaded now, so it takes effect at the next login. The file is brought in line at every start too. |
 | `drag_to_move` | `false`     | `true` lets you drag the launcher by its search bar, around the field. It then opens where you left it, kept in `position.json` next to the config file, until no display shows that spot; then it is forgotten and the launcher opens centred again. |
+| `clipboard_history` | `true` | `false` stops recording copies; see [Clipboard history](clipboard.md). |
+
+The bundled extensions read these keys from `~/.1search/config.json` on use:
+
+| Key | Default | Read by |
+| --- | --- | --- |
+| `files_in_launcher` | `false` | [File search](files.md): `true` also lists files in ordinary searches. |
+| `fallbacks` | `["Search Files", "Define Word", "Run Shell Command"]` | [Fallbacks](fallbacks.md): which fallback rows show, in order. |
+| `backup_dir` | `~/Desktop` | [1search commands](app-commands.md): where Export Backup writes. |
+| `rates_url` | `"https://open.er-api.com/v6/latest/USD"` | [Calculator](calculator.md): where exchange rates come from. |
+| `number_format` | `"1,234.56"` | [Calculator](calculator.md): `"1.234,56"` swaps the decimal mark and the group separator. |
+| `skin_tone` | none | [Emoji](emoji.md): `"light"` … `"dark"`, the tone for emoji that take one. |
+| `library_dir` | `~/Library` | [Uninstall an app](uninstall.md): where leftovers are looked for. |
+| `raycast_scripts_dir` | none | [Custom commands](commands.md#import-raycast-scripts): the folder Import Raycast Scripts reads. |
+| `window_gap` | `0` | [Window management](windows.md): points kept between windows and the screen's border. |
+| `window_cycling` | `"none"` | [Window management](windows.md): `"sizes"` or `"displays"`. |
+| `window_sizes` | `[]` | [Window management](windows.md): custom sizes, each a command of its own name. |
 
 Changes apply as soon as the file is saved, without a restart: the launcher
 registers the new hotkey and releases the old one, and the next frame draws the
@@ -36,10 +60,10 @@ Hotkeys are written as modifiers and a key joined by `+`, such as
 
 ## Settings window
 
-Command-, and the menu bar's Settings… open a window with the settings above as
-controls: a text field for the hotkey (saved on Return), a choice for the theme
+Command-, and the menu bar's Settings… open a window with most of the launcher's
+fields as controls: a text field for the hotkey (saved on Return), a choice for the theme
 and size, a choice for the window mode, a number field for `keep_query_seconds`
-and switches for `menu_bar`, `snippet_expansion` and `launch_at_login`. Each change is written to
+and switches for `menu_bar`, `snippet_expansion`, `launch_at_login` and `drag_to_move`. Each change is written to
 the file at once and applies through the same reload as an edit by hand. Below
 them, each list setting (`favorites`, `hidden`, `app_dirs`, `aliases`, `hotkeys`
 and `disabled`) shows its entries with a Remove button and an add row; a map

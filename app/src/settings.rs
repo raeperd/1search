@@ -166,7 +166,7 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                     .gap(8.)
                     .center_y()
                     .child(text(shown).font(body).color(palette.text).truncate().grow(1.))
-                    .child(button("Remove").on_press(move |_: &mut Settings| remove(name, &key))),
+                    .child(button("Remove").on_press(move |_: &mut Settings| _ = remove(name, &key))),
             )
         });
         let (key, value) = &settings.adding[index];
@@ -214,11 +214,9 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                     .child(text(name.clone()).font(body).color(palette.text).truncate().grow(1.))
                     .child(switch_with(
                         on,
-                        Box::new(
-                            move |_: &mut Settings| {
-                                if on { add("disabled", &name, "") } else { remove("disabled", &name) }
-                            },
-                        ),
+                        Box::new(move |_: &mut Settings| {
+                            _ = if on { add("disabled", &name, "") } else { remove("disabled", &name) }
+                        }),
                     )),
             )
         },
@@ -325,11 +323,12 @@ fn spelled(value: impl serde::Serialize) -> String {
 
 /// Adds an entry to a list setting, or for a map sets `key` to `value`. The add rows and the
 /// `add` control command both use this. A hotkey's value is kept as typed, since a search's
-/// trailing space matters, and `run: <search>` is stored as `{ "run": "<search>" }`.
-pub fn add(field: &str, key: &str, value: &str) {
+/// trailing space matters, and `run: <search>` is stored as `{ "run": "<search>" }`. False when
+/// there is no key or `field` is neither a list nor a map, which the control command refuses.
+pub fn add(field: &str, key: &str, value: &str) -> bool {
     let key = key.trim();
     if key.is_empty() {
-        return;
+        return false;
     }
     let value = match (field, value.trim_start().strip_prefix("run:")) {
         ("hotkeys", Some(run)) => serde_json::json!({ "run": run.trim() }),
@@ -338,22 +337,26 @@ pub fn add(field: &str, key: &str, value: &str) {
     };
     let mut list = serde_json::to_value(&*config::current()).unwrap()[field].take();
     match &mut list {
-        Value::Array(items) if !items.contains(&key.into()) => items.push(key.into()),
+        Value::Array(items) if items.contains(&key.into()) => return true,
+        Value::Array(items) => items.push(key.into()),
         Value::Object(map) => _ = map.insert(key.to_string(), value),
-        _ => return,
+        _ => return false,
     }
     config::set(field, list);
+    true
 }
 
-/// Removes an entry, or a map's key, from a list setting, as its row's remove button does.
-pub fn remove(field: &str, key: &str) {
+/// Removes an entry, or a map's key, from a list setting, as its row's remove button does. False
+/// when `field` is neither a list nor a map.
+pub fn remove(field: &str, key: &str) -> bool {
     let mut list = serde_json::to_value(&*config::current()).unwrap()[field].take();
     match &mut list {
         Value::Array(items) => items.retain(|item| item != key),
         Value::Object(map) => _ = map.remove(key),
-        _ => return,
+        _ => return false,
     }
     config::set(field, list);
+    true
 }
 
 pub fn app() -> App<Settings> {

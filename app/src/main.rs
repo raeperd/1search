@@ -213,7 +213,7 @@ fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
             });
             me.quit();
         }
-        TrayEvent::Menu(id) => me.update(move |launcher, tx| launcher.menu_item(&id, tx)),
+        TrayEvent::Menu(id) => me.update(move |launcher, tx| _ = launcher.menu_item(&id, tx)),
         _ => me.update(|launcher, _| launcher.toggle()),
     });
     match tray {
@@ -468,15 +468,18 @@ impl Launcher {
         self.me.hide();
     }
 
-    /// What a menu bar item does, besides Quit. The `menubar` control command feeds this too.
-    fn menu_item(&mut self, id: &str, tx: &mut Tx) {
+    /// What a menu bar item does, besides Quit; false when `id` names none. The `menubar` control
+    /// command feeds this too.
+    fn menu_item(&mut self, id: &str, tx: &mut Tx) -> bool {
         match id {
             "open" if !self.visible => self.show(),
+            "open" => {}
             "clipboard" => self.show_search("clip "),
             "settings" => self.open_settings(),
             "updates" => _ = tx.open_url("https://github.com/raeperd/1search/releases"),
-            _ => {}
+            _ => return false,
         }
+        true
     }
 
     fn open_settings(&mut self) {
@@ -583,7 +586,10 @@ impl Launcher {
 
     fn control(&mut self, command: &str, tx: &mut Tx) {
         let (name, argument) = command.split_once(' ').unwrap_or((command, ""));
+        // The harness reads either refusal in place of the next snapshot and fails the test with it.
+        let bad = || println!("bad control argument: {command}");
         match name {
+            "commit" | "next" | "enter" | "toggle" | "settings" | "snapshot" if !argument.is_empty() => bad(),
             "type" => self.input.replace_text(argument),
             "compose" => _ = self.input.ime(&Ime::Preedit(argument.to_string(), None, Vec::new())),
             "commit" => _ = self.input.finish_composition(),
@@ -593,18 +599,25 @@ impl Launcher {
                 }
             }
             "enter" => self.open_selected(tx),
-            "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
+            "action" => match argument.parse() {
+                Ok(n) if (1..=self.results.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(Some(n), tx),
+                _ => bad(),
+            },
             "toggle" => self.toggle(),
             "settings" => self.open_settings(),
             // `add aliases Safari\tsf`: a map's value follows a tab.
             "add" => {
                 let (field, entry) = argument.split_once(' ').unwrap_or((argument, ""));
                 let (key, value) = entry.split_once('\t').unwrap_or((entry, ""));
-                settings::add(field, key, value);
+                if !settings::add(field, key, value) {
+                    bad();
+                }
             }
             "remove" => {
                 let (field, key) = argument.split_once(' ').unwrap_or((argument, ""));
-                settings::remove(field, key);
+                if !settings::remove(field, key) {
+                    bad();
+                }
             }
             "set" => {
                 // The value is JSON, or else a plain string: `set theme light`, `set menu_bar false`.
@@ -612,28 +625,33 @@ impl Launcher {
                 let json = serde_json::from_str(value).unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
                 config::set(field, json);
             }
-            "key" => _ = self.on_key(&key_event(argument), tx),
+            "key" => match key_event(argument) {
+                Some(event) => _ = self.on_key(&event, tx),
+                None => bad(),
+            },
             // `drag 140 160`: the window's new top-left in global points, as a drag of the search bar leaves it.
-            "drag" => {
-                if let [x, y] = argument.split(' ').flat_map(str::parse).collect::<Vec<f32>>()[..] {
-                    placement::drag(x, y);
-                }
-            }
+            "drag" => match argument.split(' ').map(str::parse).collect::<Result<Vec<f32>, _>>().as_deref() {
+                Ok([x, y]) => placement::drag(*x, *y),
+                _ => bad(),
+            },
             "open" => self.open_url(argument),
             "note-type" => {
                 let text = argument.to_string();
                 self.notes.update(move |notes, tx| notes.type_text(&text, tx));
             }
-            "note-key" => {
-                let event = key_event(argument);
-                self.notes.update(move |notes, tx| _ = notes.on_key(&event, tx));
-            }
-            "menubar" => self.menu_item(argument, tx),
-            "hotkey" => {
-                if let Some(hotkey) = config::current().hotkeys.get(argument) {
-                    self.press(hotkey);
+            "note-key" => match key_event(argument) {
+                Some(event) => self.notes.update(move |notes, tx| _ = notes.on_key(&event, tx)),
+                None => bad(),
+            },
+            "menubar" => {
+                if !self.menu_item(argument, tx) {
+                    bad();
                 }
             }
+            "hotkey" => match config::current().hotkeys.get(argument) {
+                Some(hotkey) => self.press(hotkey),
+                None => bad(),
+            },
             "snapshot" => {
                 let snapshot = Snapshot {
                     status: self.status.clone(),
@@ -683,7 +701,6 @@ impl Launcher {
                 };
                 println!("{}", serde_json::to_string(&snapshot).unwrap());
             }
-            // The harness reads this in place of the next snapshot and fails the test with it.
             _ => println!("unknown control command: {command}"),
         }
         self.search_typed();
@@ -712,9 +729,13 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// A key as the `key` control command names it: "down", "escape", "ctrl+n", "cmd+1".
-fn key_event(name: &str) -> KeyEvent {
+/// A key as the `key` control command names it: "down", "escape", "ctrl+n", "cmd+1". None for a
+/// modifier other than cmd, ctrl and alt, or a key that is neither named here nor one character.
+fn key_event(name: &str) -> Option<KeyEvent> {
     let (mods, key) = name.rsplit_once('+').unwrap_or(("", name));
+    if !mods.is_empty() && !mods.split('+').all(|held| matches!(held, "cmd" | "ctrl" | "alt")) {
+        return None;
+    }
     let mods = Mods {
         cmd: mods.contains("cmd"),
         ctrl: mods.contains("ctrl"),
@@ -727,10 +748,11 @@ fn key_event(name: &str) -> KeyEvent {
         "up" => Key::Up,
         "escape" => Key::Escape,
         "enter" => Key::Enter,
+        key if key.chars().count() != 1 => return None,
         key if mods.cmd => Key::Command(key.chars().next().unwrap_or(' ')),
         key => Key::Text(key.to_string()),
     };
-    KeyEvent { key, mods }
+    Some(KeyEvent { key, mods })
 }
 
 fn rgb(hex: u32) -> Color {

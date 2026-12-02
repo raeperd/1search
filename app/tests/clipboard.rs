@@ -259,10 +259,9 @@ fn a_copied_colour_shows_its_other_notations_and_a_swatch() {
 
 #[test]
 fn deleting_a_colour_entry_deletes_its_swatch() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     copy(&launcher, "#FF5733");
-    set_clipboard(&saved);
     launcher.type_text("clip ff5733");
     let swatch = launcher.results("clip ff5733").rows[0].icon.clone().unwrap();
     assert!(Path::new(&swatch).exists());

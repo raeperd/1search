@@ -289,3 +289,75 @@ pub fn set_clipboard(text: &str) {
     copy.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
     copy.wait().unwrap();
 }
+
+/// A window in front, in an app of its own: osascript running AppKit through JavaScript, with a
+/// text view that Edit > Paste and Cmd+V paste into. Dropping it ends that app, so a test never
+/// touches the user's windows.
+pub struct TestWindow(Child);
+
+impl TestWindow {
+    /// Returns once the window's app is the frontmost one.
+    pub fn open(title: &str) -> Self {
+        let window =
+            Self(Command::new("osascript").args(["-l", "JavaScript", "-e", WINDOW_JS, title]).spawn().unwrap());
+        wait_until("the test window to be in front", || window.in_front());
+        window
+    }
+
+    fn in_front(&self) -> bool {
+        let asn = String::from_utf8(Command::new("lsappinfo").arg("front").output().unwrap().stdout).unwrap();
+        let info = Command::new("lsappinfo").args(["info", "-only", "pid", asn.trim()]).output().unwrap().stdout;
+        String::from_utf8(info).unwrap().trim().rsplit('=').next().unwrap().parse() == Ok(self.0.id())
+    }
+
+    /// The text in the window's text view.
+    pub fn text(&self) -> String {
+        let read = format!(
+            r#"tell application "System Events" to get value of text area 1 of window 1 of (first process whose unix id is {})"#,
+            self.0.id()
+        );
+        let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim_end_matches('\n').to_string()
+    }
+}
+
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        _ = self.0.kill();
+        _ = self.0.wait();
+    }
+}
+
+const WINDOW_JS: &str = r#"ObjC.import('Cocoa');
+function run(argv) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    $.NSMakeRect(200, 200, 400, 300), 15, $.NSBackingStoreBuffered, false);
+  window.title = argv[0];
+  const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0, 0, 400, 300));
+  window.contentView = text;
+  // Cmd+V reaches the text view through a Paste menu item.
+  const edit = $.NSMenu.alloc.initWithTitle('Edit');
+  edit.addItemWithTitleActionKeyEquivalent('Paste', 'paste:', 'v');
+  const item = $.NSMenuItem.new;
+  item.title = 'Edit';
+  item.submenu = edit;
+  app.mainMenu = $.NSMenu.new;
+  app.mainMenu.addItem($.NSMenuItem.new);
+  app.mainMenu.itemAtIndex(0).submenu = $.NSMenu.new;
+  app.mainMenu.addItem(item);
+  window.makeKeyAndOrderFront(null);
+  window.makeFirstResponder(text);
+  app.activateIgnoringOtherApps(true);
+  app.run;
+}"#;
+
+/// Waits for what a snapshot does not show: a file, the clipboard, another app's window.
+pub fn wait_until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        thread::sleep(Duration::from_millis(100));
+    }
+}

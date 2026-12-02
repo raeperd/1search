@@ -37,6 +37,12 @@ puts the image back on the clipboard and pastes it. An image has no text, so **P
 pastes it as an image too. When an image's entry leaves the history, through **Delete Entry** or
 the 200-entry limit, its file is deleted.
 
+## Colours
+
+A copied colour written as `#RRGGBB`, `#RGB`, `rgb(r, g, b)` or `hsl(h, s%, l%)` shows its other two
+notations in the subtitle, such as `rgb(255, 87, 51) · hsl(11, 100%, 60%)` for `#FF5733`, and a
+swatch as its icon. The swatches are small SVG files in `clipboard/colors/` in the data folder.
+
 ## What it keeps
 
 - Plain text, files and images. When a copy has both text and an image, the text is kept. Text longer than 32,000 characters is not recorded.

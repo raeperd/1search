@@ -1,6 +1,8 @@
 -- `clip <text>` lists the clipboard history, pinned entries first, then newest first;
 -- Enter pastes the entry into the app in front: text as text, files as files, an image as an image.
 
+local color = require("color")
+
 -- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
 local keyword = "clip"
 local keyed = false
@@ -51,11 +53,30 @@ return {
         title = "Image " .. entry.size.width .. "×" .. entry.size.height
         subtitle, searched = "", title
       end
+      local icon = entry.kind == "image" and entry.text or nil
+      local r, g, b, notation = color.parse(entry.text)
+      local notations = r and color.notations(r, g, b)
+      if notations then
+        local others = {}
+        for _, name in ipairs({ "hex", "rgb", "hsl" }) do
+          if name ~= notation then
+            others[#others + 1] = notations[name]
+          end
+        end
+        subtitle = table.concat(others, " · ")
+        icon = onesearch.dir .. "/clipboard/colors/" .. notations.hex:sub(2) .. ".svg"
+      end
       if (not kind or entry.kind == kind) and searched:lower():find(q, 1, true) then
+        if notations then
+          -- A colour's swatch is a one-colour SVG kept in the data folder.
+          local svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+            .. '<rect width="16" height="16" rx="3" fill="%s"/></svg>'
+          onesearch.fs.write(icon, svg:format(notations.hex))
+        end
         rows[#rows + 1] = {
           title = title,
           subtitle = (entry.pinned and "Pinned · " or "") .. age(entry.at) .. (subtitle ~= "" and " · " .. subtitle or ""),
-          icon = entry.kind == "image" and entry.text or nil,
+          icon = icon,
           run = function()
             onesearch.clipboard.paste(entry)
           end,

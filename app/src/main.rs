@@ -8,6 +8,7 @@ mod expander;
 mod extensions;
 mod login;
 mod mac;
+mod matcher;
 mod native_api;
 mod notes_window;
 mod placement;

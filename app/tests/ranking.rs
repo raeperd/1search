@@ -67,6 +67,29 @@ fn match_returns_the_tier_of_the_best_match() {
 }
 
 #[test]
+fn an_app_and_an_extension_row_with_the_same_name_get_the_same_score() {
+    let mut launcher = Launcher::start();
+    for name in ["QuickTime", "My iPhone", "Photo (Beta)", "Don't Starve", "카카오톡"] {
+        std::fs::create_dir(launcher.home.join(format!("apps/{name}.app"))).unwrap();
+        launcher.install(&format!("{name}.lua"), &named(name, 0));
+    }
+    for (query, name, score) in [
+        ("time", "QuickTime", 60.),
+        ("qt", "QuickTime", 50.),
+        ("iph", "My iPhone", 60.),
+        ("beta", "Photo (Beta)", 60.),
+        ("(beta", "Photo (Beta)", 60.),
+        ("ds", "Don't Starve", 50.),
+        ("ㅋㅋㅇ", "카카오톡", 80.),
+    ] {
+        launcher.type_text(query);
+        let rows = launcher.results(query).rows;
+        let scores: Vec<f64> = rows.iter().filter(|row| row.title == name).map(|row| row.score).collect();
+        assert_eq!(scores, [score, score], "{query}");
+    }
+}
+
+#[test]
 fn a_direct_answer_ranks_above_an_exact_name_match() {
     let mut launcher = Launcher::start();
     launcher.install("exact.lua", &named("example.com", 0));

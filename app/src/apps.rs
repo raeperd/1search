@@ -414,7 +414,7 @@ fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as f64
 }
 
-/// The best of the name, the other names, the Hangul initials and the bundle identifier.
+/// The best of the name, the other names, the alias and the bundle identifier.
 fn app_score(query: &str, app: &App) -> Option<f64> {
     let needle = query.to_lowercase();
     let id = app.bundle.id.as_deref().map(str::to_lowercase).and_then(|id| {
@@ -431,70 +431,11 @@ fn app_score(query: &str, app: &App) -> Option<f64> {
         true => Some(1000.),
         false => alias.starts_with(&needle).then_some(85.),
     });
-    let initials: String = app.name.chars().map(hangul_initial).collect();
-    let initials = (initials != app.name).then_some(initials);
     std::iter::once(&app.name)
         .chain(&app.bundle.names)
-        .chain(&initials)
-        .filter_map(|name| match_score(query, name))
+        .filter_map(|name| crate::matcher::score(query, name, &[]))
+        .map(f64::from)
         .chain(id)
         .chain(alias)
         .max_by(f64::total_cmp)
-}
-
-/// The initial consonant of a Hangul syllable, as typed on its own (`카` → `ㅋ`); other letters unchanged.
-fn hangul_initial(letter: char) -> char {
-    const INITIALS: [char; 19] = [
-        'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ',
-        'ㅎ',
-    ];
-    match letter {
-        '가'..='힣' => INITIALS[(letter as usize - '가' as usize) / 588],
-        _ => letter,
-    }
-}
-
-fn match_score(query: &str, name: &str) -> Option<f64> {
-    let needle = query.to_lowercase();
-    let lower = name.to_lowercase();
-    if lower == needle {
-        return Some(100.);
-    }
-    if lower.starts_with(&needle) {
-        return Some(80.);
-    }
-    let words = words(name);
-    if words.iter().any(|word| word.starts_with(&needle)) {
-        return Some(60.);
-    }
-    let initials: String = words.iter().filter_map(|word| word.chars().next()).collect();
-    if initials.starts_with(&needle) {
-        return Some(50.);
-    }
-    if lower.contains(&needle) {
-        return Some(40.);
-    }
-    let mut wanted = needle.chars().peekable();
-    for letter in lower.chars() {
-        if wanted.peek() == Some(&letter) {
-            wanted.next();
-        }
-    }
-    wanted.peek().is_none().then_some(20.)
-}
-
-fn words(name: &str) -> Vec<String> {
-    let mut words = vec![String::new()];
-    let mut previous_lower = false;
-    for letter in name.chars() {
-        if matches!(letter, ' ' | '-' | '_' | '.') || (previous_lower && letter.is_uppercase()) {
-            words.push(String::new());
-        }
-        if !matches!(letter, ' ' | '-' | '_' | '.') {
-            words.last_mut().unwrap().extend(letter.to_lowercase());
-        }
-        previous_lower = letter.is_lowercase();
-    }
-    words.retain(|word| !word.is_empty());
-    words
 }

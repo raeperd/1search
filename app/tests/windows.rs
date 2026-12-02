@@ -1,9 +1,10 @@
 // The bundled window management extension. Run with scripts/test-e2e.sh windows.
-// Opens its own TextEdit document, moves only that window, and reads frames back through System Events.
+// Opens a window in a process of its own, moves only that window, and reads frames back through System Events.
 
 mod support;
 
-use std::process::Command;
+use std::path::Path;
+use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -41,49 +42,65 @@ fn commands_are_listed_by_name_and_word_prefix() {
 
 #[test]
 fn left_half_restore_and_right_edge_move_the_frontmost_window() {
-    let file = std::env::temp_dir().join(format!("1search-windows-{}.txt", std::process::id()));
-    std::fs::write(&file, "window test").unwrap();
     let mut launcher = Launcher::start();
     launcher.install_bundled("windows");
-    Command::new("open").args(["-a", "TextEdit"]).arg(&file).status().unwrap();
-    let title = file.file_name().unwrap().to_str().unwrap().to_string();
-    let _opened = Opened { file: file.clone(), title: title.clone() };
-    wait_until("the TextEdit window", || front_app().contains("TextEdit.app") && frame(&title).is_some());
+    let title = format!("1search-windows-{}", std::process::id());
+    let window = TestWindow::open(&launcher.home, &title);
+    let pid = window.0.id();
     float_in_aerospace(&title);
     let original = (120, 140, 500, 400);
-    osascript(&format!(
-        r#"tell application "System Events" to tell process "TextEdit" to tell window "{title}"
-             set position to {{120, 140}}
-             set size to {{500, 400}}
-           end tell"#
-    ));
-    wait_until("the starting frame", || frame(&title) == Some(original));
+    wait_until("the starting frame", || {
+        osascript(&format!(
+            r#"tell application "System Events" to tell (first process whose unix id is {pid}) to tell window 1
+                 set position to {{120, 140}}
+                 set size to {{500, 400}}
+               end tell"#
+        ));
+        frame(pid) == Some(original)
+    });
 
     let (x, y, w, h) = usable_area((120, 140));
     run(&mut launcher, "left half", "Left Half");
-    wait_until("the left half", || frame(&title) == Some((x, y, (w as f64 / 2.0).round() as i64, h)));
+    wait_until("the left half", || frame(pid) == Some((x, y, (w as f64 / 2.0).round() as i64, h)));
     run(&mut launcher, "restore window", "Restore Window");
-    wait_until("the original frame", || frame(&title) == Some(original));
+    wait_until("the original frame", || frame(pid) == Some(original));
     run(&mut launcher, "move to right edge", "Move to Right Edge");
-    wait_until("the right edge", || frame(&title) == Some((x + w - 500, 140, 500, 400)));
+    wait_until("the right edge", || frame(pid) == Some((x + w - 500, 140, 500, 400)));
 }
 
-/// Closes the test's TextEdit window and deletes its file, also when an assertion fails.
-struct Opened {
-    file: std::path::PathBuf,
-    title: String,
-}
+/// A resizable window in an app of its own: osascript running AppKit. Dropping it kills the
+/// process, so the test never touches another app's windows.
+struct TestWindow(Child);
 
-impl Drop for Opened {
-    fn drop(&mut self) {
-        // Through System Events: scripting TextEdit itself can wait on an Automation prompt.
-        osascript(&format!(
-            r#"tell application "System Events" to tell process "TextEdit" to click (first button of window "{}" whose subrole is "AXCloseButton")"#,
-            self.title
-        ));
-        _ = std::fs::remove_file(&self.file);
+impl TestWindow {
+    fn open(dir: &Path, title: &str) -> Self {
+        let script = dir.join("window.js");
+        std::fs::write(&script, WINDOW_JS).unwrap();
+        let window =
+            Self(Command::new("osascript").args(["-l", "JavaScript"]).arg(&script).arg(title).spawn().unwrap());
+        wait_until("the test window", || front_app().contains("osascript") && frame(window.0.id()).is_some());
+        window
     }
 }
+
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        _ = self.0.kill();
+        _ = self.0.wait();
+    }
+}
+
+const WINDOW_JS: &str = r#"ObjC.import('Cocoa');
+function run(argv) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    $.NSMakeRect(200, 200, 400, 300), 15, $.NSBackingStoreBuffered, false);
+  window.title = argv[0];
+  window.makeKeyAndOrderFront(null);
+  app.activateIgnoringOtherApps(true);
+  app.run;
+}"#;
 
 /// A tiling window manager such as AeroSpace puts a moved window back; floating the window frees it.
 fn float_in_aerospace(title: &str) {
@@ -113,10 +130,10 @@ fn wait_until(what: &str, check: impl Fn() -> bool) {
     }
 }
 
-/// The TextEdit window's position and size, or None while it has not opened.
-fn frame(title: &str) -> Option<Frame> {
+/// The position and size of the test window in process `pid`, or None while it has not opened.
+fn frame(pid: u32) -> Option<Frame> {
     let out = osascript(&format!(
-        r#"tell application "System Events" to tell process "TextEdit" to tell window "{title}"
+        r#"tell application "System Events" to tell (first process whose unix id is {pid}) to tell window 1
              set {{x, y}} to position
              set {{w, h}} to size
              return (x as text) & " " & y & " " & w & " " & h

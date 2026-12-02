@@ -79,16 +79,20 @@ fn fs_lists_the_entry_modified_last_first_when_asked() {
     std::fs::create_dir_all(&files).unwrap();
     for (name, hours_ago) in [("a.txt", 1), ("b.txt", 2), ("c.txt", 0)] {
         std::fs::write(files.join(name), "").unwrap();
-        let modified = std::time::SystemTime::now() - std::time::Duration::from_secs(hours_ago * 3600);
-        std::fs::File::options().write(true).open(files.join(name)).unwrap().set_modified(modified).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(files.join(name))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(hours_ago * 3600))
+            .unwrap();
     }
     launcher.install(
         "newest.lua",
         r#"return { search = function(q)
             local dir = onesearch.dir .. "/files"
-            local unknown = pcall(onesearch.fs.list, dir, "oldest")
-            local names = table.concat(onesearch.fs.list(dir, "newest"), ",")
-            return { { title = names .. " " .. #onesearch.fs.list(dir .. "/none", "newest") .. " " .. tostring(unknown) } }
+            return { { title = table.concat(onesearch.fs.list(dir, "newest"), ",")
+                .. " " .. #onesearch.fs.list(dir .. "/none", "newest")
+                .. " " .. tostring(pcall(onesearch.fs.list, dir, "oldest")) } }
         end }"#,
     );
     launcher.type_text("x");
@@ -96,7 +100,7 @@ fn fs_lists_the_entry_modified_last_first_when_asked() {
 }
 
 #[test]
-fn json_encodes_what_it_decoded_with_sorted_keys() {
+fn json_encodes_tables_with_sorted_keys() {
     let mut launcher = Launcher::start();
     launcher.install(
         "encode.lua",
@@ -105,11 +109,12 @@ fn json_encodes_what_it_decoded_with_sorted_keys() {
             value.empty = {}
             value.added = { { name = q } }
             onesearch.fs.write(onesearch.dir .. "/encoded.json", onesearch.json.encode(value) .. "\n")
-            return { { title = "encoded " .. tostring(pcall(onesearch.json.encode, { print })) } }
+            return { { title = "encoded " .. tostring(pcall(onesearch.json.encode, { print }))
+                .. " " .. tostring(pcall(onesearch.json.encode, { [10] = "ten" })) } }
         end }"#,
     );
     launcher.type_text("x");
-    launcher.listed("encoded false");
+    launcher.listed("encoded false false");
     assert_eq!(
         std::fs::read_to_string(launcher.home.join("encoded.json")).unwrap(),
         r#"{

@@ -176,9 +176,11 @@ return { { title = user.name } }
 ### onesearch.json.encode(value)
 
 Turns a Lua value into JSON text, indented two spaces with the keys of every object sorted, so a
-file written again keeps its lines in place. A table with a first element becomes an array, and so
-does an empty table; any other table becomes an object. The placeholder `decode` gives for `null`
-goes back to `null`. A function anywhere in the value raises.
+file written again keeps its lines in place. A table with a first element becomes an array of its
+elements and loses any other key. An empty table becomes an array too, so an empty object read by
+`decode` is written back as `[]`. Any other table becomes an object, and its keys must be strings.
+The placeholder `decode` gives for `null` goes back to `null`. A value JSON cannot hold, such as a
+function, raises.
 
 ```lua
 local path = onesearch.dir .. "/links.json"

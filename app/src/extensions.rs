@@ -488,8 +488,10 @@ fn install_api(
         "encode",
         lua.create_function(|lua, value: Value| {
             // Sorted keys, so rewriting a file moves no lines. Lua cannot tell an empty array from an empty object.
-            let options = mlua::serde::DeserializeOptions::new().sort_keys(true).encode_empty_tables_as_array(true);
-            let value: serde_json::Value = lua.from_value_with(value, options)?;
+            let value: serde_json::Value = lua.from_value_with(
+                value,
+                mlua::serde::DeserializeOptions::new().sort_keys(true).encode_empty_tables_as_array(true),
+            )?;
             serde_json::to_string_pretty(&value).map_err(mlua::Error::external)
         })?,
     )?;

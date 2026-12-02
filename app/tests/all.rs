@@ -143,3 +143,42 @@ fn extension_rows_draw_their_extension_icon() {
         }
     }
 }
+
+#[test]
+fn a_run_hotkey_performs_a_bundled_command_without_showing_the_launcher() {
+    let mut launcher = Launcher::start_with_every_bundled_and_config(Some(
+        r#"{ "hotkeys": { "ctrl+alt+shift+f12": { "run": "1search settings" } } }"#,
+    ));
+    launcher.send("hotkey ctrl+alt+shift+f12");
+    launcher.wait_for("the settings window", |s| s.settings_open && !s.visible);
+}
+
+#[test]
+fn rows_from_the_newer_features_are_listed() {
+    let mut launcher = Launcher::start_with_every_bundled_and_config(Some(
+        r#"{ "window_sizes": [{ "name": "Reading", "width": "60%", "height": "900", "position": "center" }] }"#,
+    ));
+    std::fs::write(
+        launcher.home.join("quicklinks.json"),
+        r#"{ "quicklinks": [{ "name": "Docs", "link": "https://example.org/docs" }] }"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(launcher.home.join("notes")).unwrap();
+    std::fs::write(launcher.home.join("notes/groceries.md"), "# Groceries\n- eggs\n").unwrap();
+    for (query, source, title) in [
+        ("ql", "quicklinks", "Docs"),
+        ("note", "notes", "groceries"),
+        ("show notes", "notes", "Show Notes"),
+        ("import raycast", "commands", "Import Raycast Scripts"),
+        ("reading", "windows", "Reading"),
+    ] {
+        launcher.type_text(query);
+        let snapshot = launcher.results(query);
+        assert!(snapshot.rows.iter().any(|row| row.source == source && row.title == title), "{query}: {snapshot:?}");
+    }
+    for (query, source) in [("ql", "quicklinks"), ("note", "notes")] {
+        launcher.type_text(query);
+        let snapshot = launcher.results(query);
+        assert!(snapshot.rows.iter().all(|row| row.source == source), "{query}: {snapshot:?}");
+    }
+}

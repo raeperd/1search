@@ -107,7 +107,12 @@ impl Launcher {
 
     /// Starts the way a user gets the app: every extension in the repo's `app/extensions` loaded.
     pub fn start_with_every_bundled() -> Self {
-        Self::launch(&[], &[], None, |command| {
+        Self::start_with_every_bundled_and_config(None)
+    }
+
+    /// Every bundled extension loaded, with this text in the config file when given.
+    pub fn start_with_every_bundled_and_config(config: Option<&str>) -> Self {
+        Self::launch(&[], &[], config, |command| {
             command.env("NATIVECAST_BUILTIN_DIR", Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions"));
         })
     }

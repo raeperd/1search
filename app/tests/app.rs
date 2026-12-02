@@ -43,6 +43,8 @@ fn import_backup_restores_only_when_confirmed() {
 #[test]
 fn settings_opens_the_settings_window() {
     let (mut launcher, _) = start("yes");
+    launcher.type_text("settings");
+    launcher.listed("1search Settings");
     launcher.type_text("1search settings");
     launcher.listed("1search Settings");
     launcher.send("enter");

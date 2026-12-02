@@ -248,7 +248,7 @@ impl Launcher {
     }
 
     /// What a `onesearch://search?text=…` link does: show the launcher with that text searched.
-    /// Other links do nothing.
+    /// `onesearch://settings` opens the settings window. Other links do nothing.
     fn open_url(&mut self, url: &str) {
         if url == "onesearch://settings" {
             return self.open_settings();

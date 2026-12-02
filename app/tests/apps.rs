@@ -87,3 +87,42 @@ fn open_selected(launcher: &mut Launcher, app: &str) {
         Command::new("pkill").args(["-x", app]).status().unwrap();
     }
 }
+
+#[test]
+fn an_app_matches_its_bundle_identifier_plist_names_and_hangul_initials() {
+    let mut launcher = Launcher::start();
+    let kakao = launcher.home.join("apps/카카오톡.app");
+    write_bundle(&kakao, "com.kakao.KakaoTalkMac", "KakaoTalk");
+    for (query, app) in [
+        ("com.apple.calculator", "Calculator"),
+        ("apple.calc", "Calculator"),
+        ("kakao.kakaotalk", "카카오톡"),
+        ("KakaoTalk", "카카오톡"),
+        ("ㅋㅋㅇㅌ", "카카오톡"),
+    ] {
+        launcher.type_text(query);
+        assert_eq!(launcher.results(query).titles().first(), Some(&app), "{query}");
+    }
+    launcher.type_text("aplcalc");
+    assert!(!launcher.results("aplcalc").titles().contains(&"Calculator"));
+
+    // An update replaces the bundle, which changes its modification time.
+    let staged = launcher.home.join("staged.app");
+    write_bundle(&staged, "com.kakao.KakaoTalkMac", "Kakao Messenger");
+    std::fs::remove_dir_all(&kakao).unwrap();
+    std::fs::rename(&staged, &kakao).unwrap();
+    launcher.type_text("messenger");
+    assert_eq!(launcher.results("messenger").titles(), ["카카오톡"]);
+}
+
+fn write_bundle(bundle: &Path, id: &str, display_name: &str) {
+    std::fs::create_dir_all(bundle.join("Contents")).unwrap();
+    let info = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>{id}</string>
+<key>CFBundleDisplayName</key><string>{display_name}</string>
+</dict></plist>"#
+    );
+    std::fs::write(bundle.join("Contents/Info.plist"), info).unwrap();
+}

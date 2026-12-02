@@ -21,6 +21,16 @@ const HALF_LIFE_MS: f64 = 10. * 24. * 60. * 60. * 1000.;
 pub struct App {
     pub name: String,
     pub path: String,
+    bundle: Bundle,
+}
+
+/// What an app's `Info.plist` says about it, as of the bundle's modification time.
+#[derive(Clone)]
+struct Bundle {
+    modified: Option<SystemTime>,
+    id: Option<String>,
+    /// `CFBundleDisplayName` and `CFBundleName`, where they differ from the file name.
+    names: Vec<String>,
 }
 
 /// `count` is the decayed number of opens as of `at`, in milliseconds since the epoch.
@@ -36,6 +46,8 @@ pub struct Apps {
     usage_file: PathBuf,
     picks_file: PathBuf,
     state: Mutex<State>,
+    /// Read once per app path; reading every `Info.plist` on every keystroke is too slow.
+    bundles: Mutex<HashMap<PathBuf, Bundle>>,
 }
 
 struct State {
@@ -68,7 +80,7 @@ impl Apps {
         let picks_file = usage_file.with_file_name("picks.json");
         let state =
             State { usage: read_json(&usage_file), picks: read_json(&picks_file), query: String::new(), seq: 0 };
-        Self { scopes, usage_file, picks_file, state: Mutex::new(state) }
+        Self { scopes, usage_file, picks_file, state: Mutex::new(state), bundles: Mutex::default() }
     }
 
     /// `seq` orders searches, whose threads may finish out of order.
@@ -84,7 +96,7 @@ impl Apps {
                 let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
                 let picks = picked.iter().map(|picks| decayed_opens(picks, &app.path)).sum::<f64>();
                 let learned = (PICK_BONUS_PER_OPEN * picks).min(PICK_BONUS_MAX);
-                match_score(query, &app.name).map(|score| (score + used + learned, app))
+                app_score(query, &app).map(|score| (score + used + learned, app))
             })
             .collect();
         ranked.sort_by(|(a_score, a), (b_score, b)| {
@@ -141,18 +153,37 @@ impl Apps {
             }
         }
         let mut seen = HashSet::new();
+        let mut bundles = self.bundles.lock().unwrap();
         found
             .into_iter()
             .filter(|path| std::fs::canonicalize(path).is_ok_and(|real| seen.insert(real)))
-            .map(|path| app(&path))
+            .map(|path| {
+                // macOS stores Hangul file names decomposed (NFD); the search text is composed.
+                let name: String = path.file_stem().unwrap_or_default().to_string_lossy().nfc().collect();
+                let modified = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok();
+                let bundle = match bundles.get(&path) {
+                    Some(bundle) if bundle.modified == modified => bundle.clone(),
+                    _ => {
+                        let bundle = read_bundle(&path, &name, modified);
+                        bundles.insert(path.clone(), bundle.clone());
+                        bundle
+                    }
+                };
+                App { name, path: path.to_string_lossy().into_owned(), bundle }
+            })
             .collect()
     }
 }
 
-fn app(path: &Path) -> App {
-    // macOS stores Hangul file names decomposed (NFD); the search text is composed.
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    App { name: stem.nfc().collect(), path: path.to_string_lossy().into_owned() }
+fn read_bundle(path: &Path, name: &str, modified: Option<SystemTime>) -> Bundle {
+    let info = plist::Value::from_file(path.join("Contents/Info.plist")).ok();
+    let info = info.as_ref().and_then(|info| info.as_dictionary());
+    let string =
+        |key: &str| info.and_then(|info| info.get(key)?.as_string()).map(|value| value.nfc().collect::<String>());
+    let mut names: Vec<String> = ["CFBundleDisplayName", "CFBundleName"].into_iter().filter_map(string).collect();
+    names.retain(|other| !other.eq_ignore_ascii_case(name));
+    names.dedup();
+    Bundle { modified, id: string("CFBundleIdentifier"), names }
 }
 
 fn children(dir: &Path) -> Vec<PathBuf> {
@@ -176,6 +207,40 @@ fn decayed_opens(usage: &HashMap<String, Usage>, path: &str) -> f64 {
 
 fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as f64
+}
+
+/// The best of the name, the other names, the Hangul initials and the bundle identifier.
+fn app_score(query: &str, app: &App) -> Option<f64> {
+    let needle = query.to_lowercase();
+    let id = app.bundle.id.as_deref().map(str::to_lowercase).and_then(|id| {
+        [id.as_str(), id.strip_prefix("com.").unwrap_or(&id)]
+            .into_iter()
+            // The start of an identifier counts only once a dot is typed, so `a` does not find every `apple.` app.
+            .find_map(|id| match id == needle {
+                true => Some(100.),
+                false => (needle.contains('.') && id.starts_with(&needle)).then_some(30.),
+            })
+    });
+    let initials: String = app.name.chars().map(hangul_initial).collect();
+    let initials = (initials != app.name).then_some(initials);
+    std::iter::once(&app.name)
+        .chain(&app.bundle.names)
+        .chain(&initials)
+        .filter_map(|name| match_score(query, name))
+        .chain(id)
+        .max_by(f64::total_cmp)
+}
+
+/// The initial consonant of a Hangul syllable, as typed on its own (`카` → `ㅋ`); other letters unchanged.
+fn hangul_initial(letter: char) -> char {
+    const INITIALS: [char; 19] = [
+        'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ',
+        'ㅎ',
+    ];
+    match letter {
+        '가'..='힣' => INITIALS[(letter as usize - '가' as usize) / 588],
+        _ => letter,
+    }
 }
 
 fn match_score(query: &str, name: &str) -> Option<f64> {

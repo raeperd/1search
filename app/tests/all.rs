@@ -10,7 +10,10 @@ fn every_bundled_extension_loads_without_an_error() {
     // The status line keeps only the last message, so each extension is loaded once more, as a
     // user extension of the same name, where a load error would show.
     for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/extensions")).unwrap() {
-        launcher.install_bundled(entry.unwrap().file_name().to_str().unwrap());
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if !name.starts_with('.') {
+            launcher.install_bundled(&name);
+        }
     }
 }
 
@@ -27,10 +30,14 @@ fn an_app_name_lists_the_app_above_every_extension_row() {
 #[test]
 fn direct_answers_come_first() {
     let mut launcher = Launcher::start_with_every_bundled();
-    for (query, first) in [("2+2", "4"), ("github.com", "Open in Browser")] {
+    for (query, source, title) in [("2+2", "calculator", "4"), ("github.com", "browser", "Open in Browser")] {
         launcher.type_text(query);
         let snapshot = launcher.results(query);
-        assert_eq!(snapshot.titles().first(), Some(&first), "{query}: {snapshot:?}");
+        assert_eq!(
+            (snapshot.rows[0].source.as_str(), snapshot.rows[0].title.as_str()),
+            (source, title),
+            "{snapshot:?}"
+        );
     }
 }
 

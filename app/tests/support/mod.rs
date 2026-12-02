@@ -1,0 +1,195 @@
+// The harness every e2e test file shares: `mod support;` then `use support::*;`.
+// The app runs with NATIVECAST_CONTROL, so it reads test commands on stdin and
+// prints its state as JSON on `snapshot`. Each test starts its own app in its
+// own folder. Run with scripts/test-e2e.sh: one app at a time on the machine,
+// since each registers the global shortcut and a menu bar item and uses the
+// system clipboard.
+
+// Each test file uses only some of these helpers.
+#![allow(dead_code)]
+
+use std::io::{BufRead, BufReader, Lines, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::Deserialize;
+
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub status: String,
+    pub status_events: u64,
+    pub query: String,
+    pub composing: bool,
+    pub searching: bool,
+    pub visible: bool,
+    pub active: Option<bool>,
+    pub rows: Vec<Row>,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct Row {
+    pub source: String,
+    pub title: String,
+    pub subtitle: String,
+    pub icon: Option<String>,
+}
+
+impl Snapshot {
+    pub fn titles(&self) -> Vec<&str> {
+        self.rows.iter().map(|row| row.title.as_str()).collect()
+    }
+}
+
+pub struct Launcher {
+    child: Child,
+    stdin: ChildStdin,
+    lines: Lines<BufReader<ChildStdout>>,
+    pub home: PathBuf,
+}
+
+impl Launcher {
+    pub fn start() -> Self {
+        Self::start_with_opened(&[])
+    }
+
+    pub fn start_with_opened(opened: &[&str]) -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let home = std::env::temp_dir().join(format!(
+            "1search-e2e-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("extensions")).unwrap();
+        // Links to real system apps, so results do not depend on what this machine has installed.
+        std::fs::create_dir_all(home.join("apps")).unwrap();
+        for app in ["Calculator", "Calendar", "Utilities/Activity Monitor"] {
+            let name = app.rsplit('/').next().unwrap();
+            std::os::unix::fs::symlink(
+                format!("/System/Applications/{app}.app"),
+                home.join(format!("apps/{name}.app")),
+            )
+            .unwrap();
+        }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as f64;
+        let usage: serde_json::Map<String, serde_json::Value> = opened
+            .iter()
+            .map(|app| {
+                (home.join("apps").join(app).display().to_string(), serde_json::json!({ "count": 1, "at": now }))
+            })
+            .collect();
+        std::fs::write(home.join("usage.json"), serde_json::to_vec(&usage).unwrap()).unwrap();
+
+        let mut child = Command::new(env!("CARGO_BIN_EXE_1search"))
+            .env("NATIVECAST_CONTROL", "1")
+            .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
+            .env("NATIVECAST_APP_DIRS", home.join("apps"))
+            .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut launcher = Self { child, stdin, lines, home };
+        launcher.wait_for("the extensions to load", |s| s.status == "Ready");
+        launcher
+    }
+
+    pub fn extensions(&self) -> PathBuf {
+        self.home.join("extensions")
+    }
+
+    pub fn send(&mut self, command: &str) {
+        writeln!(self.stdin, "{command}").unwrap();
+    }
+
+    pub fn snapshot(&mut self) -> Snapshot {
+        self.send("snapshot");
+        serde_json::from_str(&self.lines.next().unwrap().unwrap()).unwrap()
+    }
+
+    pub fn wait_for(&mut self, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let snapshot = self.snapshot();
+            if check(&snapshot) {
+                return snapshot;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {what}; last state: {snapshot:?}");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    pub fn type_text(&mut self, text: &str) {
+        self.send(&format!("type {text}"));
+    }
+
+    pub fn listed(&mut self, title: &str) -> Snapshot {
+        self.wait_for(&format!("row {title:?}"), |s| s.titles().contains(&title))
+    }
+
+    pub fn results(&mut self, query: &str) -> Snapshot {
+        self.wait_for(&format!("results for {query:?}"), |s| s.query == query && !s.searching)
+    }
+
+    pub fn status(&mut self, prefix: &str, after: u64) -> Snapshot {
+        self.wait_for(&format!("status {prefix:?}"), |s| s.status_events > after && s.status.starts_with(prefix))
+    }
+
+    /// Built outside and moved in, so the watcher sees one change and loads once.
+    pub fn install(&mut self, name: &str, source: &str) {
+        let staged = self.home.join(name);
+        std::fs::write(&staged, source).unwrap();
+        self.move_in(&staged, name);
+    }
+
+    pub fn move_in(&mut self, staged: &Path, name: &str) {
+        let after = self.snapshot().status_events;
+        std::fs::rename(staged, self.extensions().join(name)).unwrap();
+        self.status(&format!("Loaded {name} in"), after);
+    }
+
+    pub fn uninstall(&mut self, name: &str) {
+        let after = self.snapshot().status_events;
+        let path = self.extensions().join(name);
+        if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) }.unwrap();
+        self.status(&format!("Removed {name}"), after);
+    }
+}
+
+impl Drop for Launcher {
+    fn drop(&mut self) {
+        _ = self.child.kill();
+        _ = self.child.wait();
+        _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+pub fn echo(prefix: &str) -> String {
+    format!(
+        r#"return {{ search = function(q) return {{ {{ title = "{prefix} " .. q, copy = "{prefix} copied " .. q }} }} end }}"#
+    )
+}
+
+pub fn front_app() -> String {
+    let asn = Command::new("lsappinfo").arg("front").output().unwrap().stdout;
+    let asn = String::from_utf8(asn).unwrap();
+    let info = Command::new("lsappinfo").args(["info", "-only", "bundlepath", asn.trim()]).output().unwrap().stdout;
+    String::from_utf8(info).unwrap()
+}
+
+pub fn clipboard() -> String {
+    String::from_utf8(Command::new("pbpaste").output().unwrap().stdout).unwrap()
+}
+
+pub fn set_clipboard(text: &str) {
+    let mut copy = Command::new("pbcopy").stdin(Stdio::piped()).spawn().unwrap();
+    copy.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    copy.wait().unwrap();
+}

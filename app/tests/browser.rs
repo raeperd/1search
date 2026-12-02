@@ -5,25 +5,6 @@ mod support;
 
 use support::*;
 
-fn launcher() -> Launcher {
-    let mut launcher = Launcher::start();
-    let after = launcher.snapshot().status_events;
-    std::os::unix::fs::symlink(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/extensions/browser"),
-        launcher.extensions().join("browser"),
-    )
-    .unwrap();
-    launcher.status("Loaded browser", after);
-    launcher
-}
-
-fn opens(query: &str) -> Vec<String> {
-    let mut launcher = launcher();
-    launcher.type_text(query);
-    let snapshot = launcher.results(query);
-    snapshot.rows.iter().filter(|row| row.title == "Open in Browser").map(|row| row.subtitle.clone()).collect()
-}
-
 #[test]
 fn a_full_url_is_used_as_typed() {
     assert_eq!(opens("http://example.com/a?b=1"), ["http://example.com/a?b=1"]);
@@ -42,4 +23,24 @@ fn localhost_gets_http() {
 #[test]
 fn an_ordinary_word_is_not_an_address() {
     assert!(opens("calculator").is_empty());
+}
+
+/// The subtitles of the `Open in Browser` rows for `query`.
+fn opens(query: &str) -> Vec<String> {
+    let mut launcher = Launcher::start();
+    let after = launcher.snapshot().status_events;
+    std::os::unix::fs::symlink(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/extensions/browser"),
+        launcher.extensions().join("browser"),
+    )
+    .unwrap();
+    launcher.status("Loaded browser", after);
+    launcher.type_text(query);
+    launcher
+        .results(query)
+        .rows
+        .into_iter()
+        .filter(|row| row.title == "Open in Browser")
+        .map(|row| row.subtitle)
+        .collect()
 }

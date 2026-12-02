@@ -1,15 +1,15 @@
 # Open in Browser
 
-When the text you type looks like a web address, 1search shows one row, **Open in Browser**, with
-the full address underneath. Enter opens it in your default browser.
+Type an address such as `example.org/docs` and 1search lists a single **Open in Browser** row whose
+subtitle is the complete URL. Press Enter to load it in the default browser.
 
-| You type | It opens |
+| Input | URL |
 | --- | --- |
-| `https://…` or `http://…` | the address as typed |
-| `github.com`, `github.com/user/repo` | `https://` plus what you typed |
-| `localhost`, `localhost:3000/path` | `http://` plus what you typed |
+| starts with `https://` or `http://` | unchanged |
+| a domain, optionally followed by a path: `example.org`, `example.org/docs` | `https://` + input |
+| `localhost`, `localhost:8080/api` | `http://` + input |
 
-Text with a space, or a single word without a dot, is not an address and shows nothing. A bare
-domain must end its host in letters, so `1.5` stays a number.
+Input containing a space, or a single word with no dot, is not treated as an address. A domain must
+end in letters, so `1.5` is not one.
 
-The feature is the bundled extension `app/extensions/browser/init.lua`.
+The extension lives in `app/extensions/browser/init.lua` and ships with the app.

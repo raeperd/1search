@@ -4,14 +4,18 @@ return {
     if q:find("%s") then
       return {}
     end
+    local host, rest = q:match("^([%w.-]+)(.*)$")
     local url
     if q:match("^https?://.") then
       url = q
-    elseif q == "localhost" or q:match("^localhost[:/]") then
-      url = "http://" .. q
-    elseif q:match("^[%w-]+%.[%w.-]*%a$") or q:match("^[%w-]+%.[%w.-]*%a[:/]") then
-      url = "https://" .. q
-    else
+    elseif host and (rest == "" or rest:match("^[:/]")) then
+      if host == "localhost" then
+        url = "http://" .. q
+      elseif host:match("^[%w-]+%.[%w.-]*%a$") then
+        url = "https://" .. q
+      end
+    end
+    if not url then
       return {}
     end
     return { { title = "Open in Browser", subtitle = url, url = url } }

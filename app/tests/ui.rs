@@ -392,3 +392,41 @@ fn a_position_no_display_shows_is_forgotten() {
     assert_ne!(snapshot.position, Some([-99999., -99999.]));
     assert!(!file.exists());
 }
+
+#[test]
+fn a_section_heading_is_as_tall_as_its_text() {
+    let mut launcher = Launcher::start_with_opened_and_config(
+        &["Calendar.app"],
+        r#"{ "favorites": ["Calculator", "Activity Monitor"] }"#,
+    );
+    launcher.send("toggle");
+    assert_headings_hug_their_rows(&mut launcher);
+}
+
+#[test]
+fn a_section_heading_hugs_its_rows_at_a_larger_size() {
+    let mut launcher = Launcher::start_with_opened_and_config(
+        &["Calendar.app"],
+        r#"{ "favorites": ["Calculator", "Activity Monitor"], "size": "large" }"#,
+    );
+    launcher.send("toggle");
+    assert_headings_hug_their_rows(&mut launcher);
+}
+
+/// Each heading is only as tall as its text, and its section's first row starts right under it.
+fn assert_headings_hug_their_rows(launcher: &mut Launcher) {
+    let snapshot = launcher.wait_for("the headings and rows laid out", |s| {
+        ["heading-Favorites", "row-0", "heading-Suggestions", "row-2"].iter().all(|key| s.layout.contains_key(*key))
+    });
+    for (heading, first) in [("heading-Favorites", "row-0"), ("heading-Suggestions", "row-2")] {
+        let [_, y, _, height] = snapshot.layout[heading];
+        let row = snapshot.layout[first];
+        assert!(height <= 32., "{heading} is {height} tall: {:?}", snapshot.layout);
+        assert!(
+            (row[1] - (y + height)).abs() < 1.,
+            "{first} starts at {}, not under {heading}: {:?}",
+            row[1],
+            snapshot.layout
+        );
+    }
+}

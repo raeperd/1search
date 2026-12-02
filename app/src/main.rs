@@ -87,6 +87,8 @@ struct Launcher {
     running: Option<(u64, Vec<Row>)>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
+    /// Where the list's headings and rows were last laid out, by key, for the snapshot.
+    layout: HashMap<String, [f32; 4]>,
     /// Whether the list shows; a compact launcher hides it until there is text or Down.
     expanded: bool,
     /// The display the launcher last opened on, its top-left, and the full frame on it (x, y, width, height).
@@ -139,6 +141,7 @@ fn main() {
             running: None,
             dark: Cell::new(true),
             scale: 1.,
+            layout: HashMap::new(),
             expanded: true,
             placed: None,
         };
@@ -384,6 +387,7 @@ impl Launcher {
             }
             Event::SearchStarted(seq) if seq == self.seq => {
                 self.rows.clear();
+                self.layout.clear();
                 self.selected = 0;
                 tx.scroll_to("results", 0., 0.);
             }
@@ -743,6 +747,7 @@ impl Launcher {
                     "scale": self.scale,
                     "menuBar": self.tray.is_some(),
                     "expanded": self.expanded,
+                    "layout": self.layout,
                     "position": self.placed.as_ref().map(|(_, [left, top], [x, y, ..])| [left + x, top + y]),
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "welcome": settings::WELCOME.load(Ordering::SeqCst),
@@ -882,13 +887,24 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
                 Entry::Heading(section) => format!("heading-{section}").into(),
                 Entry::Row(index) => format!("row-{index}").into(),
             },
-            |launcher, index| match launcher.entries()[index] {
-                Entry::Heading(section) => row().w_full().h(44.).px(12.).pb(4.).align_y(Align::End).child(
-                    text(section.to_string())
-                        .font(TextStyle::new(12., 600.).lh(16.))
-                        .color(Palette::new(launcher.dark.get()).muted),
-                ),
-                Entry::Row(index) => result_row(launcher, index),
+            |launcher, index| {
+                // A heading is only as tall as its text; rows keep their measured heights.
+                let (key, entry) = match launcher.entries()[index] {
+                    Entry::Heading(section) => (
+                        format!("heading-{section}"),
+                        row().w_full().px(12.).pt(8.).pb(4.).child(
+                            text(section.to_string())
+                                .font(TextStyle::new(12., 600.).lh(16.))
+                                .color(Palette::new(launcher.dark.get()).muted),
+                        ),
+                    ),
+                    Entry::Row(index) => (format!("row-{index}"), result_row(launcher, index)),
+                };
+                // Only the snapshot reads it, so recording it does not re-run the view.
+                entry.on_layout_tx(move |launcher: &mut Launcher, frame, tx| {
+                    launcher.layout.insert(key.clone(), frame);
+                    tx.live_only();
+                })
             },
         ),
     );

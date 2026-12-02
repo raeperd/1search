@@ -484,6 +484,15 @@ fn install_api(
             lua.to_value(&value)
         })?,
     )?;
+    json.set(
+        "encode",
+        lua.create_function(|lua, value: Value| {
+            // Sorted keys, so rewriting a file moves no lines. Lua cannot tell an empty array from an empty object.
+            let options = mlua::serde::DeserializeOptions::new().sort_keys(true).encode_empty_tables_as_array(true);
+            let value: serde_json::Value = lua.from_value_with(value, options)?;
+            serde_json::to_string_pretty(&value).map_err(mlua::Error::external)
+        })?,
+    )?;
     api.set("json", json)?;
 
     let url = lua.create_table()?;
@@ -593,11 +602,20 @@ fn install_api(
     )?;
     fs.set(
         "list",
-        lua.create_function(move |_, dir: String| {
-            let mut names: Vec<String> = std::fs::read_dir(expand(dir))
+        lua.create_function(move |_, (dir, order): (String, Option<String>)| {
+            let dir = expand(dir);
+            let mut names: Vec<String> = std::fs::read_dir(&dir)
                 .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
                 .unwrap_or_default();
             names.sort();
+            match order.as_deref() {
+                None => {}
+                // The sort is stable, so entries modified at the same time stay in name order.
+                Some("newest") => names.sort_by_cached_key(|name| {
+                    std::cmp::Reverse(std::fs::symlink_metadata(dir.join(name)).and_then(|file| file.modified()).ok())
+                }),
+                Some(order) => return Err(mlua::Error::runtime(format!("fs.list cannot order by {order:?}"))),
+            }
             Ok(names)
         })?,
     )?;

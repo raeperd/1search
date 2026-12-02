@@ -73,6 +73,72 @@ fn fs_reads_files_and_lists_folders() {
 }
 
 #[test]
+fn fs_lists_the_entry_modified_last_first_when_asked() {
+    let mut launcher = Launcher::start();
+    let files = launcher.home.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    for (name, hours_ago) in [("a.txt", 1), ("b.txt", 2), ("c.txt", 0)] {
+        std::fs::write(files.join(name), "").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(files.join(name))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(hours_ago * 3600))
+            .unwrap();
+    }
+    launcher.install(
+        "newest.lua",
+        r#"return { search = function(q)
+            local dir = onesearch.dir .. "/files"
+            return { { title = table.concat(onesearch.fs.list(dir, "newest"), ",")
+                .. " " .. #onesearch.fs.list(dir .. "/none", "newest")
+                .. " " .. tostring(pcall(onesearch.fs.list, dir, "oldest")) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("c.txt,a.txt,b.txt 0 false");
+}
+
+#[test]
+fn json_encodes_tables_with_sorted_keys() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "encode.lua",
+        r#"return { search = function(q)
+            local value = onesearch.json.decode([[{"zeta": [1, 2.5, "a \"b\"\n"], "alpha": {"on": true, "none": null}}]])
+            value.empty = {}
+            value.added = { { name = q } }
+            onesearch.fs.write(onesearch.dir .. "/encoded.json", onesearch.json.encode(value) .. "\n")
+            return { { title = "encoded " .. tostring(pcall(onesearch.json.encode, { print }))
+                .. " " .. tostring(pcall(onesearch.json.encode, { [10] = "ten" })) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("encoded false false");
+    assert_eq!(
+        std::fs::read_to_string(launcher.home.join("encoded.json")).unwrap(),
+        r#"{
+  "added": [
+    {
+      "name": "x"
+    }
+  ],
+  "alpha": {
+    "none": null,
+    "on": true
+  },
+  "empty": [],
+  "zeta": [
+    1,
+    2.5,
+    "a \"b\"\n"
+  ]
+}
+"#
+    );
+}
+
+#[test]
 fn store_keeps_values_in_the_extension_json_file() {
     let mut launcher = Launcher::start();
     launcher.install(

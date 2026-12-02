@@ -173,6 +173,22 @@ local user = onesearch.json.decode(body)
 return { { title = user.name } }
 ```
 
+### onesearch.json.encode(value)
+
+Turns a Lua value into JSON text, indented two spaces with the keys of every object sorted, so a
+file written again keeps its lines in place. A table with a first element becomes an array of its
+elements and loses any other key. An empty table becomes an array too, so an empty object read by
+`decode` is written back as `[]`. Any other table becomes an object, and its keys must be strings.
+The placeholder `decode` gives for `null` goes back to `null`. A value JSON cannot hold, such as a
+function, raises.
+
+```lua
+local path = onesearch.dir .. "/links.json"
+local links = onesearch.json.decode(onesearch.fs.read(path) or "[]")
+table.insert(links, { name = q, pinned = true })
+onesearch.fs.write(path, onesearch.json.encode(links) .. "\n")
+```
+
 ### onesearch.url.encode(text)
 
 Percent-encodes text for a URL.
@@ -217,15 +233,17 @@ The 1search data folder: `~/.1search`, or the folder named by `NATIVECAST_DATA_D
 local links = onesearch.fs.read(onesearch.dir .. "/quicklinks.json")
 ```
 
-### onesearch.fs.read(path), fs.list(dir), fs.write(path, text), fs.append(path, text)
+### onesearch.fs.read(path), fs.list(dir, order), fs.write(path, text), fs.append(path, text)
 
 A leading `~` is the home folder. `read` returns the text, or nil when the file is missing.
-`list` returns the sorted entry names, or an empty table when the folder is missing. `write`
-replaces the file; `append` adds to its end. Both create missing folders.
+`list` returns the entry names sorted by name, or an empty table when the folder is missing. With
+`"newest"` as `order`, the entry modified last comes first instead. `write` replaces the file;
+`append` adds to its end. Both create missing folders.
 
 ```lua
 local todo = onesearch.fs.read("~/todo.txt") or ""
 for _, name in ipairs(onesearch.fs.list("~/Desktop")) do print(name) end
+local latest = onesearch.fs.list("~/Downloads", "newest")[1]
 onesearch.fs.append("~/todo.txt", q .. "\n")
 ```
 

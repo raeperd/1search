@@ -5,11 +5,11 @@ local function path(name)
   return dir .. "/" .. name .. ".md"
 end
 
--- Every note, newest first: `ls -t` sorts by modification time, which fs.list does not report.
+-- Every note, newest first. A hidden file is not a note.
 local function notes()
   local found = {}
-  for file in onesearch.exec("/bin/ls", { "-t", dir }):gmatch("[^\n]+") do
-    local name = file:match("^(.+)%.md$")
+  for _, file in ipairs(onesearch.fs.list(dir, "newest")) do
+    local name = file:match("^([^.].*)%.md$")
     if name then
       local body = onesearch.fs.read(path(name)) or ""
       found[#found + 1] = { name = name, body = body, first = body:match("([^\n]*%S[^\n]*)") or "" }

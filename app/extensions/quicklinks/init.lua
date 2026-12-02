@@ -17,32 +17,11 @@ local function load()
   end
 end
 
-local function encode(value)
-  if type(value) == "string" then
-    return '"' .. value:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
-  elseif type(value) == "table" then
-    local keys, fields = {}, {}
-    for key in pairs(value) do
-      table.insert(keys, key)
-    end
-    table.sort(keys)
-    for _, key in ipairs(keys) do
-      table.insert(fields, encode(key) .. ": " .. encode(value[key]))
-    end
-    return "{ " .. table.concat(fields, ", ") .. " }"
-  end
-  return tostring(value)
-end
-
 -- Loads the file, lets `change` edit the list, and writes it back in the documented shape.
 local function edit(change)
   local list = load() or {}
   change(list)
-  local items = {}
-  for _, quicklink in ipairs(list) do
-    table.insert(items, "    " .. encode(quicklink))
-  end
-  onesearch.fs.write(path, '{\n  "quicklinks": [\n' .. table.concat(items, ",\n") .. "\n  ]\n}\n")
+  onesearch.fs.write(path, onesearch.json.encode({ quicklinks = list }) .. "\n")
 end
 
 -- Edits the saved quicklink with this name and link: `change(list, index)`.

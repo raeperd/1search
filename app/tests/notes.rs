@@ -109,13 +109,15 @@ fn saved(launcher: &Launcher, name: &str, expected: &str) -> String {
     }
 }
 
-/// A launcher with the notes extension and two notes, `groceries` changed after `ideas`.
+/// A launcher with the notes extension and two notes, `groceries` changed after `ideas`, next to a
+/// hidden file that is not a note.
 fn with_notes() -> Launcher {
     let mut launcher = Launcher::start();
     let notes = launcher.home.join("notes");
     std::fs::create_dir_all(&notes).unwrap();
     std::fs::write(notes.join("ideas.md"), "\nA launcher for notes\nmore\n").unwrap();
     std::fs::write(notes.join("groceries.md"), "# Groceries\n- eggs\n").unwrap();
+    std::fs::write(notes.join(".draft.md"), "# Draft\n").unwrap();
     let hour_ago = SystemTime::now() - Duration::from_secs(3600);
     std::fs::File::options().write(true).open(notes.join("ideas.md")).unwrap().set_modified(hour_ago).unwrap();
     launcher.install_bundled("notes");

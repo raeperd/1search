@@ -1,36 +1,6 @@
 -- Import Raycast Scripts: adds a custom command for each Raycast script command in the folder named by
 -- `raycast_scripts_dir` in <onesearch.dir>/config.json.
 
-local escapes = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
-
--- onesearch.json has no encoder. An empty table becomes `[]`; arrays of objects get a line each.
-local function encode(value)
-  if type(value) == "string" then
-    return '"' .. value:gsub('[%c"\\]', function(c)
-      return escapes[c] or ("\\u%04x"):format(c:byte())
-    end) .. '"'
-  elseif type(value) == "number" or type(value) == "boolean" then
-    return tostring(value)
-  elseif type(value) ~= "table" then
-    return "null"
-  end
-  local parts = {}
-  if next(value) == nil or #value > 0 then
-    for i, item in ipairs(value) do
-      parts[i] = encode(item)
-    end
-    if type(value[1]) == "table" then
-      return "[\n  " .. table.concat(parts, ",\n  ") .. "\n]"
-    end
-    return "[" .. table.concat(parts, ", ") .. "]"
-  end
-  for key, item in pairs(value) do
-    parts[#parts + 1] = encode(key) .. ": " .. encode(item)
-  end
-  table.sort(parts)
-  return "{ " .. table.concat(parts, ", ") .. " }"
-end
-
 -- The custom command for the Raycast script at `path`, or nil when it has no shebang or no title.
 local function from_script(dir, path)
   -- A folder in the list fails to read.
@@ -93,5 +63,5 @@ return function()
     return
   end
   table.move(added, 1, #added, #file.commands + 1, file.commands)
-  onesearch.fs.write(path, encode(file) .. "\n")
+  onesearch.fs.write(path, onesearch.json.encode(file) .. "\n")
 end

@@ -4,7 +4,7 @@
 // default in `Default` and read it there. A missing file, a missing field or a file
 // that does not parse all mean the defaults.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, RwLock, mpsc};
 use std::time::Duration;
@@ -26,6 +26,8 @@ pub struct Config {
     pub hidden: Vec<String>,
     /// App names shown first, in this order, on an empty search.
     pub favorites: Vec<String>,
+    /// Global shortcuts that open the launcher with a search typed, from accelerator to text.
+    pub hotkeys: BTreeMap<String, String>,
 }
 
 impl Default for Config {
@@ -38,6 +40,7 @@ impl Default for Config {
             aliases: HashMap::new(),
             hidden: Vec::new(),
             favorites: Vec::new(),
+            hotkeys: BTreeMap::new(),
         }
     }
 }

@@ -135,3 +135,18 @@ fn cmd_enter_performs_the_first_action() {
     launcher.wait_for("the launcher to hide", |s| !s.visible);
     assert_eq!(clipboard(), "first");
 }
+
+#[test]
+fn a_search_hotkey_opens_its_search_and_closes_it_again() {
+    let mut launcher = Launcher::start_with_config(r#"{ "hotkeys": { "ctrl+alt+shift+9": "zq " } }"#);
+    launcher.install(
+        "zq.lua",
+        r#"return { keyword = "zq", search = function(q) return { { title = "zq list", copy = "zq" } } end }"#,
+    );
+    launcher.wait_for("the hotkey to register", |s| s.hotkeys == ["ctrl+alt+shift+9"]);
+    launcher.send("hotkey ctrl+alt+shift+9");
+    let snapshot = launcher.wait_for("the search", |s| s.visible && s.query == "zq " && !s.searching);
+    assert_eq!(snapshot.titles(), ["zq list"]);
+    launcher.send("hotkey ctrl+alt+shift+9");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+}

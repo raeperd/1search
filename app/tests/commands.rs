@@ -21,11 +21,7 @@ fn enter_runs_a_command_and_copies_what_it_prints() {
     set_clipboard("before");
     run(&mut launcher, "touch", "Touch marker");
     wait_for_file(&marker);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while clipboard() != "copied" {
-        assert!(Instant::now() < deadline, "clipboard is {:?}", clipboard());
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    wait_until("the clipboard to hold \"copied\"", || clipboard() == "copied");
 }
 
 #[test]

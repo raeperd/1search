@@ -288,11 +288,7 @@ fn an_application_opens_on_enter_and_the_open_is_counted() {
     launcher.type_text("calcu");
     launcher.listed("Calculator");
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !running() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    assert!(running());
+    wait_until("Calculator to start", running);
     if !was_running {
         Command::new("pkill").args(["-x", "Calculator"]).status().unwrap();
     }

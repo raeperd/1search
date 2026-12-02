@@ -78,11 +78,7 @@ fn open_selected(launcher: &mut Launcher, app: &str) {
     let running = || Command::new("pgrep").args(["-x", app]).output().unwrap().status.success();
     let was_running = running();
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !running() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    assert!(running(), "{app} did not start");
+    wait_until(&format!("{app} to start"), running);
     if !was_running {
         Command::new("pkill").args(["-x", app]).status().unwrap();
     }

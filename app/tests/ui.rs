@@ -4,8 +4,6 @@
 mod support;
 
 use std::process::Command;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use support::*;
 
@@ -76,11 +74,7 @@ fn cmd_digit_opens_that_row_of_an_empty_search() {
     assert!(!running(), "{second} is already running");
     launcher.send("key cmd+2");
     launcher.wait_for("the launcher to close", |s| !s.visible);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !running() {
-        assert!(Instant::now() < deadline, "{second} did not open");
-        thread::sleep(Duration::from_millis(100));
-    }
+    wait_until(&format!("{second} to open"), running);
     Command::new("pkill").args(["-x", &second]).status().unwrap();
 }
 
@@ -308,11 +302,7 @@ fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
     launcher.wait_for("the hotkeys to register", |s| s.hotkeys.len() == 2);
     launcher.send("hotkey ctrl+alt+shift+6");
     launcher.send("hotkey ctrl+alt+shift+7");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !marker.exists() {
-        assert!(Instant::now() < deadline, "the row's run callback did not run");
-        thread::sleep(Duration::from_millis(50));
-    }
+    wait_until("the row's run callback to run", || marker.exists());
     assert!(!launcher.snapshot().visible);
 }
 
@@ -335,20 +325,12 @@ fn launch_at_login_writes_and_removes_the_launch_agent() {
     let mut launcher = Launcher::start();
     let agent = launcher.home.join("LaunchAgents/dev.1search.app.plist");
     launcher.send("set launch_at_login true");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !agent.exists() {
-        assert!(Instant::now() < deadline, "no LaunchAgent");
-        thread::sleep(Duration::from_millis(50));
-    }
+    wait_until("the LaunchAgent", || agent.exists());
     let plist = std::fs::read_to_string(&agent).unwrap();
     assert!(plist.contains(env!("CARGO_BIN_EXE_1search")), "{plist}");
     assert!(plist.contains("<key>RunAtLoad</key><true/>"));
     launcher.send("set launch_at_login false");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while agent.exists() {
-        assert!(Instant::now() < deadline, "the LaunchAgent stayed");
-        thread::sleep(Duration::from_millis(50));
-    }
+    wait_until("the LaunchAgent to go", || !agent.exists());
 }
 
 #[test]

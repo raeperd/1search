@@ -44,10 +44,7 @@ fn a_plus_appends_the_line_to_today_s_note() {
     launcher.send("enter");
     let today = std::process::Command::new("date").arg("+%Y-%m-%d").output().unwrap().stdout;
     let file = launcher.home.join("notes").join(format!("{}.md", String::from_utf8(today).unwrap().trim()));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !file.exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(50));
-    }
+    wait_until("the note file", || file.exists());
     assert_eq!(std::fs::read_to_string(file).unwrap(), "- buy milk\n");
 }
 

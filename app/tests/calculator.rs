@@ -182,11 +182,7 @@ fn times_are_shown_in_other_time_zones() {
 /// Presses Enter on the selected row and waits for its answer on the clipboard.
 fn copy_selected(launcher: &mut Launcher, expected: &str) {
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while clipboard() != expected && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(clipboard(), expected);
+    wait_until(&format!("{expected:?} to be copied"), || clipboard() == expected);
 }
 
 #[test]

@@ -239,7 +239,8 @@ The [config file](config.md) as 1search last loaded it: `onesearch.config.<key>`
 value now, or nil when the file does not have it. 1search finds the file, loads it again when it
 changes, and treats a missing file or one that is not valid JSON as an empty one, so an
 extension only supplies the default for its own key. Values come as `onesearch.json.decode`
-gives them. The table is read-only: setting a key raises an error.
+gives them. Read a key by its name: the table holds no keys of its own, so `pairs` lists nothing.
+It is read-only: setting a key raises an error.
 
 ```lua
 local tone = onesearch.config.skin_tone or "medium"

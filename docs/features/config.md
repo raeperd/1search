@@ -32,8 +32,7 @@ The launcher reads these fields:
 | `drag_to_move` | `false`     | `true` lets you drag the launcher by its search bar, around the field. It then opens where you left it, kept in `position.json` next to the config file, until no display shows that spot; then it is forgotten and the launcher opens centred again. |
 | `clipboard_history` | `true` | `false` stops recording copies; see [Clipboard history](clipboard.md). |
 
-The bundled extensions read these keys from the same file, each time they use one, through
-[`onesearch.config`](extension-api.md#onesearchconfig):
+The bundled extensions read these keys from `~/.1search/config.json` on use:
 
 | Key | Default | Read by |
 | --- | --- | --- |

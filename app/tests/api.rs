@@ -293,8 +293,12 @@ fn config_is_the_config_file_as_it_is_now() {
     launcher.write_config(r#"{ "greeting": "hi" }"#);
     launcher.type_text("b");
     launcher.listed("b hi");
+    // The settings window's path: the app writes the file itself.
+    launcher.send("set greeting hey");
+    launcher.type_text("c");
+    launcher.listed("c hey");
     // A file that does not parse reads as an empty one: the extension's own default, not an error.
     launcher.write_config("{ not json");
-    launcher.type_text("c");
-    launcher.listed("c default");
+    launcher.type_text("d");
+    launcher.listed("d default");
 }

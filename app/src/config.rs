@@ -113,12 +113,12 @@ impl Size {
 }
 
 pub fn current() -> Arc<Config> {
-    CURRENT.read().unwrap().0.clone()
+    CURRENT.read().unwrap().config.clone()
 }
 
 /// The file as written, with the keys `Config` does not name; empty when it is missing or not a JSON object.
 pub fn raw() -> Arc<Raw> {
-    CURRENT.read().unwrap().1.clone()
+    CURRENT.read().unwrap().raw.clone()
 }
 
 pub type Raw = serde_json::Map<String, serde_json::Value>;
@@ -139,7 +139,7 @@ pub fn set(field: &str, value: impl serde::Serialize) {
     // A value of the wrong type is refused, rather than saved as a file that would read as the defaults.
     let Ok(config) = serde_json::from_value(file.clone().into()) else { return };
     // Applied before it is saved, so whoever sees the file change sees the setting too.
-    *CURRENT.write().unwrap() = (Arc::new(config), Arc::new(file.clone()));
+    *CURRENT.write().unwrap() = Loaded { config: Arc::new(config), raw: Arc::new(file.clone()) };
     _ = std::fs::create_dir_all(path.parent().unwrap());
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }
@@ -193,13 +193,19 @@ pub fn create() -> bool {
     true
 }
 
-static CURRENT: LazyLock<RwLock<(Arc<Config>, Arc<Raw>)>> = LazyLock::new(|| RwLock::new(load()));
+static CURRENT: LazyLock<RwLock<Loaded>> = LazyLock::new(|| RwLock::new(load()));
 
-fn load() -> (Arc<Config>, Arc<Raw>) {
+/// One reading of the file, typed and as written.
+struct Loaded {
+    config: Arc<Config>,
+    raw: Arc<Raw>,
+}
+
+fn load() -> Loaded {
     let raw: Raw = std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
     // A field of the wrong type means the defaults for `Config`; extensions still read their own keys.
     let config = serde_json::from_value(raw.clone().into()).unwrap_or_default();
-    (Arc::new(config), Arc::new(raw))
+    Loaded { config: Arc::new(config), raw: Arc::new(raw) }
 }
 
 pub fn path() -> PathBuf {

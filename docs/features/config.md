@@ -16,10 +16,13 @@ missing file, a missing field, or a file that is not valid JSON means the defaul
 | `hotkey` | `"ctrl+alt+space"` | The global shortcut that shows and hides the launcher.         |
 | `theme`  | `"dark"`           | `"dark"`, `"light"`, or `"system"` to follow macOS appearance. |
 | `hotkeys`| `{}`               | Shortcuts that open a search; see [Keys](keys.md#shortcuts-for-searches). |
+| `size`   | `"default"`        | `"large"` draws the window and its text 10% larger, `"larger"` 20%. |
+| `keep_query_seconds` | `0`    | Reopening within this many seconds keeps the last search and its results; `0` always opens on an empty search. |
 
 Changes apply as soon as the file is saved, without a restart: the launcher
 registers the new hotkey and releases the old one, and the next frame draws the
-new theme. A hotkey that cannot be registered, because it does not parse or
+new theme. A new `size` applies the next time the launcher opens, so the window
+and its text always grow together. A hotkey that cannot be registered, because it does not parse or
 another app holds it, shows an error in the status bar and leaves the launcher
 without a hotkey until the file is fixed; the menu bar item still opens it.
 

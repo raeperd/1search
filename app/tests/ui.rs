@@ -150,3 +150,41 @@ fn a_search_hotkey_opens_its_search_and_closes_it_again() {
     launcher.send("hotkey ctrl+alt+shift+9");
     launcher.wait_for("the launcher to hide", |s| !s.visible);
 }
+
+#[test]
+fn size_scales_the_launcher() {
+    let mut launcher = Launcher::start_with_config(r#"{ "size": "larger" }"#);
+    launcher.send("toggle");
+    launcher.wait_for("the larger size", |s| s.visible && s.scale == 1.2);
+    // A new size applies the next time the launcher opens, so window and text stay in step.
+    // The hotkey change shows when the new file is loaded.
+    launcher.write_config(r#"{ "size": "large", "hotkey": "ctrl+alt+shift+space" }"#);
+    launcher.wait_for("the new config", |s| s.hotkey.as_deref() == Some("ctrl+alt+shift+space"));
+    launcher.send("toggle");
+    launcher.send("toggle");
+    launcher.wait_for("the large size", |s| s.visible && s.scale == 1.1);
+}
+
+#[test]
+fn reopening_starts_from_an_empty_search_by_default() {
+    let mut launcher = Launcher::start();
+    launcher.send("toggle");
+    launcher.type_text("calc");
+    launcher.listed("Calculator");
+    launcher.send("toggle");
+    launcher.send("toggle");
+    launcher.wait_for("an empty search", |s| s.visible && s.query.is_empty());
+}
+
+#[test]
+fn reopening_soon_keeps_the_last_search_when_configured() {
+    let mut launcher = Launcher::start_with_config(r#"{ "keep_query_seconds": 60 }"#);
+    launcher.send("toggle");
+    launcher.type_text("calc");
+    launcher.listed("Calculator");
+    launcher.send("toggle");
+    launcher.send("toggle");
+    let snapshot = launcher.wait_for("the launcher to show", |s| s.visible);
+    assert_eq!(snapshot.query, "calc");
+    assert_eq!(snapshot.titles(), ["Calculator"]);
+}

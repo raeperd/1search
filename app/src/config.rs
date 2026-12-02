@@ -28,6 +28,10 @@ pub struct Config {
     pub favorites: Vec<String>,
     /// Global shortcuts that open the launcher with a search typed, from accelerator to text.
     pub hotkeys: BTreeMap<String, String>,
+    /// How big the launcher window and its text are.
+    pub size: Size,
+    /// Reopening within this many seconds of closing keeps the last search; 0 always starts empty.
+    pub keep_query_seconds: u64,
 }
 
 impl Default for Config {
@@ -41,6 +45,8 @@ impl Default for Config {
             hidden: Vec::new(),
             favorites: Vec::new(),
             hotkeys: BTreeMap::new(),
+            size: Size::Default,
+            keep_query_seconds: 0,
         }
     }
 }
@@ -51,6 +57,24 @@ pub enum Theme {
     Dark,
     Light,
     System,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Size {
+    Default,
+    Large,
+    Larger,
+}
+
+impl Size {
+    pub fn scale(self) -> f32 {
+        match self {
+            Size::Default => 1.,
+            Size::Large => 1.1,
+            Size::Larger => 1.2,
+        }
+    }
 }
 
 pub fn current() -> Arc<Config> {

@@ -38,6 +38,8 @@ pub struct Snapshot {
     pub actions_hint: bool,
     /// The registered search hotkeys' accelerators.
     pub hotkeys: Vec<String>,
+    /// The window and text scale from the config's `size`, as of the last show.
+    pub scale: f32,
 }
 
 #[derive(Deserialize, Debug)]

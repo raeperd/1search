@@ -47,6 +47,14 @@ While the app runs, three more:
 - **Restart** quits it, waits up to five seconds, and opens it again. An app that does not quit in time is not reopened.
 - **Force Quit** ends it at once.
 
+Then the actions that change what search shows:
+
+- **Add to Favorites**, or on a favorite **Remove from Favorites**, **Move Favorite Up** and **Move Favorite Down**. These edit `favorites` in the config file.
+- **Hide from Search** adds the app to `hidden` in the config file.
+- **Reset Ranking**, only when something was learned for the app, forgets its opens and picks.
+
+Edits to the config file keep its other fields in their order; the file is saved again as indented JSON. The next search shows the change.
+
 ## Settings
 
 Four fields in `~/.1search/config.json` shape the app results. Changes apply from the next search.

@@ -31,10 +31,15 @@ pub struct App {
     /// How well the latest search matched, with the usage bonus; 0 for a suggestion.
     pub score: f64,
     bundle: Bundle,
+    /// Whether the config lists the app among its favorites.
+    favorite: bool,
+    /// Whether any opens or picks are remembered for the app.
+    learned: bool,
 }
 
 impl App {
-    /// Show in Finder, Copy Path, Copy Bundle Identifier, and Quit, Restart and Force Quit while it runs.
+    /// Show in Finder, Copy Path, Copy Bundle Identifier; Quit, Restart and Force Quit while it runs;
+    /// then the favorite actions, Hide from Search, and Reset Ranking once something was learned.
     /// Actions that only `Apps::open` can do are encoded as `<verb>:<path>` in an `Action::Open`.
     pub fn actions(&self) -> Vec<RowAction> {
         let action = |title: &str, action| RowAction { title: title.to_string(), action };
@@ -49,6 +54,18 @@ impl App {
             for (title, verb) in [("Quit", "quit"), ("Restart", "restart"), ("Force Quit", "force-quit")] {
                 actions.push(action(title, Action::Open(format!("{verb}:{}", self.path))));
             }
+        }
+        let more: &[(&str, &str)] = match self.favorite {
+            false => &[("Add to Favorites", "favorite")],
+            true => &[
+                ("Remove from Favorites", "unfavorite"),
+                ("Move Favorite Up", "favorite-up"),
+                ("Move Favorite Down", "favorite-down"),
+            ],
+        };
+        let reset: &[(&str, &str)] = if self.learned { &[("Reset Ranking", "reset")] } else { &[] };
+        for (title, verb) in more.iter().chain(&[("Hide from Search", "hide")]).chain(reset) {
+            actions.push(action(title, Action::Open(format!("{verb}:{}", self.path))));
         }
         actions
     }
@@ -137,7 +154,7 @@ impl Apps {
         let picked: Vec<&HashMap<String, Usage>> =
             state.picks.iter().filter(|(text, _)| text.starts_with(&needle)).map(|(_, picks)| picks).collect();
         let mut ranked: Vec<(f64, App)> = self
-            .list(&config::current())
+            .list(&config::current(), &state)
             .into_iter()
             .filter_map(|app| {
                 let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
@@ -163,10 +180,10 @@ impl Apps {
         let config = config::current();
         let favorites = &config.favorites;
         let (mut favored, mut used): (Vec<App>, Vec<App>) = self
-            .list(&config)
+            .list(&config, &state)
             .into_iter()
             .filter(|app| favorites.contains(&app.name) || state.usage.contains_key(&app.path))
-            .partition(|app| favorites.contains(&app.name));
+            .partition(|app| app.favorite);
         favored.sort_by_key(|app| favorites.iter().position(|name| *name == app.name));
         used.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
         favored.extend(used);
@@ -189,6 +206,38 @@ impl Apps {
                 if app.isTerminated() {
                     _ = std::process::Command::new("open").arg(path).status();
                 }
+            }
+            Some(("favorite", path)) => {
+                let mut favorites = config::current().favorites.clone();
+                favorites.push(app_name(Path::new(path)));
+                config::set("favorites", favorites);
+            }
+            Some(("unfavorite", path)) => {
+                let mut favorites = config::current().favorites.clone();
+                favorites.retain(|name| *name != app_name(Path::new(path)));
+                config::set("favorites", favorites);
+            }
+            Some((verb @ ("favorite-up" | "favorite-down"), path)) => {
+                let mut favorites = config::current().favorites.clone();
+                let Some(at) = favorites.iter().position(|name| *name == app_name(Path::new(path))) else { return };
+                let to = if verb == "favorite-up" { at.saturating_sub(1) } else { (at + 1).min(favorites.len() - 1) };
+                favorites.swap(at, to);
+                config::set("favorites", favorites);
+            }
+            Some(("hide", path)) => {
+                let mut hidden = config::current().hidden.clone();
+                hidden.push(app_name(Path::new(path)));
+                config::set("hidden", hidden);
+            }
+            Some(("reset", path)) => {
+                let mut state = self.state.lock().unwrap();
+                state.usage.remove(path);
+                for picks in state.picks.values_mut() {
+                    picks.remove(path);
+                }
+                state.picks.retain(|_, picks| !picks.is_empty());
+                _ = std::fs::write(&self.picks_file, serde_json::to_vec(&state.picks).unwrap());
+                _ = std::fs::write(&self.usage_file, serde_json::to_vec(&state.usage).unwrap());
             }
             _ => {
                 _ = std::process::Command::new("open").arg(target).status();
@@ -214,7 +263,7 @@ impl Apps {
     }
 
     /// An app reachable through two scopes, or through a link, is listed once, under the first path found.
-    fn list(&self, config: &Config) -> Vec<App> {
+    fn list(&self, config: &Config, state: &State) -> Vec<App> {
         let configured = config.app_dirs.iter().map(|dir| match dir.strip_prefix("~/") {
             Some(inside) => self.home.join(inside),
             None => PathBuf::from(dir),
@@ -240,8 +289,7 @@ impl Apps {
             .into_iter()
             .filter(|path| std::fs::canonicalize(path).is_ok_and(|real| seen.insert(real)))
             .filter_map(|path| {
-                // macOS stores Hangul file names decomposed (NFD); the search text is composed.
-                let name: String = path.file_stem().unwrap_or_default().to_string_lossy().nfc().collect();
+                let name = app_name(&path);
                 if config.hidden.contains(&name) {
                     return None;
                 }
@@ -255,10 +303,19 @@ impl Apps {
                     }
                 };
                 let alias = config.aliases.get(&name).cloned();
-                Some(App { name, path: path.to_string_lossy().into_owned(), alias, score: 0., bundle })
+                let path = path.to_string_lossy().into_owned();
+                let learned =
+                    state.usage.contains_key(&path) || state.picks.values().any(|picks| picks.contains_key(&path));
+                Some(App { favorite: config.favorites.contains(&name), name, path, alias, score: 0., bundle, learned })
             })
             .collect()
     }
+}
+
+/// The file name without `.app`, by which the config names apps.
+fn app_name(path: &Path) -> String {
+    // macOS stores Hangul file names decomposed (NFD); the search text is composed.
+    path.file_stem().unwrap_or_default().to_string_lossy().nfc().collect()
 }
 
 /// The running app whose bundle is at `path`, following links; AppKit reports real paths.

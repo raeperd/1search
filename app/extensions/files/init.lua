@@ -55,8 +55,10 @@ return {
     if keyword then
       return q == "" and {} or find(q, 20, ctx)
     end
-    -- In an ordinary search, files sit under named entries: a few, and only once the text says enough.
-    if utf8.len(q) < 3 then
+    -- In an ordinary search, files show only when the config turns them on, and then sit under
+    -- named entries: a few, and only once the text says enough.
+    local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
+    if not (ok and type(config) == "table" and config.files_in_launcher == true) or utf8.len(q) < 3 then
       return {}
     end
     local rows = find(q, 5, ctx)

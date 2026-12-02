@@ -1,8 +1,17 @@
-// The Lua side of the macOS calls in `mac.rs`: `onesearch.window` and `onesearch.mac`.
+// The Lua side of the macOS calls in `mac.rs`: `onesearch.window`, `onesearch.paste`,
+// `onesearch.dictionary` and `onesearch.mac`.
+
+use std::sync::OnceLock;
 
 use mlua::{Lua, Table};
+use smol::channel::Sender;
+
+use crate::Event;
 
 use crate::mac::{self, Frame};
+
+/// Set once the engine starts, so `paste` can ask the UI to hide the launcher.
+pub static EVENTS: OnceLock<Sender<Event>> = OnceLock::new();
 
 pub fn install(lua: &Lua, api: &Table) -> mlua::Result<()> {
     let window = lua.create_table()?;
@@ -45,6 +54,20 @@ pub fn install(lua: &Lua, api: &Table) -> mlua::Result<()> {
     )?;
     window.set("focus", lua.create_function(|_, id: u32| Ok(mac::focus(id)))?)?;
     api.set("window", window)?;
+
+    api.set(
+        "paste",
+        lua.create_function(|_, text: String| {
+            if let Some(events) = EVENTS.get() {
+                _ = events.send_blocking(Event::Hide);
+            }
+            mac::paste(&text);
+            Ok(())
+        })?,
+    )?;
+    let dictionary = lua.create_table()?;
+    dictionary.set("define", lua.create_function(|_, word: String| Ok(mac::define(&word)))?)?;
+    api.set("dictionary", dictionary)?;
 
     let mac_table = lua.create_table()?;
     mac_table.set("trusted", lua.create_function(|_, ()| Ok(mac::trusted()))?)?;

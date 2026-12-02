@@ -89,6 +89,7 @@ pub struct Engine {
 
 impl Engine {
     pub fn start(events: Sender<Event>) -> Arc<Self> {
+        _ = crate::native_api::EVENTS.set(events.clone());
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = std::env::var_os("NATIVECAST_EXTENSIONS_DIR")
             .map(PathBuf::from)

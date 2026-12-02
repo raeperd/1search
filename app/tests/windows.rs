@@ -1,0 +1,104 @@
+// The bundled window management extension. Run with scripts/test-e2e.sh windows.
+// Opens its own TextEdit document, moves only that window, and reads frames back through System Events.
+
+mod support;
+
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use support::*;
+
+type Frame = (i64, i64, i64, i64);
+
+#[test]
+fn commands_are_listed_by_name_and_word_prefix() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("windows");
+    launcher.type_text("half");
+    let rows = launcher.results("half").rows;
+    let titles: Vec<_> = rows.iter().filter(|row| row.source == "windows").map(|row| (row.title.as_str(), row.subtitle.as_str())).collect();
+    assert_eq!(
+        titles,
+        [("Left Half", "Window"), ("Right Half", "Window"), ("Top Half", "Window"), ("Bottom Half", "Window"), ("Center Half", "Window")]
+    );
+}
+
+#[test]
+fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
+    let file = std::env::temp_dir().join(format!("1search-windows-{}.txt", std::process::id()));
+    std::fs::write(&file, "window test").unwrap();
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("windows");
+    Command::new("open").args(["-a", "TextEdit"]).arg(&file).status().unwrap();
+    let title = file.file_name().unwrap().to_str().unwrap().to_string();
+    wait_until("the TextEdit window", || front_app().contains("TextEdit.app") && frame(&title).is_some());
+    let original = (120, 140, 500, 400);
+    osascript(&format!(
+        r#"tell application "System Events" to tell process "TextEdit" to tell window "{title}"
+             set position to {{120, 140}}
+             set size to {{500, 400}}
+           end tell"#
+    ));
+    wait_until("the starting frame", || frame(&title) == Some(original));
+
+    let (x, y, w, h) = usable_area((120, 140));
+    run(&mut launcher, "left half", "Left Half");
+    wait_until("the left half", || frame(&title) == Some((x, y, (w as f64 / 2.0).round() as i64, h)));
+    run(&mut launcher, "restore window", "Restore Window");
+    wait_until("the original frame", || frame(&title) == Some(original));
+
+    osascript(&format!(r#"tell application "TextEdit" to close (every document whose path is "{}") saving no"#, file.display()));
+    _ = std::fs::remove_file(&file);
+}
+
+/// Types `query` and presses Enter on the first row, which must be `title`.
+fn run(launcher: &mut Launcher, query: &str, title: &str) {
+    launcher.type_text(query);
+    assert_eq!(launcher.results(query).titles().first(), Some(&title));
+    launcher.send("enter");
+}
+
+fn wait_until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The TextEdit window's position and size, or None while it has not opened.
+fn frame(title: &str) -> Option<Frame> {
+    let out = osascript(&format!(
+        r#"tell application "System Events" to tell process "TextEdit" to tell window "{title}"
+             set {{x, y}} to position
+             set {{w, h}} to size
+             return (x as text) & " " & y & " " & w & " " & h
+           end tell"#
+    ));
+    let v: Vec<i64> = out.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+    (v.len() == 4).then(|| (v[0], v[1], v[2], v[3]))
+}
+
+/// The visible frame of the display containing `point`, flipped to a top-left origin, as AppKit reports it.
+fn usable_area(point: (i64, i64)) -> Frame {
+    let out = osascript_js(
+        r#"ObjC.import('AppKit');
+           const screens = $.NSScreen.screens.js, top = screens[0].frame.size.height;
+           screens.map(s => [s.frame, s.visibleFrame].map(r =>
+             [r.origin.x, top - r.origin.y - r.size.height, r.size.width, r.size.height].join(' ')).join(' ')).join('\n')"#,
+    );
+    out.lines()
+        .map(|line| line.split_whitespace().map(|n| n.parse::<f64>().unwrap().round() as i64).collect::<Vec<_>>())
+        .find(|v| (v[0]..v[0] + v[2]).contains(&point.0) && (v[1]..v[1] + v[3]).contains(&point.1))
+        .map(|v| (v[4], v[5], v[6], v[7]))
+        .unwrap()
+}
+
+fn osascript(script: &str) -> String {
+    String::from_utf8(Command::new("osascript").args(["-e", script]).output().unwrap().stdout).unwrap()
+}
+
+fn osascript_js(script: &str) -> String {
+    String::from_utf8(Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap().stdout).unwrap()
+}

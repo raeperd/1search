@@ -3,6 +3,17 @@
 // calls `fill`.
 //
 // A token is `{kind key="value" ... | raw}`. One this file cannot read stays as written.
+//
+// | Token                      | Gives                                                         |
+// | -------------------------- | ------------------------------------------------------------- |
+// | `{argument}`, `{query}`    | A value from the caller; every one without a name is the same |
+// | `{argument name="who"}`    | The same, as an argument of its own with a name to show       |
+// | `{argument default="all"}` | `all` when the caller gave no value                           |
+// | `{clipboard}`              | The clipboard's text                                          |
+// | `{date}`, `{time}`         | Now, as `2026-12-02` and `14:05`                              |
+// | `{date format="dd MMMM"}`  | Now in a pattern of `yyyy`, `MM`, `MMMM`, `dd`, `EEEE`, `HH`  |
+// |                            | and `mm`, or in a `strftime` format when it has a `%`         |
+// | `{cursor}`                 | Nothing                                                       |
 
 use std::ffi::CString;
 

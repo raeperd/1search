@@ -3,7 +3,7 @@
 Type a calculation and the answer shows as a row: the title is the result and the subtitle is the
 expression, tidied up. Enter copies the result. There is no keyword. Text that is not a
 calculation, such as `calendar` or `1password`, shows no calculator row, and neither does a lone
-number or constant like `42` or `pi`.
+number or constant like `42` or `pi`. A lone 9- or 10-digit number is read as Unix time.
 
 The extension ships in `app/extensions/calculator`. It parses the text itself; nothing you type is
 run as Lua.
@@ -57,6 +57,35 @@ set `rates_url` in `<onesearch.dir>/config.json`:
 ```json
 { "rates_url": "https://example.com/latest.json" }
 ```
+
+## Dates
+
+Dates use the Mac's time zone. A date can be `today`, `tomorrow`, `yesterday`, `2026-03-01`,
+`25 dec`, `dec 25` or `25 december 2027`.
+
+| You type                                   | You get                       |
+| ------------------------------------------ | ----------------------------- |
+| `today + 3 weeks`                          | Wednesday, 23 December 2026   |
+| `2026-01-31 + 1 month - 2 days`            | Shifts by day, week, month or year |
+| `days until 25 dec`                        | 23 days                       |
+| `days between 2026-01-01 and 2026-03-01`   | 59 days                       |
+| `1767225600`                               | The date and time it stands for |
+| `unix now`                                 | The current Unix time         |
+
+A date without a year in `days until` is the next one: after 25 December, `days until 25 dec`
+counts to next year's.
+
+## Time zones
+
+`time in tokyo` shows the time there; `3pm seoul in new york` converts a time of today from one
+place to another. A time can be `3pm`, `3:30 pm` or `15:00`.
+
+About 70 cities are known, from Tokyo, Seoul and Sydney to London, New York and São Paulo
+(typed `sao paulo`). For a city, the system's `date` command converts the time, so daylight-saving
+time is applied. Zone abbreviations are fixed offsets that ignore daylight saving: `utc`, `gmt`,
+`wet`, `cet`, `cest`, `eet`, `eest`, `msk`, `ist`, `sgt`, `hkt`, `kst`, `jst`, `aest`, `aedt`,
+`nzst`, `nzdt`, `est`, `edt`, `cst` (US Central), `cdt`, `mst`, `mdt`, `pst` and `pdt`. So
+`time in est` is UTC-5 even in summer.
 
 ## Results
 

@@ -1,4 +1,4 @@
--- Answers arithmetic, percent phrases, unit and currency conversions as you type.
+-- Answers arithmetic, percent phrases, unit and currency conversions, dates and time zones as you type.
 -- Text that is not a calculation returns nothing, so app searches stay untouched.
 
 local units = {
@@ -22,6 +22,8 @@ local from_kelvin = {
 }
 
 local currency = require("currency")
+local dates = require("dates")
+local timezones = require("timezones")
 
 local constants = { pi = math.pi, e = math.exp(1) }
 
@@ -214,8 +216,10 @@ return {
   search = function(q)
     local result, expression, unit = calculate(q)
     if not result then
-      local money, subtitle = currency(q, amount)
-      if money then return { { title = money, subtitle = subtitle, copy = money, score = 150 } } end
+      local answer, subtitle = dates(q)
+      if not answer then answer, subtitle = timezones(q) end
+      if not answer then answer, subtitle = currency(q, amount) end
+      if answer then return { { title = answer, subtitle = subtitle, copy = answer, score = 150 } } end
     end
     if not result or result ~= result or result == math.huge or result == -math.huge then return {} end
     local answer = string.format("%.10g", result):gsub("^%-0$", "0")

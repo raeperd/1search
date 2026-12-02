@@ -116,3 +116,64 @@ fn stored_rates_are_used_when_the_fetch_fails() {
     launcher.type_text("₩14000 to usd");
     assert_eq!(calculator_rows(&launcher.listed("10.00 USD")), [("10.00 USD", "14000 KRW to USD · rates 3 days old")]);
 }
+
+/// The output of a shell command, with runs of spaces collapsed, for answers `date` can check.
+fn sh(command: &str) -> String {
+    let output = std::process::Command::new("/bin/sh").args(["-c", command]).output().unwrap();
+    String::from_utf8(output.stdout).unwrap().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Types `query` and returns the calculator row's (title, subtitle).
+fn answer(launcher: &mut Launcher, query: &str) -> (String, String) {
+    launcher.type_text(query);
+    let snapshot = launcher.results(query);
+    let (title, subtitle) = calculator_rows(&snapshot)[0];
+    (title.to_string(), subtitle.to_string())
+}
+
+#[test]
+fn dates_are_shifted_and_counted() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("calculator");
+    let in_three_weeks = sh("date -v+3w '+%A, %e %B %Y'");
+    assert_eq!(answer(&mut launcher, "today + 3 weeks"), (in_three_weeks, "today + 3 weeks".to_string()));
+    let (days, _) = answer(&mut launcher, "days between 2026-01-01 and 2026-03-01");
+    assert_eq!(days, "59 days");
+    // Christmas this year, or next year once it has passed.
+    let until_christmas = sh(r#"y=$(date +%Y); noon() { date -j -f '%Y-%m-%d %H:%M' "$1 12:00" +%s; }
+        d=$(( ($(noon $y-12-25) - $(noon $(date +%Y-%m-%d))) / 86400 ))
+        [ $d -lt 0 ] && d=$(( ($(noon $((y+1))-12-25) - $(noon $(date +%Y-%m-%d))) / 86400 ))
+        [ $d -eq 1 ] && echo "1 day" || echo "$d days""#);
+    assert_eq!(answer(&mut launcher, "days until 25 dec").0, until_christmas);
+}
+
+#[test]
+fn unix_time_is_shown_as_a_date_and_now() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("calculator");
+    assert_eq!(
+        answer(&mut launcher, "1767225600"),
+        (sh("date -r 1767225600 '+%A, %e %B %Y %H:%M'"), "Unix time 1767225600 · 2026-01-01 00:00 UTC".to_string())
+    );
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let (title, _) = answer(&mut launcher, "unix now");
+    assert!(title.parse::<u64>().unwrap().abs_diff(now) < 10, "{title}");
+}
+
+#[test]
+fn times_are_shown_in_other_time_zones() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("calculator");
+    let tokyo = || sh("TZ=Asia/Tokyo date +%H:%M");
+    let before = tokyo();
+    let (title, subtitle) = answer(&mut launcher, "time in tokyo");
+    assert!([before, tokyo()].contains(&title), "{title}");
+    assert!(subtitle.starts_with("Time in Tokyo · "), "{subtitle}");
+    let new_york = sh("TZ=America/New_York date -r $(TZ=Asia/Seoul date -j -f %H:%M:%S 15:00:00 +%s) +%H:%M");
+    let (title, subtitle) = answer(&mut launcher, "3pm seoul in new york");
+    assert_eq!(title, new_york);
+    assert!(subtitle.starts_with("3pm Seoul in New York · "), "{subtitle}");
+    let (title, subtitle) = answer(&mut launcher, "time in est");
+    assert_eq!(title, sh("TZ=Etc/GMT+5 date +%H:%M"));
+    assert!(subtitle.starts_with("Time in EST · "), "{subtitle}");
+}

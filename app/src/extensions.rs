@@ -624,6 +624,7 @@ fn install_api(
             Ok(status.success())
         })?,
     )?;
+    crate::native_api::install(lua, &api)?;
     lua.globals().set("onesearch", api)
 }
 

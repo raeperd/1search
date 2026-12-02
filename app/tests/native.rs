@@ -1,0 +1,98 @@
+mod support;
+use support::*;
+
+use std::path::Path;
+use std::process::{Child, Command};
+use std::time::{Duration, Instant};
+
+/// A window in an app of its own: osascript running AppKit through JavaScript, with a
+/// text view. Dropping it kills the process, so a test never touches the user's windows.
+struct TestWindow(Child);
+
+impl TestWindow {
+    fn open(dir: &Path, title: &str) -> Self {
+        let script = dir.join("window.js");
+        std::fs::write(&script, WINDOW_JS).unwrap();
+        let child = Command::new("osascript").args(["-l", "JavaScript"]).arg(&script).arg(title).spawn().unwrap();
+        let window = Self(child);
+        wait_until("the test window to be in front", || front_pid() == window.0.id());
+        window
+    }
+}
+
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        _ = self.0.kill();
+        _ = self.0.wait();
+    }
+}
+
+const WINDOW_JS: &str = r#"ObjC.import('Cocoa');
+function run(argv) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    $.NSMakeRect(200, 200, 400, 300), 15, $.NSBackingStoreBuffered, false);
+  window.title = argv[0];
+  const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0, 0, 400, 300));
+  window.contentView = text;
+  window.makeKeyAndOrderFront(null);
+  window.makeFirstResponder(text);
+  app.activateIgnoringOtherApps(true);
+  app.run;
+}"#;
+
+fn front_pid() -> u32 {
+    let asn = String::from_utf8(Command::new("lsappinfo").arg("front").output().unwrap().stdout).unwrap();
+    let info = Command::new("lsappinfo").args(["info", "-only", "pid", asn.trim()]).output().unwrap().stdout;
+    String::from_utf8(info).unwrap().trim().rsplit('=').next().unwrap().parse().unwrap_or(0)
+}
+
+fn wait_until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Installs an extension whose row runs `body`, picks it, and returns what `body` wrote to `out`.
+fn run(launcher: &mut Launcher, body: &str) -> String {
+    let out = launcher.home.join("out");
+    launcher.install(
+        "native.lua",
+        &format!(
+            r#"local function write(text) local f = io.open("{}", "w") f:write(text) f:close() end
+            return {{ keyword = "native", search = function()
+                return {{ {{ title = "go", run = function() {body} end }} }}
+            end }}"#,
+            out.display()
+        ),
+    );
+    launcher.send("toggle");
+    launcher.type_text("native go");
+    launcher.listed("go");
+    launcher.send("enter");
+    launcher.wait_for("the run callback to write", |_| out.exists());
+    std::fs::read_to_string(out).unwrap()
+}
+
+#[test]
+fn set_frame_moves_the_frontmost_window_inside_its_screen() {
+    let mut launcher = Launcher::start();
+    let _window = TestWindow::open(&launcher.home, "native-frame");
+    let written = run(
+        &mut launcher,
+        r#"
+        assert(onesearch.mac.trusted(), "no Accessibility permission")
+        local s = onesearch.window.screen()
+        local moved = onesearch.window.set_frame(s.x + 40, s.y + 30, 500, 360)
+        local w = onesearch.window.frontmost()
+        write(string.format("%s|%s|%s|%g %g %g %g|%d", w.app, w.title, tostring(moved),
+            w.x - s.x, w.y - s.y, w.w, w.h, #onesearch.window.screens()))
+        "#,
+    );
+    let fields: Vec<&str> = written.split('|').collect();
+    assert_eq!(fields[..4], ["osascript", "native-frame", "true", "40 30 500 360"], "{written}");
+    assert!(fields[4].parse::<u32>().unwrap() >= 1, "{written}");
+}

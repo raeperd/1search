@@ -5,6 +5,8 @@ mod apps;
 mod clipboard_history;
 mod config;
 mod extensions;
+mod mac;
+mod native_api;
 
 use std::cell::Cell;
 use std::collections::HashMap;

@@ -19,15 +19,6 @@ local function run(command, dir, args)
   end
 end
 
--- The score and the arguments: the whole name followed by arguments counts as an exact match.
-local function rank(name, q)
-  local lname, lq = name:lower(), q:lower()
-  if lq:sub(1, #lname + 1) == lname .. " " then
-    return 100, q:sub(#lname + 2)
-  end
-  return onesearch.match(q, name), ""
-end
-
 return {
   search = function(q)
     local shell = q:match("^>%s*(.*)$")
@@ -46,7 +37,11 @@ return {
     end
     local rows = {}
     for _, cmd in ipairs(onesearch.json.decode(file).commands or {}) do
-      local score, rest = rank(cmd.name, q)
+      -- The whole name followed by arguments counts as an exact match.
+      local score, rest = onesearch.match(q, cmd.name), ""
+      if q:lower():sub(1, #cmd.name + 1) == cmd.name:lower() .. " " then
+        score, rest = 100, q:sub(#cmd.name + 2)
+      end
       if score then
         local args = {}
         for arg in rest:gmatch("%S+") do

@@ -1,14 +1,6 @@
 -- Apple Shortcuts: the shortcuts from the Shortcuts app, run with Enter.
 local names, read_at = {}, nil
 
-local function row(name)
-  return {
-    title = name,
-    subtitle = "Shortcut",
-    run = function() onesearch.exec("/usr/bin/shortcuts", { "run", name }) end,
-  }
-end
-
 return {
   keyword = "shortcut",
   search = function(q)
@@ -25,22 +17,29 @@ return {
     if q ~= "" and select(2, q:gsub("[^\128-\191]", "")) < 2 then
       return {}
     end
-    -- Empty text matches every name as a prefix.
-    local rows = {}
-    for _, name in ipairs(names) do
+    -- Empty text matches every name as a prefix. Equal scores keep library order.
+    local found = {}
+    for i, name in ipairs(names) do
       local score = onesearch.match(q, name)
       if score then
-        rows[#rows + 1] = row(name)
-        rows[#rows].score = score
+        found[#found + 1] = { name = name, score = score, order = i }
       end
     end
-    -- The best 8, in library order among equal scores.
-    for i, found in ipairs(rows) do
-      found.order = i
-    end
-    table.sort(rows, function(a, b)
+    table.sort(found, function(a, b)
       return a.score > b.score or a.score == b.score and a.order < b.order
     end)
-    return q == "" and rows or { table.unpack(rows, 1, math.min(#rows, 8)) }
+    local rows = {}
+    for _, shortcut in ipairs(found) do
+      if q ~= "" and #rows == 8 then
+        break
+      end
+      rows[#rows + 1] = {
+        title = shortcut.name,
+        subtitle = "Shortcut",
+        score = shortcut.score,
+        run = function() onesearch.exec("/usr/bin/shortcuts", { "run", shortcut.name }) end,
+      }
+    end
+    return rows
   end,
 }

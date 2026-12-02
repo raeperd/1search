@@ -62,7 +62,6 @@ pub enum Icon {
 }
 
 /// A loaded extension, as `snapshot` lists it.
-#[derive(serde::Serialize)]
 pub struct Loaded {
     pub name: String,
     /// Ships with the app, rather than a user extension.

@@ -9,8 +9,8 @@ fn every_bundled_extension_loads_without_an_error() {
     let mut launcher = Launcher::start_with_every_bundled();
     // The status line keeps only the last message, so each extension is loaded once more, as a
     // user extension of the same name, where a load error would show.
-    for name in bundled_names() {
-        launcher.install_bundled(&name);
+    for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/extensions")).unwrap() {
+        launcher.install_bundled(entry.unwrap().file_name().to_str().unwrap());
     }
 }
 
@@ -76,14 +76,4 @@ fn an_ordinary_search_finishes_within_a_second() {
         launcher.results(query);
         assert!(started.elapsed() < Duration::from_secs(1), "{query} took {:?}", started.elapsed());
     }
-}
-
-fn bundled_names() -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/extensions"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|name| !name.starts_with('.'))
-        .collect();
-    names.sort();
-    names
 }

@@ -18,6 +18,7 @@ return {
     if not url then
       return {}
     end
-    return { { title = "Open in Browser", subtitle = url, url = url } }
+    -- A direct answer to the typed text ranks above every name match.
+    return { { title = "Open in Browser", subtitle = url, url = url, score = 150 } }
   end,
 }

@@ -11,7 +11,7 @@ local function has_argument(link)
 end
 
 -- The row that opens `link` with `argument` filled in.
-local function row(title, link, argument)
+local function row(title, link, argument, score)
   local is_file = link:match("^[~/]") ~= nil
   local function value(text)
     return is_file and text or onesearch.url.encode(text)
@@ -27,12 +27,12 @@ local function row(title, link, argument)
   end)
   if is_file then
     target = target:gsub("^~", os.getenv("HOME"))
-    return { title = title, subtitle = target, run = function() onesearch.open(target) end }
+    return { title = title, subtitle = target, score = score, run = function() onesearch.open(target) end }
   end
   if not target:match("^%a[%w+.-]*:") and target:match("^[%w-]+%.[%w.-]*%a") then
     target = "https://" .. target
   end
-  return { title = title, subtitle = target, url = target }
+  return { title = title, subtitle = target, url = target, score = score }
 end
 
 return {
@@ -50,28 +50,21 @@ return {
     end
 
     local lower = q:lower()
-    local by_name, by_word, fallbacks = {}, {}, {}
+    local rows = {}
     for _, quicklink in ipairs(quicklinks) do
       local name, link = quicklink.name, quicklink.link
       local key, takes_argument = name:lower(), has_argument(link)
+      local score = onesearch.match(q, name)
       -- The defaults are only offered as fallbacks.
       if not text then
       elseif takes_argument and lower:sub(1, #key + 1) == key .. " " then
-        table.insert(by_name, row(name, link, q:sub(#key + 2)))
-      elseif key:sub(1, #lower) == lower then
-        table.insert(by_name, row(name, link, ""))
-      elseif (" " .. key):find(" " .. lower, 1, true) then
-        table.insert(by_word, row(name, link, ""))
+        table.insert(rows, row(name, link, q:sub(#key + 2), 100))
+      elseif score then
+        table.insert(rows, row(name, link, "", score))
       end
       if takes_argument then
-        table.insert(fallbacks, row(string.format('Search %s for "%s"', name, q), link, q))
-      end
-    end
-
-    local rows = {}
-    for _, list in ipairs({ by_name, by_word, fallbacks }) do
-      for _, r in ipairs(list) do
-        table.insert(rows, r)
+        -- Below every quicklink found by name.
+        table.insert(rows, row(string.format('Search %s for "%s"', name, q), link, q, 0))
       end
     end
     return rows

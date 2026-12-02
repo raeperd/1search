@@ -1,14 +1,6 @@
 -- Apple Shortcuts: the shortcuts from the Shortcuts app, run with Enter.
 local names, read_at = {}, nil
 
-local function row(name)
-  return {
-    title = name,
-    subtitle = "Shortcut",
-    run = function() onesearch.exec("/usr/bin/shortcuts", { "run", name }) end,
-  }
-end
-
 return {
   keyword = "shortcut",
   search = function(q)
@@ -25,28 +17,28 @@ return {
     if q ~= "" and select(2, q:gsub("[^\128-\191]", "")) < 2 then
       return {}
     end
-    -- Name prefix, then word prefix, then anywhere. Empty text matches every name as a prefix.
-    local needle = q:lower()
-    local prefix, word, anywhere = {}, {}, {}
-    for _, name in ipairs(names) do
-      local hay = name:lower()
-      local at = hay:find(needle, 1, true)
-      if at == 1 then
-        table.insert(prefix, name)
-      elseif at and (" " .. hay):find(" " .. needle, 1, true) then
-        table.insert(word, name)
-      elseif at then
-        table.insert(anywhere, name)
+    -- Empty text matches every name as a prefix. Equal scores keep library order.
+    local found = {}
+    for i, name in ipairs(names) do
+      local score = onesearch.match(q, name)
+      if score then
+        found[#found + 1] = { name = name, score = score, order = i }
       end
     end
+    table.sort(found, function(a, b)
+      return a.score > b.score or a.score == b.score and a.order < b.order
+    end)
     local rows = {}
-    for _, tier in ipairs({ prefix, word, anywhere }) do
-      for _, name in ipairs(tier) do
-        if q ~= "" and #rows == 8 then
-          return rows
-        end
-        rows[#rows + 1] = row(name)
+    for _, shortcut in ipairs(found) do
+      if q ~= "" and #rows == 8 then
+        break
       end
+      rows[#rows + 1] = {
+        title = shortcut.name,
+        subtitle = "Shortcut",
+        score = shortcut.score,
+        run = function() onesearch.exec("/usr/bin/shortcuts", { "run", shortcut.name }) end,
+      }
     end
     return rows
   end,

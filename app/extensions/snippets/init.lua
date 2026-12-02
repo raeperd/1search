@@ -1,13 +1,14 @@
--- Snippets: text and Markdown files in <onesearch.dir>/snippets/. Enter copies the body with its
+-- Snippets: text and Markdown files in <onesearch.dir>/snippets/. Enter pastes the body with its
 -- placeholders filled in. The folder is read on every search, so edits apply at once.
 
 local keyword = "snip"
 local by_keyword = false
 
 -- Reads every snippet as { name, body }. A leading `---` block is front matter; its `name:` wins.
+-- `{snippet:<name>}` becomes that snippet's body, one level deep.
 local function read_snippets()
   local dir = onesearch.dir .. "/snippets"
-  local snippets = {}
+  local snippets, bodies = {}, {}
   for _, file in ipairs(onesearch.fs.list(dir)) do
     local stem = file:match("^(.+)%.txt$") or file:match("^(.+)%.md$")
     local text = stem and onesearch.fs.read(dir .. "/" .. file)
@@ -22,10 +23,30 @@ local function read_snippets()
         end
       end
       snippets[#snippets + 1] = { name = name, body = body }
+      bodies[name:lower()] = body
     end
+  end
+  for _, snippet in ipairs(snippets) do
+    snippet.body = snippet.body:gsub("{snippet:(.-)}", function(name) return bodies[name:lower()] end)
   end
   table.sort(snippets, function(a, b) return a.name:lower() < b.name:lower() end)
   return snippets
+end
+
+-- Puts `values` into the `{argument}` and `{argument name="..."}` placeholders in order; repeats of
+-- one name share a value. Returns the text and the names of the arguments left without a value.
+local function fill_arguments(body, values)
+  local count, named, missing = 0, {}, {}
+  local text = body:gsub("%b{}", function(token)
+    local name = token == "{argument}" and "argument" or token:match('^{argument%s+name="(.*)"}$')
+    if not name then return end
+    if token ~= "{argument}" and named[name] then return named[name] end
+    count = count + 1
+    if not values[count] then missing[#missing + 1] = name end
+    named[name] = values[count] or ""
+    return named[name]
+  end)
+  return text, missing
 end
 
 local function fill(body)
@@ -34,18 +55,31 @@ local function fill(body)
     if token == "{date}" then return os.date("%Y-%m-%d") end
     if token == "{time}" then return os.date("%H:%M") end
     if token == "{clipboard}" then return clipboard end
+    if token == "{cursor}" then return "" end
     local format = token:match('^{date%s+format="(.*)"}$')
     if format then return os.date(format) end
   end))
 end
 
-local function row(snippet, score, order)
+-- `typed` is the text after the snippet's name: one word per argument, the last taking the rest.
+local function row(snippet, typed, score, order)
+  local _, arguments = fill_arguments(snippet.body, {})
+  local values = {}
+  for word in typed:gmatch("%S+") do
+    if #values < #arguments then
+      values[#values + 1] = word
+    else
+      values[#values] = values[#values] .. " " .. word
+    end
+  end
+  local body, missing = fill_arguments(snippet.body, values)
   return {
-    title = snippet.name,
+    title = missing[1] and snippet.name .. " " .. missing[1] .. "…" or snippet.name,
     score = score,
     order = order,
-    subtitle = snippet.body:match("[^\r\n]*%S[^\r\n]*") or "",
-    run = function() onesearch.clipboard.write(fill(snippet.body)) end,
+    subtitle = body:match("[^\r\n]*%S[^\r\n]*") or "",
+    run = function() onesearch.paste(fill(body)) end,
+    actions = { { title = "Copy to Clipboard", run = function() onesearch.clipboard.write(fill(body)) end } },
   }
 end
 
@@ -61,10 +95,16 @@ return {
     if not by_keyword and utf8.len(text) < 2 then return {} end
     local results = {}
     for i, snippet in ipairs(read_snippets()) do
-      -- With the keyword, text in the body also finds a snippet, below every name match.
-      local score = onesearch.match(text, snippet.name)
-        or by_keyword and snippet.body:lower():find(text, 1, true) and 30
-      if score then results[#results + 1] = row(snippet, score, i) end
+      -- The name, a space and more text fills the snippet's arguments.
+      local prefix = snippet.name:lower() .. " "
+      if text:sub(1, #prefix) == prefix and #select(2, fill_arguments(snippet.body, {})) > 0 then
+        results[#results + 1] = row(snippet, q:sub(#prefix + 1), 100, i)
+      else
+        -- With the keyword, text in the body also finds a snippet, below every name match.
+        local score = onesearch.match(text, snippet.name)
+          or by_keyword and snippet.body:lower():find(text, 1, true) and 30
+        if score then results[#results + 1] = row(snippet, "", score, i) end
+      end
     end
     table.sort(results, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
     if by_keyword then return results end

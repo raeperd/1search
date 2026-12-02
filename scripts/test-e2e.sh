@@ -6,13 +6,7 @@
 # by every checkout. Compiling happens before taking the lock.
 set -eu
 cd "$(dirname "$0")/../app"
-if [ $# -gt 0 ]; then
-  target="--test $1"
-  shift
-else
-  target="--tests"
-fi
-# shellcheck disable=SC2086
-cargo test --no-run $target
-# shellcheck disable=SC2086
-exec lockf -k /tmp/1search-e2e.lock cargo test $target -- --test-threads=1 "$@"
+name=${1:-*}
+[ $# -gt 0 ] && shift
+cargo test --no-run --test "$name"
+exec lockf -k /tmp/1search-e2e.lock cargo test --test "$name" -- --test-threads=1 "$@"

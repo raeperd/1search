@@ -59,10 +59,10 @@ return { query = function(q) if q == "삼전" then return "삼성전자" end end
 
 `search(q, ctx)` returns a list of rows. Loading, a search and a query hook each get 5 seconds.
 
-| `ctx` field       | Meaning |
-|-------------------|---------|
+| `ctx` field | Meaning |
+| --- | --- |
 | `ctx.cancelled()` | True once a newer search starts; a cancelled search's rows are thrown away. |
-| `ctx.keyword`     | True when the extension's keyword was typed, alone or before the text, so `q` is the text after it. False on a plain search, where `q` is everything typed. |
+| `ctx.keyword` | True when the extension's keyword was typed, alone or before the text, so `q` is the text after it. False on a plain search, where `q` is the whole query. |
 
 ```lua
 return {
@@ -77,7 +77,8 @@ return {
 }
 ```
 
-An extension that lists everything for its keyword and only its best matches otherwise:
+An extension that answers any text after its keyword, and a plain search only from three
+characters on:
 
 ```lua
 local names = { "alpha", "beta", "gamma" }
@@ -86,7 +87,7 @@ return {
   search = function(q, ctx)
     local rows = {}
     for _, name in ipairs(names) do
-      if name:find(q, 1, true) and (ctx.keyword or #q >= 3) then rows[#rows + 1] = { title = name } end
+      if name:find(q, 1, true) and (ctx.keyword or utf8.len(q) >= 3) then rows[#rows + 1] = { title = name } end
     end
     return rows
   end,

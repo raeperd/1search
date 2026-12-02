@@ -1,7 +1,8 @@
 # Config file
 
 1search reads its settings from `~/.1search/config.json`, or from the file the
-`NATIVECAST_CONFIG_FILE` environment variable names. The file is optional: a
+`NATIVECAST_CONFIG_FILE` environment variable names. When only `NATIVECAST_DATA_DIR` is set, the
+file is `config.json` in that folder, with the rest of the data. The file is optional: a
 missing file, a missing field, or a file that is not valid JSON means the defaults.
 
 ```json

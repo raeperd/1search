@@ -213,3 +213,10 @@ pub fn path() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search/config.json"))
 }
+
+/// The folder 1search keeps its data in, `onesearch.dir` to extensions: `~/.1search`, or the folder NATIVECAST_DATA_DIR names.
+pub fn data_dir() -> PathBuf {
+    std::env::var_os("NATIVECAST_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search"))
+}

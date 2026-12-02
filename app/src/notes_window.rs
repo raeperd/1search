@@ -148,8 +148,7 @@ fn path(name: &str) -> PathBuf {
 }
 
 fn dir() -> PathBuf {
-    let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
-    std::env::var_os("NATIVECAST_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".1search")).join("notes")
+    config::data_dir().join("notes")
 }
 
 fn view(notes: &Notes, cx: &mut Cx<Notes>) -> El {

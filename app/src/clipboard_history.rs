@@ -21,6 +21,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
 use serde::{Deserialize, Serialize};
 
+use crate::config;
+
 const POLL: Duration = Duration::from_millis(500);
 const LIMIT: usize = 200;
 const LONGEST: usize = 32_000;
@@ -201,7 +203,7 @@ fn copied(pasteboard: &NSPasteboard) -> Option<Entry> {
     // FNV-1a, so the same image always gets the same file and stays one entry.
     let hash =
         bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3));
-    let file = data_dir().join("clipboard").join(format!("{hash:016x}.png"));
+    let file = config::data_dir().join("clipboard").join(format!("{hash:016x}.png"));
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, bytes).ok()?;
     let size = Size { width: image.pixelsWide(), height: image.pixelsHigh() };
@@ -262,22 +264,9 @@ fn save(entries: &[Entry]) -> std::io::Result<()> {
 
 /// `clipboard_history` in the config file, true unless it says false.
 fn enabled() -> bool {
-    let config = std::env::var_os("NATIVECAST_CONFIG_FILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search/config.json"));
-    std::fs::read(config)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|config| config.get("clipboard_history")?.as_bool())
-        .unwrap_or(true)
+    config::raw().get("clipboard_history").and_then(serde_json::Value::as_bool).unwrap_or(true)
 }
 
 fn path() -> PathBuf {
-    data_dir().join("clipboard.json")
-}
-
-fn data_dir() -> PathBuf {
-    std::env::var_os("NATIVECAST_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search"))
+    config::data_dir().join("clipboard.json")
 }

@@ -14,6 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::config::{self, Config};
 use crate::extensions::{Action, Icon, Row, RowAction};
+use crate::opener::{self, How};
 
 const MAX_RESULTS: usize = 8;
 // Three recent opens lift a mid-word match over an unused prefix match.
@@ -231,10 +232,10 @@ impl Apps {
     pub fn run(&self, verb: Verb, path: &str) {
         match verb {
             Verb::Open => {
-                _ = std::process::Command::new("open").arg(path).status();
+                _ = opener::open(path, How::Default);
                 self.record_open(path);
             }
-            Verb::Reveal => _ = std::process::Command::new("open").args(["-R", path]).status(),
+            Verb::Reveal => _ = opener::open(path, How::Reveal),
             Verb::Quit => _ = running_app(path).map(|app| app.terminate()),
             Verb::ForceQuit => _ = running_app(path).map(|app| app.forceTerminate()),
             Verb::Restart => {
@@ -244,7 +245,7 @@ impl Apps {
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
                 if app.isTerminated() {
-                    _ = std::process::Command::new("open").arg(path).status();
+                    _ = opener::open(path, How::Default);
                 }
             }
             Verb::Favorite => {

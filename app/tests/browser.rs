@@ -1,5 +1,4 @@
 // The bundled Open in Browser extension. Run with scripts/test-e2e.sh browser.
-// Asserts on rows only: pressing Enter would open a real browser.
 
 mod support;
 
@@ -25,8 +24,20 @@ fn an_ordinary_word_is_not_an_address() {
     assert!(opens("calculator").is_empty());
 }
 
-/// The subtitles of the `Open in Browser` rows for `query`.
+#[test]
+fn enter_opens_the_address() {
+    let (mut launcher, addresses) = search("github.com/user/repo");
+    assert_eq!(addresses, ["https://github.com/user/repo"]);
+    launcher.send("enter");
+    assert_eq!(launcher.opened(), ["https://github.com/user/repo"]);
+}
+
 fn opens(query: &str) -> Vec<String> {
+    search(query).1
+}
+
+/// A launcher with `query` searched, and the subtitles of its `Open in Browser` rows.
+fn search(query: &str) -> (Launcher, Vec<String>) {
     let mut launcher = Launcher::start();
     let after = launcher.snapshot().status_events;
     std::os::unix::fs::symlink(
@@ -36,11 +47,6 @@ fn opens(query: &str) -> Vec<String> {
     .unwrap();
     launcher.status("Loaded browser", after);
     launcher.type_text(query);
-    launcher
-        .results(query)
-        .rows
-        .into_iter()
-        .filter(|row| row.title == "Open in Browser")
-        .map(|row| row.subtitle)
-        .collect()
+    let rows = launcher.results(query).rows;
+    (launcher, rows.into_iter().filter(|row| row.title == "Open in Browser").map(|row| row.subtitle).collect())
 }

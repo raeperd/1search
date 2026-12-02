@@ -73,19 +73,10 @@ fn opening_from_an_empty_search_teaches_no_text() {
     assert!(!launcher.home.join("picks.json").exists());
 }
 
-/// Opens the selected row, waits for the app to run, and quits it again if it was not running before.
+/// Presses Enter on the selected row and waits for the launcher to open that app.
 fn open_selected(launcher: &mut Launcher, app: &str) {
-    let running = || Command::new("pgrep").args(["-x", app]).output().unwrap().status.success();
-    let was_running = running();
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !running() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    assert!(running(), "{app} did not start");
-    if !was_running {
-        Command::new("pkill").args(["-x", app]).status().unwrap();
-    }
+    assert_eq!(launcher.opened(), [launcher.home.join(format!("apps/{app}.app")).display().to_string()]);
 }
 
 #[test]

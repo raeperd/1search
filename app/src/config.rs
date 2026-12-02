@@ -13,6 +13,8 @@ use std::time::Duration;
 use notify::Watcher;
 use serde::{Deserialize, Serialize};
 
+use crate::opener::{self, How};
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -179,7 +181,7 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
 /// Opens the file in the default text editor, first writing the defaults when it is missing.
 pub fn edit() {
     create();
-    _ = std::process::Command::new("open").arg("-t").arg(path()).spawn();
+    opener::open_without_waiting(path().to_string_lossy().into_owned(), How::Editor);
 }
 
 /// Writes the file with the defaults when it is missing, and says whether it was.

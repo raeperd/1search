@@ -187,9 +187,16 @@ impl Launcher {
             if let Some((_, id)) = self.hotkey.take() {
                 _ = self.me.unregister_shortcut(id);
             }
-            match self.register(&config.hotkey, |launcher, _| launcher.toggle()) {
-                Ok(id) => self.hotkey = Some((config.hotkey.clone(), id)),
-                Err(error) => self.config_error(&config.hotkey, error),
+            // `double:cmd` and the like are a double tap of that modifier, which the event tap watches.
+            let me = self.me.clone();
+            let double = config.hotkey.strip_prefix("double:");
+            if let Err(error) = expander::double_tap(double, move || me.update(|launcher, _| launcher.toggle())) {
+                self.config_error(&config.hotkey, error);
+            } else if double.is_none() {
+                match self.register(&config.hotkey, |launcher, _| launcher.toggle()) {
+                    Ok(id) => self.hotkey = Some((config.hotkey.clone(), id)),
+                    Err(error) => self.config_error(&config.hotkey, error),
+                }
             }
         }
         if self.search_hotkeys != config.hotkeys {

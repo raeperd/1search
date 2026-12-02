@@ -28,8 +28,20 @@ fn enter_on_a_listed_window_brings_its_app_to_the_front() {
 
     let mut launcher = Launcher::start();
     launcher.install_bundled("switcher");
-    launcher.type_text(&format!("win {name}"));
-    let row = launcher.listed(&format!("{name}.txt")).rows.into_iter().find(|row| row.source == "switcher").unwrap();
+    // TextEdit turns frontmost before its document window exists, and the window list shows the
+    // window only once it does, so search again until it is listed.
+    let query = format!("win {name}");
+    let title = format!("{name}.txt");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let row = loop {
+        launcher.type_text(&query);
+        if let Some(row) = launcher.results(&query).rows.into_iter().find(|row| row.title == title) {
+            break row;
+        }
+        assert!(Instant::now() < deadline, "{title} was never listed");
+        launcher.type_text("");
+        thread::sleep(Duration::from_millis(200));
+    };
     assert_eq!(row.subtitle, "Window · TextEdit");
     launcher.send("enter");
     wait_until("TextEdit to be frontmost", || front_app().contains("TextEdit.app"));
@@ -46,6 +58,11 @@ impl Drop for Cleanup {
         for (app, was_running) in self.running {
             if !was_running {
                 _ = Command::new("pkill").args(["-x", app]).status();
+                // Gone before the next test file checks whether it is running.
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while Command::new("pgrep").args(["-x", app]).status().unwrap().success() && Instant::now() < deadline {
+                    thread::sleep(Duration::from_millis(100));
+                }
             }
         }
         _ = std::fs::remove_file(&self.file);

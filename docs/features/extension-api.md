@@ -88,7 +88,8 @@ the launcher hides.
 
 `run` is called on the extension's own thread, in the same Lua state as the search that returned
 it, so it can use the search's local variables. It gets 30 seconds, and typing does not cancel
-it. An error shows in the status line as `Error in <name>: ...`.
+it. An error shows in the status line as `Error in <name>: ...`, where the name is the file or
+folder name, such as `say.lua`.
 
 ```lua
 return {
@@ -99,26 +100,35 @@ return {
 }
 ```
 
-Each entry in `actions` picks from its own `run`, `url` and `copy` the same way. The ⌘K menu lists
-them, and the test harness performs one with the control command `action <n>`, counting from 1.
+Each entry in `actions` picks from its own `run`, `url` and `copy` the same way. The control
+command `action <n>` performs the n-th action of the selected row, counting from 1; the ⌘K menu
+is built on it.
 
 ```lua
 local path = os.getenv("HOME") .. "/notes.txt"
-return { {
-  title = "notes.txt",
-  run = function() onesearch.open(path) end,
-  actions = {
-    { title = "Show in Finder", run = function() onesearch.exec("/usr/bin/open", { "-R", path }) end },
-    { title = "Copy Path", copy = path },
-  },
-} }
+return {
+  keyword = "notes",
+  search = function(q)
+    return { {
+      title = "notes.txt",
+      run = function() onesearch.open(path) end,
+      actions = {
+        { title = "Show in Finder", run = function() onesearch.exec("/usr/bin/open", { "-R", path }) end },
+        { title = "Copy Path", copy = path },
+      },
+    } }
+  end,
+}
 ```
+
+The snippets below are parts of a `search` function or a `run` callback, where `q` is the query.
 
 ## onesearch
 
 ### onesearch.http.get(url)
 
-Fetches the URL and returns the body and the status code. It stops at the search's deadline.
+Fetches the URL and returns the body and the status code; a 404 is a status, not an error. A
+network error raises. It stops at the calling search's or `run`'s deadline.
 
 ```lua
 local body, status = onesearch.http.get("https://api.github.com/users/" .. onesearch.url.encode(q))
@@ -126,7 +136,8 @@ local body, status = onesearch.http.get("https://api.github.com/users/" .. onese
 
 ### onesearch.json.decode(text)
 
-Turns JSON text into Lua tables.
+Turns JSON text into Lua tables. A JSON `null` becomes a userdata placeholder, not `nil`,
+so it is truthy.
 
 ```lua
 local user = onesearch.json.decode(body)
@@ -214,11 +225,14 @@ Shows a dialog and returns true when the user clicks OK. Use it before something
 undone.
 
 ```lua
-run = function()
-  if onesearch.confirm("Empty the Trash?") then
-    onesearch.exec("/usr/bin/osascript", { "-e", 'tell app "Finder" to empty trash' })
-  end
-end
+return { {
+  title = "Empty Trash",
+  run = function()
+    if onesearch.confirm("Empty the Trash?") then
+      onesearch.exec("/usr/bin/osascript", { "-e", 'tell app "Finder" to empty trash' })
+    end
+  end,
+} }
 ```
 
 Under the test harness (`NATIVECAST_CONTROL` set) no dialog shows: the answer is true when

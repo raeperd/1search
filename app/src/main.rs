@@ -19,7 +19,7 @@ use rune::{
 };
 
 use config::Theme;
-use extensions::{Action, Engine, Row};
+use extensions::{Action, Engine, Row, RowAction};
 
 const ICON: f32 = 28.;
 
@@ -48,6 +48,8 @@ struct Launcher {
     visible: bool,
     active: bool,
     tray: Option<Tray>,
+    /// The selected entry of the open ⌘K action menu.
+    menu: Option<usize>,
     /// The registered global shortcut, as the config names it.
     hotkey: Option<(String, ShortcutId)>,
     /// Whether the last frame drew the dark palette.
@@ -98,6 +100,7 @@ fn main() {
             visible: false,
             active: false,
             tray: tray.ok(),
+            menu: None,
             hotkey: None,
             dark: Cell::new(true),
         };
@@ -205,6 +208,7 @@ impl Launcher {
     fn search(&mut self, query: String) {
         self.seq += 1;
         self.searching = true;
+        self.menu = None;
         self.query = query;
         self.engine.search(self.seq, self.query.clone());
     }
@@ -233,6 +237,7 @@ impl Launcher {
     }
 
     fn hide(&mut self) {
+        self.menu = None;
         self.set_visible(false);
         self.me.hide();
     }
@@ -249,6 +254,21 @@ impl Launcher {
         let ctrl = |letter: &str| {
             event.mods.ctrl && !event.mods.cmd && !event.mods.alt && matches!(&event.key, Key::Text(t) if t == letter)
         };
+        if let Some(chosen) = self.menu {
+            if event.key == Key::Down || ctrl("n") {
+                let last = self.selected_actions().map_or(0, |actions| actions.len() - 1);
+                self.menu = Some((chosen + 1).min(last));
+            } else if event.key == Key::Up || ctrl("p") {
+                self.menu = Some(chosen.saturating_sub(1));
+            } else if event.key == Key::Enter {
+                self.perform(Some(chosen + 1), tx);
+            } else if event.key == Key::Escape {
+                self.menu = None;
+            } else {
+                return false;
+            }
+            return true;
+        }
         if event.key == Key::Down || ctrl("n") {
             if self.selected + 1 < self.rows.len() {
                 self.select(self.selected + 1, tx);
@@ -257,6 +277,12 @@ impl Launcher {
             self.select(self.selected.saturating_sub(1), tx);
         } else if event.key == Key::Escape {
             if self.input.text.is_empty() { self.hide() } else { self.input.replace_text("") }
+        } else if event.key == Key::Enter && event.mods.cmd {
+            self.perform(Some(1), tx);
+        } else if event.is_command('k') {
+            if self.selected_actions().is_some() {
+                self.menu = Some(0);
+            }
         } else if event.is_command(',') {
             config::edit();
             self.hide();
@@ -274,8 +300,14 @@ impl Launcher {
         true
     }
 
+    /// The selected row's extra actions, when it has any.
+    fn selected_actions(&self) -> Option<&[RowAction]> {
+        self.rows.get(self.selected).map(|row| row.actions.as_slice()).filter(|actions| !actions.is_empty())
+    }
+
     fn select(&mut self, index: usize, tx: &mut Tx) {
         self.selected = index;
+        self.menu = None;
         tx.scroll_into_view(format!("row-{index}"));
     }
 
@@ -346,6 +378,8 @@ impl Launcher {
                     "active": self.visible.then_some(self.active),
                     "rows": rows,
                     "selected": self.selected,
+                    "menu": self.menu,
+                    "actionsHint": self.selected_actions().is_some(),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                 });
@@ -371,6 +405,7 @@ fn key_event(name: &str) -> KeyEvent {
         "down" => Key::Down,
         "up" => Key::Up,
         "escape" => Key::Escape,
+        "enter" => Key::Enter,
         key if mods.cmd => Key::Command(key.chars().next().unwrap_or(' ')),
         key => Key::Text(key.to_string()),
     };
@@ -388,7 +423,8 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         Theme::System => cx.system_dark(),
     };
     launcher.dark.set(dark);
-    let Palette { background, border, line, text: foreground, muted, placeholder, accent, .. } = Palette::new(dark);
+    let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
+        Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);
     let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
         .key("query")
@@ -411,6 +447,43 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
             result_row,
         ),
     );
+    let mut body = col().w_full().grow(1.).min_h(0.).py(8.).child(results);
+    let actions = launcher.selected_actions();
+    if let (Some(chosen), Some(actions)) = (launcher.menu, actions) {
+        let menu = col()
+            .key("actions")
+            .pin(None, None, Some(16.), Some(8.))
+            .w(260.)
+            .px(4.)
+            .py(4.)
+            .fill(background)
+            .border(1., border)
+            .radius(8.);
+        body = body.child(actions.iter().enumerate().fold(menu, |menu, (index, action)| {
+            menu.child(
+                row()
+                    .w_full()
+                    .h(32.)
+                    .px(8.)
+                    .radius(6.)
+                    .center_y()
+                    .fill(if index == chosen { selected } else { Color::TRANSPARENT })
+                    .child(
+                        text(action.title.clone()).font(TextStyle::new(14., 400.).lh(20.)).color(foreground).truncate(),
+                    ),
+            )
+        }));
+    }
+    let mut status = row()
+        .w_full()
+        .px(16.)
+        .py(6.)
+        .gap(12.)
+        .border_sides([1., 0., 0., 0.], line)
+        .child(text(launcher.status.clone()).font(small).color(muted).truncate().grow(1.).align_y(Align::Center));
+    if actions.is_some() {
+        status = status.child(text("⌘K Actions").font(small).color(muted));
+    }
     col()
         .w_full()
         .h_full()
@@ -418,15 +491,8 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         .border(1., border)
         .radius(12.)
         .child(row().w_full().px(16.).py(12.).border_sides([0., 0., 1., 0.], line).child(field))
-        .child(col().w_full().grow(1.).min_h(0.).py(8.).child(results))
-        .child(
-            row()
-                .w_full()
-                .px(16.)
-                .py(6.)
-                .border_sides([1., 0., 0., 0.], line)
-                .child(text(launcher.status.clone()).font(small).color(muted).truncate().align_y(Align::Center)),
-        )
+        .child(body)
+        .child(status)
 }
 
 fn result_row(launcher: &Launcher, index: usize) -> El {

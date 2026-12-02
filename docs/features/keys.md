@@ -9,11 +9,21 @@ Keys in the search field:
 | Return                 | Perform the selected row's action and close                              |
 | Escape                 | Clear the search; with an empty search, close                            |
 | Command-1 … Command-9  | With an empty search, perform the 1st … 9th row's action                 |
+| Command-K              | Open the action menu of the selected row, when it has actions            |
+| Command-Return         | Perform the selected row's first action and close                        |
 | Command-,              | Open the [config file](config.md) in the default text editor, and close  |
 
 Command-, writes the file with the default settings first when it does not
 exist yet, so there is always something to edit. The editor is the one macOS
 opens plain text with (`open -t`), TextEdit unless you changed it.
+
+## Action menu
+
+A row an extension gives `actions` shows a `⌘K Actions` hint in the status bar
+while it is selected. Command-K opens a small list of the action titles over the
+results. In it, Down/Control-N and Up/Control-P move, Return performs the action
+and closes the launcher, and Escape closes only the menu. Typing a new search
+also closes it.
 
 Tests press these keys with the `key <name>` control command, such as
 `key ctrl+n`, `key cmd+2` or `key escape`. It goes through the same handler

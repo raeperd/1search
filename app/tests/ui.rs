@@ -92,3 +92,45 @@ fn cmd_digit_opens_that_row_of_an_empty_search() {
     }
     Command::new("pkill").args(["-x", &second]).status().unwrap();
 }
+
+const TWO_ACTIONS: &str = r#"return { search = function(q)
+    return { { title = "row " .. q, copy = "main", actions = {
+        { title = "First", copy = "first" },
+        { title = "Second", copy = "second" },
+    } } }
+end }"#;
+
+#[test]
+fn cmd_k_opens_the_action_menu_and_enter_performs_the_chosen_action() {
+    let mut launcher = Launcher::start();
+    launcher.install("actions.lua", TWO_ACTIONS);
+    launcher.send("toggle");
+    launcher.type_text("x");
+    assert!(launcher.listed("row x").actions_hint);
+    launcher.send("key cmd+k");
+    launcher.wait_for("the menu", |s| s.menu == Some(0));
+    launcher.send("key escape");
+    let snapshot = launcher.wait_for("the menu to close", |s| s.menu.is_none());
+    assert!(snapshot.visible && snapshot.query == "x");
+
+    set_clipboard("");
+    launcher.send("key cmd+k");
+    launcher.send("key ctrl+n");
+    launcher.wait_for("the second action", |s| s.menu == Some(1));
+    launcher.send("key enter");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+    assert_eq!(clipboard(), "second");
+}
+
+#[test]
+fn cmd_enter_performs_the_first_action() {
+    let mut launcher = Launcher::start();
+    launcher.install("actions.lua", TWO_ACTIONS);
+    launcher.send("toggle");
+    launcher.type_text("zq");
+    launcher.listed("row zq");
+    set_clipboard("");
+    launcher.send("key cmd+enter");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+    assert_eq!(clipboard(), "first");
+}

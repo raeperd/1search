@@ -58,7 +58,7 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 
 ### Answers
 
-- [Calculator](docs/features/calculator.md). `2+2`, `20% of 80`, unit and currency conversions,
+- [Calculator](docs/features/calculator.md). `2+2`, `12% of 80`, unit and currency conversions,
   dates and time zones. Enter copies the result, and `calc` alone shows the history.
 - [Open in Browser](docs/features/browser.md). Type an address such as `github.com` and Enter opens
   it in the default browser.
@@ -84,8 +84,9 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 - [Uninstall an app](docs/features/uninstall.md). `uninstall <name>` finds the app's leftovers in
   `~/Library`. After you confirm, it moves them and the app to the Trash.
 
-The window commands, the switcher, menu search and pasting all need the Accessibility permission.
-[Native API](docs/features/native-api.md) explains why.
+The window commands, the switcher, menu search and pasting all need the Accessibility permission;
+[Native API](docs/features/native-api.md) lists which calls do. Snippet expansion and a double-tap
+hotkey also need Input Monitoring.
 
 ### Your text and files
 
@@ -118,9 +119,9 @@ return {
 }
 ```
 
-Each row has a title, and can have a subtitle, an icon, a `score` and an action: `run`, `url` or
-`copy`. A folder extension's `icon.svg` is the icon of rows that name none. It can also carry more actions for the ⌘K menu. Each extension runs on its own thread, so a
-slow or broken one leaves the others alone. The `onesearch` table gives extensions HTTP, JSON,
+Each row has a title, and can have a subtitle, an icon, a `score`, an action (`run`, `url` or
+`copy`) and more actions for the ⌘K menu. A folder extension's `icon.svg` is the icon of rows that
+name none. Each extension runs on its own thread, so a slow or broken one leaves the others alone. The `onesearch` table gives extensions HTTP, JSON,
 `exec`, files, a per-extension store and the clipboard. A user extension with the same name as a
 bundled one replaces it.
 

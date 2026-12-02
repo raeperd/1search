@@ -28,9 +28,9 @@ end
 -- Bundle identifiers by app path, read once: every search needs them for every installed app.
 local ids = {}
 
-local function installed(config)
+local function installed()
   local dirs = { "/Applications", home .. "/Applications" }
-  for _, dir in ipairs(config.app_dirs or {}) do
+  for _, dir in ipairs(onesearch.config.app_dirs or {}) do
     dirs[#dirs + 1] = expand(dir)
   end
   local apps = {}
@@ -141,11 +141,9 @@ return {
     if not ctx.keyword or q == "" then
       return {}
     end
-    local text = onesearch.fs.read(onesearch.dir .. "/config.json")
-    local ok, config = pcall(onesearch.json.decode, text or "{}")
-    config = ok and type(config) == "table" and config or {}
-    local library = config.library_dir and expand(config.library_dir) or home .. "/Library"
-    local apps = installed(config)
+    local library = onesearch.config.library_dir
+    library = library and expand(library) or home .. "/Library"
+    local apps = installed()
     -- The best 8; equal scores keep the apps' order.
     local found = {}
     for i, app in ipairs(apps) do

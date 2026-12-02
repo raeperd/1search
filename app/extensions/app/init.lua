@@ -1,13 +1,12 @@
 -- 1search's own commands: its config file and folders, backups, updates.
 local repo = "https://github.com/raeperd/1search"
 local dir = onesearch.dir
--- The app reads its settings from NATIVECAST_CONFIG_FILE when that is set.
+-- Only Open Config File needs the file itself; the app reads its settings from NATIVECAST_CONFIG_FILE when that is set.
 local config_file = os.getenv("NATIVECAST_CONFIG_FILE") or dir .. "/config.json"
 
--- `backup_dir` in config.json, so a test can keep backups off the real Desktop.
+-- `backup_dir` in the config, so a test can keep backups off the real Desktop.
 local function backup_dir()
-  local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(config_file) or "")
-  return ok and type(config) == "table" and config.backup_dir or os.getenv("HOME") .. "/Desktop"
+  return onesearch.config.backup_dir or os.getenv("HOME") .. "/Desktop"
 end
 
 local commands = {

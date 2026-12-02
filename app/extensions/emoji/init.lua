@@ -93,8 +93,7 @@ return {
     if not ctx.keyword then
       return {}
     end
-    local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
-    local tone = ok and type(config) == "table" and tones[config.skin_tone]
+    local tone = tones[onesearch.config.skin_tone]
     local pins = onesearch.store.get("pins") or {}
     q = q:lower()
     if q == "" then

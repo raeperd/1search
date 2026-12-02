@@ -64,7 +64,7 @@ the same app. Restore Window is a command too, so pressing it again undoes the r
 
 ## Settings
 
-The extension reads these keys from `<onesearch.dir>/config.json` on every search:
+The extension reads these keys from the [config file](config.md) each time it uses one:
 
 | Key              | Value                                      | Default  |
 | ---------------- | ------------------------------------------ | -------- |

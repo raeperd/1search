@@ -1,5 +1,5 @@
 -- Import Raycast Scripts: adds a custom command for each Raycast script command in the folder named by
--- `raycast_scripts_dir` in <onesearch.dir>/config.json.
+-- `raycast_scripts_dir` in the config.
 
 -- The custom command for the Raycast script at `path`, or nil when it has no shebang or no title.
 local function from_script(dir, path)
@@ -36,8 +36,7 @@ local function from_script(dir, path)
 end
 
 return function()
-  local config = onesearch.json.decode(onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
-  local dir = config.raycast_scripts_dir
+  local dir = onesearch.config.raycast_scripts_dir
   if type(dir) ~= "string" then
     error("Set raycast_scripts_dir in config.json to the scripts folder", 0)
   end

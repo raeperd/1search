@@ -55,7 +55,7 @@ and the next try waits five minutes.
 The subtitle says how old the rates are, as in `100 USD to KRW · rates 3 h old`.
 
 To use another endpoint that answers in the same shape, `{"rates": {"USD": 1, "KRW": 1400, ...}}`,
-set `rates_url` in `<onesearch.dir>/config.json`:
+set `rates_url` in the [config file](config.md):
 
 ```json
 { "rates_url": "https://example.com/latest.json" }
@@ -97,7 +97,7 @@ Results have at most 10 significant digits and no trailing zeros: `1/3` is `0.33
 `0.1+0.2` is `0.3`. Division by zero shows nothing.
 
 Results of 10,000 and above are grouped: `12345.5 + 1` is `12,346.5`. Set `number_format` in
-`<onesearch.dir>/config.json` to `"1.234,56"` for a dot between groups and a decimal comma
+the [config file](config.md) to `"1.234,56"` for a dot between groups and a decimal comma
 (`12.346,5`); the default is `"1,234.56"`. Enter copies the result as shown. Typed numbers always
 use a decimal point.
 

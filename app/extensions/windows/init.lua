@@ -58,8 +58,8 @@ local function other_display(s, f, step)
   return { x = t.x + floor((f.x - s.x) * sx), y = t.y + floor((f.y - s.y) * sy), w = floor(f.w * sx), h = floor(f.h * sy) }
 end
 
--- config.json as of the last search: window_gap, window_cycling and window_sizes.
-local config = {}
+-- The config as it is now: window_gap, window_cycling and window_sizes.
+local config = onesearch.config
 
 -- A tiled layout, with `window_gap` around it: the full gap at the screen's border, half of it
 -- between two windows (rounded down on the left and top, up on the right and bottom, so two
@@ -199,8 +199,6 @@ return {
   search = function(q)
     local text = q:match("^%s*(.-)%s*$")
     if #text < 2 then return {} end
-    local ok, read = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
-    config = ok and type(read) == "table" and read or {}
     local list = { table.unpack(commands) }
     for _, size in ipairs(type(config.window_sizes) == "table" and config.window_sizes or {}) do
       list[#list + 1] = { size.name, "", custom(size), words = {} }

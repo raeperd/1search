@@ -2,8 +2,7 @@
 // The app runs with NATIVECAST_CONTROL, so it reads test commands on stdin and
 // prints its state as JSON on `snapshot`. Each test starts its own app in its
 // own folder. Run with scripts/test-e2e.sh: one app at a time on the machine,
-// since each registers the global shortcut and a menu bar item and uses the
-// system clipboard.
+// since each registers the global shortcut and uses the system clipboard.
 
 // Each test file uses only some of these helpers.
 #![allow(dead_code)]
@@ -244,6 +243,15 @@ impl Launcher {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions").join(name);
         std::os::unix::fs::symlink(source, self.extensions().join(name)).unwrap();
         self.status(&format!("Loaded {name} in"), after);
+    }
+
+    /// Waits for the app to quit on its own.
+    pub fn wait_for_exit(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.child.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "the app did not quit");
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     pub fn uninstall(&mut self, name: &str) {

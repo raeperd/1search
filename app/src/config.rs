@@ -35,10 +35,6 @@ pub struct Config {
     pub size: Size,
     /// Reopening within this many seconds of closing keeps the last search; 0 always starts empty.
     pub keep_query_seconds: u64,
-    /// Typing a snippet's `keyword:` in any app replaces it with the snippet.
-    pub snippet_expansion: bool,
-    /// Whether 1search has a menu bar item.
-    pub menu_bar: bool,
     /// Extensions, bundled or user, that are not loaded, by folder or file name: `calculator`, `stock.lua`.
     pub disabled: Vec<String>,
     /// Whether the launcher opens with its list, or as just the search field until there is text.
@@ -62,8 +58,6 @@ impl Default for Config {
             hotkeys: BTreeMap::new(),
             size: Size::Default,
             keep_query_seconds: 0,
-            snippet_expansion: false,
-            menu_bar: true,
             disabled: Vec::new(),
             window_mode: WindowMode::Expanded,
             launch_at_login: false,
@@ -81,7 +75,7 @@ pub enum Theme {
 }
 
 /// What a global shortcut in `hotkeys` does: `"clip "` shows the launcher with that search,
-/// `{ "run": "left half" }` runs that search's top row without showing it.
+/// `{ "run": "lock screen" }` runs that search's top row without showing it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Hotkey {

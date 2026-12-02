@@ -3,7 +3,6 @@
 
 mod support;
 
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -71,17 +70,10 @@ fn cmd_digit_opens_that_row_of_an_empty_search() {
     let mut launcher = Launcher::start_with_opened(&["Calculator.app", "Activity Monitor.app"]);
     launcher.send("toggle");
     let snapshot = launcher.wait_for("two suggestions", |s| s.rows.len() == 2 && !s.searching);
-    let second = snapshot.rows[1].title.clone();
-    let running = || Command::new("pgrep").args(["-x", &second]).output().unwrap().status.success();
-    assert!(!running(), "{second} is already running");
     launcher.send("key cmd+2");
     launcher.wait_for("the launcher to close", |s| !s.visible);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !running() {
-        assert!(Instant::now() < deadline, "{second} did not open");
-        thread::sleep(Duration::from_millis(100));
-    }
-    Command::new("pkill").args(["-x", &second]).status().unwrap();
+    let opened = launcher.opened();
+    assert!(opened[0].ends_with(&format!("/{}.app", snapshot.rows[1].title)), "{opened:?}");
 }
 
 const TWO_ACTIONS: &str = r#"return { search = function(q)
@@ -189,37 +181,18 @@ fn a_search_link_opens_the_launcher_with_its_text() {
 }
 
 #[test]
-fn the_menu_bar_menu_opens_the_launcher_and_clipboard_history() {
-    let mut launcher = Launcher::start();
-    launcher.send("menubar open");
-    launcher.wait_for("the launcher to show", |s| s.visible && s.query.is_empty());
-    launcher.send("toggle");
-    launcher.send("menubar clipboard");
-    launcher.wait_for("clipboard history", |s| s.visible && s.query == "clip ");
-}
-
-#[test]
-fn the_menu_bar_item_follows_the_config() {
-    let mut launcher = Launcher::start_with_config(r#"{ "menu_bar": false }"#);
-    launcher.wait_for("the hotkey to register", |s| s.hotkey.is_some());
-    assert!(!launcher.snapshot().menu_bar);
-    launcher.write_config(r#"{ "menu_bar": true }"#);
-    launcher.wait_for("the menu bar item", |s| s.menu_bar);
-}
-
-#[test]
 fn a_setting_changed_in_the_settings_window_is_written_and_applied() {
     let mut launcher = Launcher::start_with_config(r#"{ "favorites": ["Calculator"] }"#);
     let file = launcher.home.join("config.json");
-    launcher.send("menubar settings");
-    launcher.wait_for("the settings window", |s| s.settings_open && s.menu_bar);
+    launcher.send("settings");
+    launcher.wait_for("the settings window", |s| s.settings_open);
     launcher.send("set theme light");
-    launcher.send("set menu_bar false");
+    launcher.send("set drag_to_move true");
     launcher.send("set keep_query_seconds 5");
-    launcher.wait_for("the menu bar item to go", |s| !s.menu_bar);
+    launcher.wait_for("the settings applied", |s| s.config.get("keep_query_seconds") == Some(&5.into()));
     let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(config["theme"], "light");
-    assert_eq!(config["menu_bar"], false);
+    assert_eq!(config["drag_to_move"], true);
     assert_eq!(config["keep_query_seconds"], 5);
     assert_eq!(config["favorites"], serde_json::json!(["Calculator"]));
     // A value of the wrong type is refused and leaves the file as it was.
@@ -319,14 +292,14 @@ fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
 #[test]
 fn the_settings_window_adds_a_run_hotkey() {
     let mut launcher = Launcher::start();
-    launcher.send("add hotkeys ctrl+alt+shift+5\trun: left half");
+    launcher.send("add hotkeys ctrl+alt+shift+5\trun: lock screen");
     launcher.send("add hotkeys ctrl+alt+shift+4\tclip ");
     launcher.wait_for("the hotkeys to register", |s| s.hotkeys.len() == 2);
     let config: serde_json::Value =
         serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
     assert_eq!(
         config["hotkeys"],
-        serde_json::json!({ "ctrl+alt+shift+5": { "run": "left half" }, "ctrl+alt+shift+4": "clip " })
+        serde_json::json!({ "ctrl+alt+shift+5": { "run": "lock screen" }, "ctrl+alt+shift+4": "clip " })
     );
 }
 
@@ -409,42 +382,4 @@ fn a_position_no_display_shows_is_forgotten() {
     let snapshot = launcher.wait_for("the launcher to show", |s| s.visible);
     assert_ne!(snapshot.position, Some([-99999., -99999.]));
     assert!(!file.exists());
-}
-
-#[test]
-fn a_section_heading_is_as_tall_as_its_text() {
-    let mut launcher = Launcher::start_with_opened_and_config(
-        &["Calendar.app"],
-        r#"{ "favorites": ["Calculator", "Activity Monitor"] }"#,
-    );
-    launcher.send("toggle");
-    assert_headings_hug_their_rows(&mut launcher);
-}
-
-#[test]
-fn a_section_heading_hugs_its_rows_at_a_larger_size() {
-    let mut launcher = Launcher::start_with_opened_and_config(
-        &["Calendar.app"],
-        r#"{ "favorites": ["Calculator", "Activity Monitor"], "size": "large" }"#,
-    );
-    launcher.send("toggle");
-    assert_headings_hug_their_rows(&mut launcher);
-}
-
-/// Each heading is only as tall as its text, and its section's first row starts right under it.
-fn assert_headings_hug_their_rows(launcher: &mut Launcher) {
-    let snapshot = launcher.wait_for("the headings and rows laid out", |s| {
-        ["heading-Favorites", "row-0", "heading-Suggestions", "row-2"].iter().all(|key| s.layout.contains_key(*key))
-    });
-    for (heading, first) in [("heading-Favorites", "row-0"), ("heading-Suggestions", "row-2")] {
-        let [_, y, _, height] = snapshot.layout[heading];
-        let row = snapshot.layout[first];
-        assert!(height <= 32., "{heading} is {height} tall: {:?}", snapshot.layout);
-        assert!(
-            (row[1] - (y + height)).abs() < 1.,
-            "{first} starts at {}, not under {heading}: {:?}",
-            row[1],
-            snapshot.layout
-        );
-    }
 }

@@ -4,14 +4,12 @@
 mod apps;
 mod clipboard_history;
 mod config;
-mod expander;
 mod extensions;
 mod login;
 mod mac;
 mod matcher;
+mod modifier_tap;
 mod native_api;
-mod notes;
-mod notes_window;
 mod opener;
 mod placement;
 mod results;
@@ -27,15 +25,15 @@ use std::time::{Duration, Instant};
 
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent, MacWindowOptions,
-    Mods, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle, Tray, TrayEvent, TrayIcon, TrayItem,
-    TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
+    Mods, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle, Tx, Waker, WindowOptions, WindowSpec,
+    col, el, row, text, text_input,
 };
 
 use config::{Hotkey, Theme, WindowMode};
 use extensions::{Action, Engine, Icon, Row};
 use opener::How;
 use placement::Placement;
-use results::{Change, Entry, Results};
+use results::{Change, Results};
 use snapshot::Snapshot;
 
 const ICON: f32 = 28.;
@@ -61,7 +59,6 @@ pub enum Event {
 struct Launcher {
     me: AppHandle<Launcher>,
     settings: AppHandle<settings::Settings>,
-    notes: AppHandle<notes_window::Notes>,
     engine: Arc<Engine>,
     input: TextEdit,
     /// The text of the latest search, with the text an input method is still composing.
@@ -79,7 +76,6 @@ struct Launcher {
     runs_finished: u64,
     visible: bool,
     active: bool,
-    tray: Option<Tray>,
     /// The selected entry of the open ⌘K action menu.
     menu: Option<usize>,
     /// When the launcher last hid, to keep its search for `keep_query_seconds`.
@@ -93,7 +89,7 @@ struct Launcher {
     launch_at_login: Option<bool>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
-    /// Where the list's headings and rows were last laid out, by key, for the snapshot.
+    /// Where the list's rows were last laid out, by key, for the snapshot.
     layout: HashMap<String, [f32; 4]>,
     /// Whether the list shows; a compact launcher hides it until there is text or Down.
     expanded: bool,
@@ -115,14 +111,12 @@ fn main() {
         let me = app.handle();
         let settings_window = settings::app();
         let settings = settings_window.handle();
-        let notes_app = notes_window::app();
         clipboard_history::start();
         let engine = Engine::start(events);
         let settings_engine = engine.clone();
         let state = Launcher {
             me: me.clone(),
             settings: settings.clone(),
-            notes: notes_app.handle(),
             engine,
             input: TextEdit::new(""),
             query: String::new(),
@@ -135,7 +129,6 @@ fn main() {
             runs_finished: 0,
             visible: false,
             active: false,
-            tray: None,
             menu: None,
             hidden_at: None,
             hotkey: None,
@@ -154,7 +147,7 @@ fn main() {
             reload.update(|launcher, _| launcher.apply_config());
             settings.update(|settings, _| settings.sync());
         });
-        expander::start();
+        modifier_tap::start();
         let from_engine = me.clone();
         std::thread::spawn(move || {
             while let Ok(event) = receiver.recv_blocking() {
@@ -194,60 +187,18 @@ fn main() {
             WindowSpec::from_app("launcher", app).configured_options(panel).into(),
             WindowSpec::from_app("settings", settings_window.init(move || settings::Settings::new(settings_engine)))
                 .into(),
-            notes_window::window(notes_app).into(),
         ] as Vec<rune::AnyWindowSpec>
     });
 }
 
-fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
-    let menu = vec![
-        TrayItem::action("open", "Open 1search"),
-        TrayItem::action("clipboard", "Clipboard History"),
-        TrayItem::Separator,
-        TrayItem::action("settings", "Settings…"),
-        TrayItem::action("updates", "Check for Updates…"),
-        TrayItem::Separator,
-        TrayItem::action("quit", "Quit 1search"),
-    ];
-    let spec =
-        TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4])).tooltip("1search").menu(menu);
-    let tray = Tray::new(spec, move |event| match event {
-        TrayEvent::Menu(id) if id == "quit" => {
-            me.update(|launcher, _| {
-                if let Some(placed) = &launcher.placed {
-                    placed.hidden();
-                }
-            });
-            me.quit();
-        }
-        TrayEvent::Menu(id) => me.update(move |launcher, _| _ = launcher.menu_item(&id)),
-        _ => me.update(|launcher, _| launcher.toggle()),
-    });
-    match tray {
-        Ok(tray) => {
-            tray.set_title("1S");
-            Some(tray)
-        }
-        Err(error) => {
-            eprintln!("1search: no menu bar item: {error}");
-            None
-        }
-    }
-}
-
 impl Launcher {
-    /// Adds or removes the menu bar item and registers the config's hotkeys when they changed;
-    /// the palette is read on every frame.
+    /// Registers the config's hotkeys when they changed; the palette is read on every frame.
     fn apply_config(&mut self) {
         let config = config::current();
         // At start, too, so a LaunchAgent left from turning it off while 1search was not running goes.
         if self.launch_at_login != Some(config.launch_at_login) {
             self.launch_at_login = Some(config.launch_at_login);
             login::set(config.launch_at_login);
-        }
-        if config.menu_bar != self.tray.is_some() {
-            // Dropping the tray removes the item.
-            self.tray = if config.menu_bar { tray(self.me.clone()) } else { None };
         }
         if self.hotkey.as_ref().is_none_or(|(registered, _)| *registered != config.hotkey) {
             if let Some((_, id)) = self.hotkey.take() {
@@ -256,7 +207,7 @@ impl Launcher {
             // `double:cmd` and the like are a double tap of that modifier, which the event tap watches.
             let me = self.me.clone();
             let double = config.hotkey.strip_prefix("double:");
-            if let Err(error) = expander::double_tap(double, move || me.update(|launcher, _| launcher.toggle())) {
+            if let Err(error) = modifier_tap::double_tap(double, move || me.update(|launcher, _| launcher.toggle())) {
                 self.config_error(&config.hotkey, error);
             } else if double.is_none() {
                 match self.register(&config.hotkey, |launcher, _| launcher.toggle()) {
@@ -314,17 +265,15 @@ impl Launcher {
     }
 
     /// What a `onesearch://search?text=…` link does: show the launcher with that text searched.
-    /// `onesearch://settings` opens the settings window, `onesearch://note/<name>` the notes window
-    /// on that note. Other links do nothing.
+    /// `onesearch://settings` opens the settings window, `onesearch://quit` quits 1search. Other
+    /// links do nothing.
     fn open_url(&mut self, url: &str) {
         if url == "onesearch://settings" {
             return self.open_settings();
         }
-        if let Some(name) = url.strip_prefix("onesearch://note/") {
-            let name = percent_decode(name);
-            self.notes.update(move |notes, tx| notes.open(&name, tx));
-            self.notes.open();
-            return self.hide();
+        if url == "onesearch://quit" {
+            self.hide();
+            return self.me.quit();
         }
         let Some(query) = url.strip_prefix("onesearch://search?") else { return };
         if let Some(text) = query.split('&').find_map(|pair| pair.strip_prefix("text=")) {
@@ -476,22 +425,6 @@ impl Launcher {
         self.me.hide();
     }
 
-    /// What a menu bar item does, besides Quit; false when `id` names none. The `menubar` control
-    /// command feeds this too.
-    fn menu_item(&mut self, id: &str) -> bool {
-        match id {
-            "open" if !self.visible => self.show(),
-            "open" => {}
-            "clipboard" => self.show_search("clip "),
-            "settings" => self.open_settings(),
-            "updates" => {
-                opener::open_without_waiting("https://github.com/raeperd/1search/releases".to_string(), How::Default)
-            }
-            _ => return false,
-        }
-        true
-    }
-
     fn open_settings(&mut self) {
         settings::OPEN.store(true, Ordering::SeqCst);
         self.settings.update(|settings, _| settings.reset());
@@ -625,7 +558,7 @@ impl Launcher {
                 }
             }
             "set" => {
-                // The value is JSON, or else a plain string: `set theme light`, `set menu_bar false`.
+                // The value is JSON, or else a plain string: `set theme light`, `set drag_to_move true`.
                 let (field, value) = argument.split_once(' ').unwrap_or((argument, ""));
                 let json = serde_json::from_str(value).unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
                 config::set(field, json);
@@ -640,19 +573,6 @@ impl Launcher {
                 _ => bad(),
             },
             "open" => self.open_url(argument),
-            "note-type" => {
-                let text = argument.to_string();
-                self.notes.update(move |notes, tx| notes.type_text(&text, tx));
-            }
-            "note-key" => match key_event(argument) {
-                Some(event) => self.notes.update(move |notes, tx| _ = notes.on_key(&event, tx)),
-                None => bad(),
-            },
-            "menubar" => {
-                if !self.menu_item(argument) {
-                    bad();
-                }
-            }
             "hotkey" => match config::current().hotkeys.get(argument) {
                 Some(hotkey) => self.press(hotkey),
                 None => bad(),
@@ -684,7 +604,6 @@ impl Launcher {
                                 icon: icon.map(str::to_string),
                                 actions: row.actions.iter().map(|action| action.title.clone()).collect(),
                                 score: row.score,
-                                section: row.section.clone(),
                             }
                         })
                         .collect(),
@@ -692,7 +611,6 @@ impl Launcher {
                     menu: self.menu,
                     actions_hint: self.results.actions().is_some(),
                     scale: self.scale,
-                    menu_bar: self.tray.is_some(),
                     expanded: self.expanded,
                     layout: self.layout.clone(),
                     position: self.placed.as_ref().map(Placement::top_left),
@@ -703,7 +621,6 @@ impl Launcher {
                     extensions: self.engine.loaded(),
                     hotkeys: self.registered_searches.iter().map(|(accelerator, _)| accelerator.clone()).collect(),
                     config: (*config::raw()).clone(),
-                    notes_window: notes_window::SHOWN.lock().unwrap().clone(),
                 };
                 println!("{}", serde_json::to_string(&snapshot).unwrap());
             }
@@ -791,27 +708,13 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     // Only the rows near the viewport are built, as GPUI's uniform_list does.
     let results = col().key("results").w_full().grow(1.).px(8.).scroll(ScrollSpec::default()).child(
         col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
-            launcher.results.entries().len(),
+            launcher.results.rows().len(),
             44.,
-            |launcher: &Launcher, index| match launcher.results.entries()[index] {
-                Entry::Heading(section) => format!("heading-{section}").into(),
-                Entry::Row(index) => format!("row-{index}").into(),
-            },
+            |_: &Launcher, index| format!("row-{index}").into(),
             |launcher, index| {
-                // A heading is only as tall as its text; rows keep their measured heights.
-                let (key, entry) = match launcher.results.entries()[index] {
-                    Entry::Heading(section) => (
-                        format!("heading-{section}"),
-                        row().w_full().px(12.).pt(8.).pb(4.).child(
-                            text(section.to_string())
-                                .font(TextStyle::new(12., 600.).lh(16.))
-                                .color(Palette::new(launcher.dark.get()).muted),
-                        ),
-                    ),
-                    Entry::Row(index) => (format!("row-{index}"), result_row(launcher, index)),
-                };
+                let key = format!("row-{index}");
                 // Only the snapshot reads it, so recording it does not re-run the view.
-                entry.on_layout_tx(move |launcher: &mut Launcher, frame, tx| {
+                result_row(launcher, index).on_layout_tx(move |launcher: &mut Launcher, frame, tx| {
                     launcher.layout.insert(key.clone(), frame);
                     tx.live_only();
                 })

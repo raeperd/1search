@@ -1,4 +1,4 @@
--- 1search's own commands: its config file and folders, backups, updates.
+-- 1search's own commands: its config file and folders, backups, updates, quitting.
 local repo = "https://github.com/raeperd/1search"
 local dir = onesearch.dir
 -- Only Open Config File needs the file itself: where the app looks for it, as `config::path()` has it.
@@ -57,6 +57,7 @@ local commands = {
   end },
   { title = "1search Settings", run = function() onesearch.open("onesearch://settings") end },
   { title = "About 1search", run = function() onesearch.open(repo) end },
+  { title = "Quit 1search", run = function() onesearch.open("onesearch://quit") end },
 }
 
 return {

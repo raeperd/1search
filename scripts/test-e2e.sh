@@ -1,8 +1,8 @@
 #!/bin/sh
 # Usage: scripts/test-e2e.sh [name [cargo test filter args]]
 # With a name, runs only app/tests/<name>.rs; without one, every test file.
-# Each test starts the real app, which registers the global shortcut and a menu bar
-# item and uses the system clipboard, so tests run under a machine-wide lock shared
+# Each test starts the real app, which registers the global shortcut and uses the
+# system clipboard, so tests run under a machine-wide lock shared
 # by every checkout. Compiling happens before taking the lock.
 set -eu
 cd "$(dirname "$0")/../app"

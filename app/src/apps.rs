@@ -216,7 +216,6 @@ impl Apps {
         apps.into_iter()
             .take(MAX_RESULTS)
             .map(|app| Row {
-                section: Some(if app.favorite { "Favorites" } else { "Suggestions" }.to_string()),
                 source: "apps".to_string(),
                 subtitle: app.subtitle(),
                 action: Action::App(Verb::Open, app.path.clone()),

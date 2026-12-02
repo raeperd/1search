@@ -30,13 +30,6 @@ impl TestWindow {
         let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
         String::from_utf8_lossy(&output.stdout).trim_end_matches('\n').to_string()
     }
-
-    /// Types `text` into the frontmost app, which the test has made this window.
-    fn keystroke(&self, text: &str) {
-        assert_eq!(front_pid(), self.0.id(), "the test window is no longer in front");
-        let script = format!(r#"tell application "System Events" to keystroke "{text}""#);
-        assert!(Command::new("osascript").args(["-e", &script]).status().unwrap().success());
-    }
 }
 
 impl Drop for TestWindow {
@@ -107,116 +100,11 @@ fn run(launcher: &mut Launcher, body: &str) -> String {
 }
 
 #[test]
-fn set_frame_moves_the_frontmost_window_inside_its_screen() {
-    let mut launcher = Launcher::start();
-    let _window = TestWindow::open(&launcher.home, "native-frame");
-    let written = run(
-        &mut launcher,
-        r#"
-        assert(onesearch.mac.trusted(), "no Accessibility permission")
-        local s = onesearch.window.screen()
-        local moved = onesearch.window.set_frame(s.x + 40, s.y + 30, 500, 360)
-        local w = onesearch.window.frontmost()
-        write(string.format("%s|%s|%s|%g %g %g %g|%d", w.app, w.title, tostring(moved),
-            w.x - s.x, w.y - s.y, w.w, w.h, #onesearch.window.screens()))
-        "#,
-    );
-    let fields: Vec<&str> = written.split('|').collect();
-    assert_eq!(fields[..4], ["osascript", "native-frame", "true", "40 30 500 360"], "{written}");
-    assert!(fields[4].parse::<u32>().unwrap() >= 1, "{written}");
-}
-
-#[test]
-fn list_shows_both_windows_and_focus_brings_the_back_one_to_front() {
-    let mut launcher = Launcher::start();
-    let back = TestWindow::open(&launcher.home, "native-back");
-    let front = TestWindow::open(&launcher.home, "native-front");
-    let written = run(
-        &mut launcher,
-        r#"
-        local found = {}
-        for _, w in ipairs(onesearch.window.list()) do
-            if w.title == "native-back" or w.title == "native-front" then
-                found[#found + 1] = w.title .. ":" .. w.pid .. ":" .. w.app
-                if w.title == "native-back" then back = w.id end
-            end
-        end
-        write(table.concat(found, ",") .. "|" .. tostring(onesearch.window.focus(back)))
-        "#,
-    );
-    let (back_pid, front_window_pid) = (back.0.id(), front.0.id());
-    assert_eq!(
-        written,
-        format!("native-front:{front_window_pid}:osascript,native-back:{back_pid}:osascript|true"),
-        "front to back, then focus"
-    );
-    wait_until("the back window's app to be in front", || front_pid() == back_pid);
-}
-
-#[test]
 fn paste_types_the_text_into_the_frontmost_window() {
     let mut launcher = Launcher::start();
     let window = TestWindow::open(&launcher.home, "native-paste");
     run(&mut launcher, r#"onesearch.paste("pasted by 1search") write("done")"#);
     wait_until("the text to arrive", || window.text() == "pasted by 1search");
-}
-
-#[test]
-fn a_typed_snippet_keyword_expands_when_the_config_allows_it() {
-    let launcher = Launcher::start_with_config(r#"{ "snippet_expansion": true }"#);
-    write_snippet(&launcher);
-    let window = TestWindow::open(&launcher.home, "native-expand");
-    window.keystroke("hi ZQsig");
-    wait_until("the keyword to expand", || window.text() == "hi Best regards,\nRae");
-}
-
-#[test]
-fn a_typed_snippet_keyword_stays_when_expansion_is_off() {
-    let launcher = Launcher::start();
-    write_snippet(&launcher);
-    let window = TestWindow::open(&launcher.home, "native-no-expand");
-    window.keystroke("hi zqsig");
-    wait_until("the typing to arrive", || window.text() == "hi zqsig");
-    std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(window.text(), "hi zqsig");
-}
-
-fn write_snippet(launcher: &Launcher) {
-    std::fs::create_dir_all(launcher.home.join("snippets")).unwrap();
-    std::fs::write(
-        launcher.home.join("snippets/signature.md"),
-        "---\nname: Signature\nkeyword: zqsig\n---\nBest regards,\nRae\n",
-    )
-    .unwrap();
-}
-
-#[test]
-fn define_finds_a_common_word_and_not_a_made_up_one() {
-    let mut launcher = Launcher::start();
-    launcher.install(
-        "define.lua",
-        r#"return { search = function(q)
-            local found = onesearch.dictionary.define("apple")
-            local missing = onesearch.dictionary.define("qzxvbnmwk")
-            return { { title = tostring(found ~= nil and found:lower():find("fruit") ~= nil) .. " " .. tostring(missing) } }
-        end }"#,
-    );
-    launcher.type_text("x");
-    launcher.listed("true nil");
-}
-
-#[test]
-fn menu_lists_the_front_apps_commands_and_enter_clicks_one() {
-    let mut launcher = Launcher::start();
-    launcher.install_bundled("menu");
-    let window = TestWindow::open(&launcher.home, "native-menu");
-    set_clipboard("from the menu");
-    launcher.send("toggle");
-    launcher.type_text("menu paste");
-    let snapshot = launcher.listed("Paste");
-    assert_eq!(snapshot.rows[0].subtitle, "Edit > Paste  ⌘V");
-    launcher.send("enter");
-    wait_until("the menu item to paste", || window.text() == "from the menu");
 }
 
 #[test]

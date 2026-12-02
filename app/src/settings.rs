@@ -263,12 +263,8 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
         )
         .child(text("Accessibility is needed for:".to_string()).font(body).color(palette.muted))
         .children(
-            [
-                "Pasting clipboard history, snippets and emoji",
-                "Window commands that move and resize windows",
-                "Snippet expansion as you type",
-            ]
-            .map(|need| text(format!("· {need}")).font(body).color(palette.muted)),
+            ["Pasting clipboard history and emoji"]
+                .map(|need| text(format!("· {need}")).font(body).color(palette.muted)),
         );
     let general = |page: El| {
         page.child(setting(
@@ -295,8 +291,6 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                 }),
         ))
         .child(setting("Drag to move", switch("drag_to_move", config.drag_to_move)))
-        .child(setting("Show in menu bar", switch("menu_bar", config.menu_bar)))
-        .child(setting("Expand snippets", switch("snippet_expansion", config.snippet_expansion)))
     };
     // On first run a Welcome section leads with what to set up first.
     let page = if WELCOME.load(Ordering::SeqCst) {

@@ -81,22 +81,6 @@ fn main() {
         let me = app.handle();
         clipboard_history::start();
         let engine = Engine::start(events);
-        let tray = Tray::new(
-            TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4]))
-                .tooltip("1search")
-                .menu(tray_menu(false)),
-            {
-                let me = me.clone();
-                move |event| match event {
-                    TrayEvent::Menu(id) if id == "quit" => me.quit(),
-                    _ => me.update(|launcher, _| launcher.toggle()),
-                }
-            },
-        );
-        match &tray {
-            Ok(tray) => tray.set_title("1S"),
-            Err(error) => eprintln!("1search: no menu bar item: {error}"),
-        }
         let state = Launcher {
             me: me.clone(),
             engine,
@@ -112,7 +96,7 @@ fn main() {
             status_events: 0,
             visible: false,
             active: false,
-            tray: tray.ok(),
+            tray: None,
             menu: None,
             hidden_at: None,
             hotkey: None,
@@ -149,14 +133,44 @@ fn main() {
     });
 }
 
-fn tray_menu(visible: bool) -> Vec<TrayItem> {
-    vec![TrayItem::action("toggle", if visible { "Hide" } else { "Show" }), TrayItem::action("quit", "Quit")]
+fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
+    let menu = vec![
+        TrayItem::action("open", "Open 1search"),
+        TrayItem::action("clipboard", "Clipboard History"),
+        TrayItem::Separator,
+        TrayItem::action("settings", "Settings…"),
+        TrayItem::action("updates", "Check for Updates…"),
+        TrayItem::Separator,
+        TrayItem::action("quit", "Quit 1search"),
+    ];
+    let spec =
+        TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4])).tooltip("1search").menu(menu);
+    let tray = Tray::new(spec, move |event| match event {
+        TrayEvent::Menu(id) if id == "quit" => me.quit(),
+        TrayEvent::Menu(id) => me.update(move |launcher, tx| launcher.menu_item(&id, tx)),
+        _ => me.update(|launcher, _| launcher.toggle()),
+    });
+    match tray {
+        Ok(tray) => {
+            tray.set_title("1S");
+            Some(tray)
+        }
+        Err(error) => {
+            eprintln!("1search: no menu bar item: {error}");
+            None
+        }
+    }
 }
 
 impl Launcher {
-    /// Registers the config's hotkeys when they changed; the palette is read on every frame.
+    /// Adds or removes the menu bar item and registers the config's hotkeys when they changed;
+    /// the palette is read on every frame.
     fn apply_config(&mut self) {
         let config = config::current();
+        if config.menu_bar != self.tray.is_some() {
+            // Dropping the tray removes the item.
+            self.tray = if config.menu_bar { tray(self.me.clone()) } else { None };
+        }
         if self.hotkey.as_ref().is_none_or(|(registered, _)| *registered != config.hotkey) {
             if let Some((_, id)) = self.hotkey.take() {
                 _ = self.me.unregister_shortcut(id);
@@ -302,7 +316,7 @@ impl Launcher {
         }
         self.input.focused = true;
         self.scale = config.size.scale();
-        self.set_visible(true);
+        self.visible = true;
         // The middle of the display the pointer is on; AppKit's own centring sits higher.
         // Rune does not say where the pointer is, so find its display here.
         let (x, y) = pointer();
@@ -323,14 +337,21 @@ impl Launcher {
     fn hide(&mut self) {
         self.menu = None;
         self.hidden_at = Some(Instant::now());
-        self.set_visible(false);
+        self.visible = false;
         self.me.hide();
     }
 
-    fn set_visible(&mut self, visible: bool) {
-        self.visible = visible;
-        if let Some(tray) = &self.tray {
-            tray.set_menu(tray_menu(visible));
+    /// What a menu bar item does, besides Quit. The `menubar` control command feeds this too.
+    fn menu_item(&mut self, id: &str, tx: &mut Tx) {
+        match id {
+            "open" if !self.visible => self.show(),
+            "clipboard" => self.show_search("clip "),
+            "settings" => {
+                config::edit();
+                self.hide();
+            }
+            "updates" => _ = tx.open_url("https://github.com/raeperd/1search/releases"),
+            _ => {}
         }
     }
 
@@ -440,6 +461,7 @@ impl Launcher {
             "toggle" => self.toggle(),
             "key" => _ = self.on_key(&key_event(argument), tx),
             "open" => self.open_url(argument),
+            "menubar" => self.menu_item(argument, tx),
             "hotkey" => {
                 if let Some(text) = config::current().hotkeys.get(argument) {
                     self.search_for(text);
@@ -472,6 +494,7 @@ impl Launcher {
                     "menu": self.menu,
                     "actionsHint": self.selected_actions().is_some(),
                     "scale": self.scale,
+                    "menuBar": self.tray.is_some(),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                     "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),

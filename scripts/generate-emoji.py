@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate app/extensions/emoji/data.lua from the Unicode emoji-test.txt.
 
-Usage: uv run scripts/generate-emoji.py [path-or-url]
+Usage: python3 scripts/generate-emoji.py [path-or-url]
 Defaults to the latest version on unicode.org. Keeps fully-qualified emoji,
 drops skin-tone variants, lower-cases names and keeps group and subgroup as keywords.
 """

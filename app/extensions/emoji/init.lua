@@ -2,25 +2,26 @@
 local entries = {}
 for _, list in ipairs({ require("data"), require("symbols") }) do
   for _, item in ipairs(list) do
-    local char, name, keywords = item[1], item[2], item[3]
+    local text = item[2] .. " " .. item[3]
     entries[#entries + 1] = {
-      char = char,
-      name = name,
-      text = name .. " " .. keywords,
-      words = " " .. (name .. " " .. keywords):gsub("[^%w&]+", " "),
-      subtitle = keywords,
+      char = item[1],
+      name = item[2],
+      keywords = item[3],
+      text = text,
+      words = " " .. text:gsub("[^%w&]+", " "),
     }
   end
 end
 
 -- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
+local keyword = "emoji"
 local keyed = false
 
 return {
-  keyword = "emoji",
+  keyword = keyword,
 
   query = function(q)
-    keyed = q:match("^emoji ") ~= nil
+    keyed = q:sub(1, #keyword + 1) == keyword .. " "
   end,
 
   search = function(q)
@@ -43,7 +44,7 @@ return {
         if #results == 30 then
           return results
         end
-        results[#results + 1] = { title = entry.char .. " " .. entry.name, subtitle = entry.subtitle, copy = entry.char }
+        results[#results + 1] = { title = entry.char .. " " .. entry.name, subtitle = entry.keywords, copy = entry.char }
       end
     end
     return results

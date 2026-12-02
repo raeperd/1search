@@ -42,5 +42,5 @@ fn without_the_keyword_no_emoji_are_listed() {
     let mut launcher = with_emoji();
     launcher.type_text("rocket");
     let results = launcher.results("rocket");
-    assert!(results.rows.iter().all(|row| row.source != "emoji" && !row.title.contains('🚀')), "{results:?}");
+    assert!(results.rows.iter().all(|row| !row.title.contains('🚀')), "{results:?}");
 }

@@ -101,6 +101,7 @@ fn main() {
         let settings = settings_window.handle();
         clipboard_history::start();
         let engine = Engine::start(events);
+        let settings_engine = engine.clone();
         let state = Launcher {
             me: me.clone(),
             settings: settings.clone(),
@@ -130,6 +131,7 @@ fn main() {
             placed: None,
         };
         let reload = me.clone();
+        let settings_list = settings.clone();
         config::watch(move || {
             reload.update(|launcher, _| launcher.apply_config());
             settings.update(|settings, _| settings.sync());
@@ -138,6 +140,10 @@ fn main() {
         let from_engine = me.clone();
         std::thread::spawn(move || {
             while let Ok(event) = receiver.recv_blocking() {
+                // A status is an extension loading, unloading or failing: the settings window lists them.
+                if matches!(event, Event::Status(_)) {
+                    settings_list.update(|_, _| {});
+                }
                 from_engine.update(move |launcher, tx| launcher.on_event(event, tx));
             }
         });
@@ -158,7 +164,8 @@ fn main() {
             WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
         vec![
             WindowSpec::from_app("launcher", app).configured_options(panel).into(),
-            WindowSpec::from_app("settings", settings_window.init(settings::Settings::new)).into(),
+            WindowSpec::from_app("settings", settings_window.init(move || settings::Settings::new(settings_engine)))
+                .into(),
         ] as Vec<rune::AnyWindowSpec>
     });
 }

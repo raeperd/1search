@@ -2,6 +2,7 @@
 // field through `config::set`, as the `set` control command does, which saves the file and
 // makes it current at once; the file watcher then applies it everywhere.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{App, AppSpec, Color, Cx, El, ScrollSpec, TextEdit, TextStyle, col, el, row, text, text_input};
@@ -9,11 +10,13 @@ use serde_json::Value;
 
 use crate::Palette;
 use crate::config::{self, Theme};
+use crate::extensions::Engine;
 
 /// Whether the window is open, for the launcher's snapshot.
 pub static OPEN: AtomicBool = AtomicBool::new(false);
 
 pub struct Settings {
+    engine: Arc<Engine>,
     hotkey: TextEdit,
     keep_query_seconds: TextEdit,
     /// The fields of each list's add row, in `LISTS` order: the entry, and a map's value.
@@ -23,18 +26,20 @@ pub struct Settings {
 /// A list setting: field, heading, and for a map the placeholders of key and value.
 type List = (&'static str, &'static str, Option<(&'static str, &'static str)>);
 
-const LISTS: [List; 5] = [
+const LISTS: [List; 6] = [
     ("favorites", "Favorites, first on an empty search", None),
     ("hidden", "Hidden apps", None),
     ("app_dirs", "More app folders", None),
     ("aliases", "Aliases", Some(("App name", "Alias"))),
     ("hotkeys", "Search hotkeys", Some(("Shortcut", "Search text"))),
+    ("disabled", "Turned-off extensions", None),
 ];
 
 impl Settings {
-    pub fn new() -> Self {
+    pub fn new(engine: Arc<Engine>) -> Self {
         let config = config::current();
         Self {
+            engine,
             hotkey: TextEdit::new(&config.hotkey),
             keep_query_seconds: TextEdit::new(config.keep_query_seconds.to_string()),
             adding: LISTS.iter().map(|_| (TextEdit::new(""), TextEdit::new(""))).collect(),
@@ -112,14 +117,16 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
             )
         })
     };
-    let switch = |field: &'static str, on: bool| {
+    let switch_with = |on: bool, toggle: Box<dyn Fn(&mut Settings)>| {
         el().w(40.)
             .h(22.)
             .radius(11.)
             .fill(if on { palette.accent } else { palette.border })
-            .on_press(move |_: &mut Settings| config::set(field, !on))
+            .on_press(toggle)
             .child(el().size(18., 18.).radius(9.).fill(palette.background).absolute(if on { 20. } else { 2. }, 2.))
     };
+    let switch =
+        |field: &'static str, on: bool| switch_with(on, Box::new(move |_: &mut Settings| config::set(field, !on)));
     let button = |name: &str| {
         el().px(12.)
             .py(4.)
@@ -177,6 +184,35 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                 .child(adding),
         )
     });
+    // The loaded extensions and the turned-off ones, which are not loaded, each with a switch.
+    let mut names: Vec<String> = settings.engine.loaded().into_iter().map(|loaded| loaded.name).collect();
+    names.extend(config.disabled.iter().cloned());
+    names.sort();
+    names.dedup();
+    let extensions = names.into_iter().fold(
+        col()
+            .w_full()
+            .gap(6.)
+            .child(text("Extensions".to_string()).font(TextStyle::new(14., 600.).lh(20.)).color(palette.text)),
+        |extensions, name| {
+            let on = !config.disabled.contains(&name);
+            extensions.child(
+                row()
+                    .w_full()
+                    .gap(8.)
+                    .center_y()
+                    .child(text(name.clone()).font(body).color(palette.text).truncate().grow(1.))
+                    .child(switch_with(
+                        on,
+                        Box::new(
+                            move |_: &mut Settings| {
+                                if on { add("disabled", &name, "") } else { remove("disabled", &name) }
+                            },
+                        ),
+                    )),
+            )
+        },
+    );
     col()
         .w_full()
         .h_full()
@@ -220,6 +256,7 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
         .child(setting("Show in menu bar", switch("menu_bar", config.menu_bar)))
         .child(setting("Expand snippets", switch("snippet_expansion", config.snippet_expansion)))
         .child(lists)
+        .child(extensions)
         .child(row().w_full().child(button("Open Config File").on_press(|_: &mut Settings| config::edit())))
 }
 

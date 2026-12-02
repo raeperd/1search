@@ -191,8 +191,7 @@ end
 
 return {
   search = function(q)
-    local text = q:match("^%s*(.-)%s*$")
-    if #text < 2 then return {} end
+    if #q < 2 then return {} end
     local list = { table.unpack(commands) }
     for _, size in ipairs(type(config.window_sizes) == "table" and config.window_sizes or {}) do
       list[#list + 1] = { size.name, "", custom(size) }
@@ -200,7 +199,7 @@ return {
     -- The best 6; equal scores keep the table's order.
     local rows = {}
     for _, command in ipairs(list) do
-      local score = onesearch.match(text, command[1], { command[2] })
+      local score = onesearch.match(q, command[1], { command[2] })
       if score then
         rows[#rows + 1] = {
           title = command[1], subtitle = "Window", score = score, run = function() apply(command[1], command[3]) end,

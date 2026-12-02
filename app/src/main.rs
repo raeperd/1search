@@ -10,7 +10,7 @@ mod login;
 mod mac;
 mod native_api;
 mod notes_window;
-mod position;
+mod placement;
 mod results;
 mod settings;
 
@@ -22,19 +22,17 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use rune::{
-    Align, App, AppHandle, AppSpec, Color, Cx, DisplayId, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key,
-    KeyEvent, MacWindowOptions, Mods, OverlayPlacement, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit,
-    TextStyle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text,
-    text_input,
+    Align, App, AppHandle, AppSpec, Color, Cx, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent, MacWindowOptions,
+    Mods, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle, Tray, TrayEvent, TrayIcon, TrayItem,
+    TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
 };
 
 use config::{Hotkey, Theme, WindowMode};
 use extensions::{Action, Engine, Row};
+use placement::Placement;
 use results::{Change, Entry, Results};
 
 const ICON: f32 = 28.;
-/// The height of a compact launcher, just its search field.
-const COMPACT_HEIGHT: f32 = 54.;
 
 pub enum Event {
     Status(String),
@@ -89,8 +87,8 @@ struct Launcher {
     layout: HashMap<String, [f32; 4]>,
     /// Whether the list shows; a compact launcher hides it until there is text or Down.
     expanded: bool,
-    /// The display the launcher last opened on, its top-left, and the full frame on it (x, y, width, height).
-    placed: Option<(DisplayId, [f32; 2], [f32; 4])>,
+    /// Where the launcher last opened.
+    placed: Option<Placement>,
     /// The config's `size` as of the last show, so the window and its text scale together.
     scale: f32,
 }
@@ -206,8 +204,8 @@ fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
         TrayEvent::Menu(id) if id == "quit" => {
             // A drag made while the launcher shows is kept on hiding, and so on quitting too.
             me.update(|launcher, _| {
-                if let Some(now) = launcher.dragged() {
-                    position::save(now);
+                if let Some(placed) = &launcher.placed {
+                    placed.remember();
                 }
             });
             me.quit();
@@ -436,33 +434,7 @@ impl Launcher {
         self.input.focused = true;
         self.scale = config.size.scale();
         self.visible = true;
-        // The middle of the display the pointer is on; AppKit's own centring sits higher.
-        // Rune does not say where the pointer is, so find its display here.
-        let (x, y) = pointer();
-        let displays = rune::displays();
-        let showing = |x: f32, y: f32| {
-            displays.iter().find(move |display| {
-                let [left, top, width, height] = display.native_bounds().map(|bound| bound as f32);
-                (left..left + width).contains(&x) && (top..top + height).contains(&y)
-            })
-        };
-        // A dragged launcher opens where it was left, unless no display shows that spot any more.
-        let saved = config.drag_to_move.then(position::load).flatten();
-        let at_saved = saved.and_then(|(x, y)| Some((showing(x, y)?, (x, y))));
-        if saved.is_some() && at_saved.is_none() {
-            position::forget();
-        }
-        let display = at_saved.map(|(display, _)| display).or_else(|| showing(x as f32, y as f32));
-        self.placed = display.or_else(|| displays.iter().find(|display| display.primary)).and_then(|display| {
-            let [left, top, width, height] = display.native_bounds().map(|bound| bound as f32);
-            let (w, h) = (640. * self.scale, 420. * self.scale);
-            let (x, y) = match at_saved {
-                Some((_, (x, y))) => (x - left, y - top),
-                None => ((width - w) / 2., (height - h) / 2.),
-            };
-            Some((display.id.clone()?, [left, top], [x, y, w, h]))
-        });
-        // A compact launcher is the top of the full one, so growing keeps the field in place.
+        self.placed = Placement::choose(&config);
         self.expanded = config.window_mode == WindowMode::Expanded || !self.input.text.is_empty();
         self.place();
         self.me.show();
@@ -473,33 +445,24 @@ impl Launcher {
     fn expand(&mut self) {
         if !self.expanded {
             self.expanded = true;
-            if let (Some(now), Some((_, [left, top], [x, y, ..]))) = (self.dragged(), &mut self.placed) {
-                (*x, *y) = (now.0 - *left, now.1 - *top);
+            if let Some(placed) = &mut self.placed {
+                placed.follow();
             }
             self.place();
         }
     }
 
-    /// Where the launcher is now, in global points, when `drag_to_move` is on and it was dragged
-    /// away from where it opened.
-    fn dragged(&self) -> Option<(f32, f32)> {
-        let (_, [left, top], [x, y, ..]) = self.placed.as_ref()?;
-        let now = position::current().filter(|_| config::current().drag_to_move)?;
-        ((now.0 - left - x).abs() > 1. || (now.1 - top - y).abs() > 1.).then_some(now)
-    }
-
     fn place(&self) {
-        if let Some((id, _, [x, y, width, height])) = &self.placed {
-            let height = if self.expanded { *height } else { COMPACT_HEIGHT * self.scale };
-            let rect = OverlayPlacement::Rect { x: *x, y: *y, width: *width, height };
-            self.me.place(DisplayTarget::Id(id.clone()), rect);
+        if let Some(placed) = &self.placed {
+            let (display, rect) = placed.target(self.expanded);
+            self.me.place(display, rect);
         }
     }
 
     fn hide(&mut self) {
         // A launcher dragged away from where it opened keeps its new place for the next show.
-        if let Some(now) = self.dragged() {
-            position::save(now);
+        if let Some(placed) = &self.placed {
+            placed.remember();
         }
         self.menu = None;
         self.hidden_at = Some(Instant::now());
@@ -700,7 +663,7 @@ impl Launcher {
                     "menuBar": self.tray.is_some(),
                     "expanded": self.expanded,
                     "layout": self.layout,
-                    "position": self.placed.as_ref().map(|(_, [left, top], [x, y, ..])| [left + x, top + y]),
+                    "position": self.placed.as_ref().map(Placement::top_left),
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "welcome": settings::WELCOME.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },
@@ -713,34 +676,6 @@ impl Launcher {
             _ => {}
         }
         self.search_typed();
-    }
-}
-
-/// The mouse pointer in global top-left points, the space `rune::Display::native_bounds` uses on macOS.
-fn pointer() -> (f64, f64) {
-    #[repr(C)]
-    struct CGPoint {
-        x: f64,
-        y: f64,
-    }
-    #[link(name = "CoreGraphics", kind = "framework")]
-    unsafe extern "C" {
-        fn CGEventCreate(source: *const std::ffi::c_void) -> *const std::ffi::c_void;
-        fn CGEventGetLocation(event: *const std::ffi::c_void) -> CGPoint;
-    }
-    #[link(name = "CoreFoundation", kind = "framework")]
-    unsafe extern "C" {
-        fn CFRelease(object: *const std::ffi::c_void);
-    }
-    // SAFETY: an event made without a source only reads the current pointer, and is released once read.
-    unsafe {
-        let event = CGEventCreate(std::ptr::null());
-        if event.is_null() {
-            return (0., 0.);
-        }
-        let CGPoint { x, y } = CGEventGetLocation(event);
-        CFRelease(event);
-        (x, y)
     }
 }
 

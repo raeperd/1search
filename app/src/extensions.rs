@@ -56,7 +56,7 @@ struct Extension {
     jobs: mpsc::Sender<Job>,
     keyword: Option<String>,
     has_query_hook: bool,
-    /// Runs for every search without a keyword, and its rows come after everyone else's.
+    /// Its rows come after every other source's rows.
     fallback: bool,
 }
 

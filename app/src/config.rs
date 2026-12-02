@@ -1,0 +1,83 @@
+// The settings file: ~/.1search/config.json, or the file NATIVECAST_CONFIG_FILE names.
+// Loaded once into a shared value and loaded again whenever the file changes. Any module
+// reads it with `config::current()`; to add a setting, add a field to `Config` with its
+// default in `Default` and read it there. A missing file, a missing field or a file
+// that does not parse all mean the defaults.
+
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, RwLock, mpsc};
+use std::time::Duration;
+
+use notify::Watcher;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(default)]
+pub struct Config {
+    /// The global shortcut that shows and hides the launcher.
+    pub hotkey: String,
+    pub theme: Theme,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        // Not Option+Space, which other launchers often take.
+        Self { hotkey: "ctrl+alt+space".to_string(), theme: Theme::Dark }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Dark,
+    Light,
+    System,
+}
+
+pub fn current() -> Arc<Config> {
+    CURRENT.read().unwrap().clone()
+}
+
+/// Calls `changed` once at start, then reloads on every change to the file and calls it
+/// again. Watches the folder, since editors often save by replacing the file.
+pub fn watch(changed: impl Fn() + Send + 'static) {
+    std::thread::spawn(move || {
+        let path = path();
+        let (events, received) = mpsc::channel();
+        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            if let Ok(event) = event {
+                _ = events.send(event);
+            }
+        });
+        let watching = watcher.and_then(|mut watcher| {
+            let dir = path.parent().unwrap();
+            _ = std::fs::create_dir_all(dir);
+            watcher.watch(dir, notify::RecursiveMode::NonRecursive).map(|()| watcher)
+        });
+        changed();
+        let Ok(_watcher) = watching else { return };
+        let touches = |event: notify::Event| event.paths.iter().any(|changed| changed.file_name() == path.file_name());
+        while let Ok(event) = received.recv() {
+            let mut touched = touches(event);
+            while let Ok(event) = received.recv_timeout(Duration::from_millis(50)) {
+                touched |= touches(event);
+            }
+            if touched {
+                *CURRENT.write().unwrap() = Arc::new(load());
+                changed();
+            }
+        }
+    });
+}
+
+static CURRENT: LazyLock<RwLock<Arc<Config>>> = LazyLock::new(|| RwLock::new(Arc::new(load())));
+
+fn load() -> Config {
+    std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+fn path() -> PathBuf {
+    std::env::var_os("NATIVECAST_CONFIG_FILE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search/config.json"))
+}

@@ -2,18 +2,21 @@
 // panel that is hidden and shown again, so the app in front stays the active app.
 
 mod apps;
+mod config;
 mod extensions;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::BufRead;
 use std::sync::Arc;
 
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent,
-    MacWindowOptions, OverlayPlacement, RunOptions, ScrollSpec, SurfaceFit, TextEdit, TextStyle, Tray, TrayEvent,
-    TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
+    MacWindowOptions, OverlayPlacement, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle, Tray,
+    TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
 };
 
+use config::Theme;
 use extensions::{Action, Engine, Row};
 
 const ICON: f32 = 28.;
@@ -43,6 +46,10 @@ struct Launcher {
     visible: bool,
     active: bool,
     tray: Option<Tray>,
+    /// The registered global shortcut, as the config names it.
+    hotkey: Option<(String, ShortcutId)>,
+    /// Whether the last frame drew the dark palette.
+    dark: Cell<bool>,
 }
 
 fn main() {
@@ -88,7 +95,11 @@ fn main() {
             visible: false,
             active: false,
             tray: tray.ok(),
+            hotkey: None,
+            dark: Cell::new(true),
         };
+        let reload = me.clone();
+        config::watch(move || reload.update(|launcher, _| launcher.apply_config()));
         let from_engine = me.clone();
         std::thread::spawn(move || {
             while let Ok(event) = receiver.recv_blocking() {
@@ -103,11 +114,7 @@ fn main() {
                 }
             });
         }
-        let app = app
-            .init(move || state)
-            // Not Option+Space, which other launchers often take.
-            .global_shortcut("ctrl+alt+space", |launcher, _| launcher.toggle())
-            .on_focus(|launcher, focused, _| launcher.active = focused);
+        let app = app.init(move || state).on_focus(|launcher, focused, _| launcher.active = focused);
         // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
         let panel =
             WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
@@ -120,6 +127,27 @@ fn tray_menu(visible: bool) -> Vec<TrayItem> {
 }
 
 impl Launcher {
+    /// Registers the config's hotkey when it changed; the palette is read on every frame.
+    fn apply_config(&mut self) {
+        let hotkey = config::current().hotkey.clone();
+        if self.hotkey.as_ref().is_some_and(|(registered, _)| *registered == hotkey) {
+            return;
+        }
+        if let Some((_, id)) = self.hotkey.take() {
+            _ = self.me.unregister_shortcut(id);
+        }
+        let registered = hotkey.parse().map_err(|error| format!("{error:?}")).and_then(|shortcut| {
+            self.me.register_shortcut(shortcut, |launcher, _| launcher.toggle()).map_err(|error| format!("{error:?}"))
+        });
+        match registered {
+            Ok(id) => self.hotkey = Some((hotkey, id)),
+            Err(error) => {
+                self.status = format!("Error in config: hotkey {hotkey:?}: {error}");
+                self.status_events += 1;
+            }
+        }
+    }
+
     fn on_event(&mut self, event: Event, tx: &mut Tx) {
         match event {
             Event::Status(message) => {
@@ -269,6 +297,8 @@ impl Launcher {
                     "visible": self.visible,
                     "active": self.visible.then_some(self.active),
                     "rows": rows,
+                    "theme": if self.dark.get() { "dark" } else { "light" },
+                    "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                 });
                 println!("{snapshot}");
             }
@@ -282,18 +312,23 @@ fn rgb(hex: u32) -> Color {
     rune::color::hex(&format!("#{hex:06x}")).unwrap()
 }
 
-fn view(launcher: &Launcher, _: &mut Cx<Launcher>) -> El {
-    let muted = rgb(0x9ca3af);
-    let line = rgb(0x2a2a2e);
+fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
+    let dark = match config::current().theme {
+        Theme::Dark => true,
+        Theme::Light => false,
+        Theme::System => cx.system_dark(),
+    };
+    launcher.dark.set(dark);
+    let Palette { background, border, line, text: foreground, muted, placeholder, accent, .. } = Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);
     let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
         .key("query")
         .label("Search")
         .single_line()
         .grow(1.)
-        .color(rgb(0xf3f4f6))
-        .caret(rgb(0x60a5fa), rgb(0x60a5fa).alpha(0.3))
-        .placeholder("Search applications and extensions…", rgb(0x6b7280))
+        .color(foreground)
+        .caret(accent, accent.alpha(0.3))
+        .placeholder("Search applications and extensions…", placeholder)
         .on_edit(|launcher: &mut Launcher| &mut launcher.input)
         .on_input_key(|launcher: &mut Launcher, event: &KeyEvent, tx: &mut Tx| {
             match event.key {
@@ -319,8 +354,8 @@ fn view(launcher: &Launcher, _: &mut Cx<Launcher>) -> El {
     col()
         .w_full()
         .h_full()
-        .fill(rgb(0x1c1c1f))
-        .border(1., rgb(0x3f3f46))
+        .fill(background)
+        .border(1., border)
         .radius(12.)
         .child(row().w_full().px(16.).py(12.).border_sides([0., 0., 1., 0.], line).child(field))
         .child(col().w_full().grow(1.).min_h(0.).py(8.).child(results))
@@ -336,7 +371,7 @@ fn view(launcher: &Launcher, _: &mut Cx<Launcher>) -> El {
 
 fn result_row(launcher: &Launcher, index: usize) -> El {
     let item = &launcher.rows[index];
-    let muted = rgb(0x9ca3af);
+    let Palette { text: foreground, muted, selected, .. } = Palette::new(launcher.dark.get());
     let small = TextStyle::new(12., 400.).lh(16.);
     let mut icon = el().size(ICON, ICON);
     if let Some((_, image)) = launcher.icon(item).filter(|(_, image)| image.size().is_some()) {
@@ -349,15 +384,38 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .gap(12.)
         .radius(6.)
         .center_y()
-        .fill(if index == launcher.selected { rgb(0x2f3a4f) } else { Color::TRANSPARENT })
+        .fill(if index == launcher.selected { selected } else { Color::TRANSPARENT })
         .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
         .child(icon)
         .child(
             col()
                 .grow(1.)
                 .min_w(0.)
-                .child(text(item.title.clone()).font(TextStyle::new(14., 400.).lh(20.)).color(rgb(0xf3f4f6)).truncate())
+                .child(text(item.title.clone()).font(TextStyle::new(14., 400.).lh(20.)).color(foreground).truncate())
                 .child(text(item.subtitle.clone()).font(small).color(muted).truncate()),
         )
         .child(text(item.source.clone()).font(small).color(muted))
+}
+
+struct Palette {
+    background: Color,
+    border: Color,
+    line: Color,
+    text: Color,
+    muted: Color,
+    placeholder: Color,
+    accent: Color,
+    selected: Color,
+}
+
+impl Palette {
+    fn new(dark: bool) -> Self {
+        let [background, border, line, text, muted, placeholder, accent, selected] = if dark {
+            [0x1c1c1f, 0x3f3f46, 0x2a2a2e, 0xf3f4f6, 0x9ca3af, 0x6b7280, 0x60a5fa, 0x2f3a4f]
+        } else {
+            [0xfafafa, 0xd4d4d8, 0xe4e4e7, 0x18181b, 0x6b7280, 0x9ca3af, 0x2563eb, 0xdbeafe]
+        }
+        .map(rgb);
+        Self { background, border, line, text, muted, placeholder, accent, selected }
+    }
 }

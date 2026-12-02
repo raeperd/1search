@@ -1,0 +1,35 @@
+# Config file
+
+1search reads its settings from `~/.1search/config.json`, or from the file the
+`NATIVECAST_CONFIG_FILE` environment variable names. The file is optional: a
+missing file, a missing field, or a file that is not valid JSON means the defaults.
+
+```json
+{
+  "hotkey": "ctrl+alt+space",
+  "theme": "dark"
+}
+```
+
+| Field    | Default            | Meaning                                                        |
+| -------- | ------------------ | -------------------------------------------------------------- |
+| `hotkey` | `"ctrl+alt+space"` | The global shortcut that shows and hides the launcher.         |
+| `theme`  | `"dark"`           | `"dark"`, `"light"`, or `"system"` to follow macOS appearance. |
+
+Changes apply as soon as the file is saved, without a restart: the launcher
+registers the new hotkey and releases the old one, and the next frame draws the
+new theme. A hotkey that cannot be registered, because it does not parse or
+another app holds it, shows an error in the status bar and leaves the launcher
+without a hotkey until the file is fixed; the menu bar item still opens it.
+
+Hotkeys are written as modifiers and a key joined by `+`, such as
+`cmd+shift+space` or `ctrl+alt+k`.
+
+## Adding a setting
+
+Settings live in `app/src/config.rs` as fields of the `Config` struct. To add
+one, add the field with its default in `Config::default`, and read it anywhere
+with `config::current().field`. `config::current()` always returns the latest
+loaded file, so a value read at the time it is used follows edits to the file.
+A module that must act when the file changes, rather than read it on use, goes
+through `config::watch`.

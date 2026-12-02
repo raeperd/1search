@@ -44,8 +44,6 @@ fn enter_pastes_the_entry_into_the_app_in_front() {
     copy(&launcher, "1search clip first\nsecond line");
     copy(&launcher, "1search clip second");
     launcher.send("toggle");
-    // The empty search that showing starts must finish first; its query hook would reset `clip`.
-    launcher.results("");
     launcher.type_text("clip clip first");
     let results = launcher.results("clip clip first");
     assert_eq!(results.titles(), ["1search clip first"]);
@@ -99,8 +97,6 @@ fn paste_as_plain_text_trims_and_normalises_line_endings() {
     let window = TestWindow::open(&launcher.home);
     copy(&launcher, "  1search plain\r\nline two \n");
     launcher.send("toggle");
-    // The empty search that showing starts must finish first; its query hook would reset `clip`.
-    launcher.results("");
     launcher.type_text("clip 1search plain");
     launcher.results("clip 1search plain");
     launcher.send("action 2");
@@ -192,16 +188,12 @@ fn files_paste_back_as_files_or_as_their_paths() {
     copy(&launcher, "1search clip text");
     let window = TestWindow::open(&launcher.home);
     launcher.send("toggle");
-    // The empty search that showing starts must finish first; its query hook would reset `clip`.
-    launcher.results("");
     launcher.type_text("clip file");
     launcher.results("clip file");
     launcher.send("action 2");
     let paths = format!("{a}\n{b}");
     wait_until("the paths to be pasted", || window.text() == paths);
     launcher.send("toggle");
-    // The empty search that showing starts must finish first; its query hook would reset `clip`.
-    launcher.results("");
     launcher.type_text("clip file");
     launcher.results("clip file");
     launcher.send("enter");
@@ -227,8 +219,6 @@ fn a_copied_image_is_listed_with_its_size_and_pastes_back() {
     // Cmd+V goes to this window, not to whatever app the user has in front.
     let _window = TestWindow::open(&launcher.home);
     launcher.send("toggle");
-    // The empty search that showing starts must finish first; its query hook would reset `clip`.
-    launcher.results("");
     launcher.type_text("clip image");
     let results = launcher.results("clip image");
     assert_eq!(results.titles(), ["Image 3×2"]);

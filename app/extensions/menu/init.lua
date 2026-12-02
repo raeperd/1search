@@ -1,17 +1,11 @@
 -- `menu <text>` lists the frontmost app's menu bar commands whose path contains the text;
 -- Enter clicks the chosen one. The menus are read once per search.
 
--- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
-local keyword = "menu"
-local keyed = false
-
 return {
-  keyword = keyword,
-  query = function(q)
-    keyed = q == keyword or q:sub(1, #keyword + 1) == keyword .. " "
-  end,
-  search = function(q)
-    if not keyed then
+  keyword = "menu",
+  search = function(q, ctx)
+    -- The app also runs keyword extensions on plain searches; menu items are listed only for `menu`.
+    if not ctx.keyword then
       return {}
     end
     local needle = q:lower()

@@ -189,3 +189,25 @@ fn action_performs_the_selected_rows_nth_action() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
+
+#[test]
+fn search_is_told_whether_its_keyword_was_typed() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "probe.lua",
+        r#"return { keyword = "probe", search = function(q, ctx)
+            return { { title = "[" .. q .. "] " .. tostring(ctx.keyword) } }
+        end }"#,
+    );
+    launcher.install("alias.lua", r#"return { query = function(q) if q == "pb" then return "probe aliased" end end }"#);
+    launcher.type_text("probe it");
+    assert_eq!(launcher.results("probe it").titles(), ["[it] true"]);
+    launcher.type_text("probe");
+    assert_eq!(launcher.results("probe").titles(), ["[] true"]);
+    // A plain search runs keyword extensions too, with everything typed.
+    launcher.type_text("probes it");
+    assert_eq!(launcher.results("probes it").titles(), ["[probes it] false"]);
+    // The keyword is looked for in the query the hooks rewrote.
+    launcher.type_text("pb");
+    assert_eq!(launcher.results("pb").titles(), ["[aliased] true"]);
+}

@@ -25,19 +25,12 @@ local function rows(windows, needle, limit)
   return results
 end
 
--- The search hook gets the text without the keyword, so the query hook notes whether it was typed.
-local by_keyword = false
-
 return {
   keyword = "win",
-  query = function(q)
-    by_keyword = q == "win" or q:match("^win ") ~= nil
-    return q
-  end,
-  search = function(q)
+  search = function(q, ctx)
     local windows = onesearch.window.list()
     local needle = q:lower()
-    if by_keyword then
+    if ctx.keyword then
       -- With no text the frontmost window is left out, so Enter goes to the previous one.
       if needle == "" then
         table.remove(windows, 1)

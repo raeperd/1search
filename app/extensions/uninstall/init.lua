@@ -134,17 +134,11 @@ local function row(app, apps, library)
   }
 end
 
--- The search hook gets the text without the keyword, so the query hook notes whether it was typed.
-local keyword = false
-
 return {
   keyword = "uninstall",
-  query = function(q)
-    keyword = q:match("^uninstall ") ~= nil
-    return q
-  end,
-  search = function(q)
-    if not keyword or q == "" then
+  search = function(q, ctx)
+    -- The app also runs keyword extensions on plain searches; apps are listed only for `uninstall`.
+    if not ctx.keyword or q == "" then
       return {}
     end
     local text = onesearch.fs.read(onesearch.dir .. "/config.json")

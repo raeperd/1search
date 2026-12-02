@@ -21,10 +21,6 @@ end
 
 local tones = { light = "🏻", ["medium-light"] = "🏼", medium = "🏽", ["medium-dark"] = "🏾", dark = "🏿" }
 
--- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
-local keyword = "emoji"
-local keyed = false
-
 -- Pins and use counts are kept by the emoji without a skin tone, so changing the tone keeps them.
 local function row(entry, tone, pins)
   local char = tone and entry.light and entry.light:gsub("🏻", tone) or entry.char
@@ -90,14 +86,11 @@ local function favourites(tone, pins)
 end
 
 return {
-  keyword = keyword,
+  keyword = "emoji",
 
-  query = function(q)
-    keyed = q == keyword or q:sub(1, #keyword + 1) == keyword .. " "
-  end,
-
-  search = function(q)
-    if not keyed then
+  search = function(q, ctx)
+    -- The app also runs keyword extensions on plain searches; emoji are listed only for `emoji`.
+    if not ctx.keyword then
       return {}
     end
     local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")

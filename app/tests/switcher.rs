@@ -81,11 +81,3 @@ fn on_screen_windows_of(app: &str) -> usize {
 fn open(args: &[&str]) {
     assert!(Command::new("open").args(args).status().unwrap().success());
 }
-
-fn wait_until(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !check() {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        thread::sleep(Duration::from_millis(100));
-    }
-}

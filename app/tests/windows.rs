@@ -3,10 +3,7 @@
 
 mod support;
 
-use std::path::Path;
-use std::process::{Child, Command};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::Command;
 
 use support::*;
 
@@ -46,7 +43,7 @@ fn left_half_restore_and_right_edge_move_the_frontmost_window() {
     let mut launcher = Launcher::start();
     launcher.install_bundled("windows");
     let title = format!("1search-windows-{}", std::process::id());
-    let window = TestWindow::open(&launcher.home, &title);
+    let window = open_window(&launcher, &title);
     let pid = window.0.id();
     let original = (120, 140, 500, 400);
     wait_until("the starting frame", || {
@@ -75,7 +72,7 @@ fn the_gap_cycling_and_custom_sizes_come_from_the_config() {
              "window_sizes": [{ "name": "Reading", "width": "50%", "height": "300", "position": "top-right" }] }"#,
     );
     launcher.install_bundled("windows");
-    let window = TestWindow::open(&launcher.home, &format!("1search-windows-config-{}", std::process::id()));
+    let window = open_window(&launcher, &format!("1search-windows-config-{}", std::process::id()));
     let pid = window.0.id();
     let (x, y, w, h) = usable_area(frame(pid).map(|(x, y, ..)| (x, y)).unwrap());
 
@@ -96,40 +93,13 @@ fn the_gap_cycling_and_custom_sizes_come_from_the_config() {
     wait_until("the custom size", || frame(pid) == Some((x + w - w / 2, y, w / 2, 300)));
 }
 
-/// A resizable window in an app of its own: osascript running AppKit. Dropping it kills the
-/// process, so the test never touches another app's windows.
-struct TestWindow(Child);
-
-impl TestWindow {
-    fn open(dir: &Path, title: &str) -> Self {
-        let script = dir.join("window.js");
-        std::fs::write(&script, WINDOW_JS).unwrap();
-        let window =
-            Self(Command::new("osascript").args(["-l", "JavaScript"]).arg(&script).arg(title).spawn().unwrap());
-        wait_until("the test window", || front_app().contains("osascript") && frame(window.0.id()).is_some());
-        float_in_aerospace(title);
-        window
-    }
+/// A test window whose frame System Events can read, floated so a tiling window manager leaves it be.
+fn open_window(launcher: &Launcher, title: &str) -> TestWindow {
+    let window = TestWindow::open(&launcher.home, title);
+    wait_until("the test window", || frame(window.0.id()).is_some());
+    float_in_aerospace(title);
+    window
 }
-
-impl Drop for TestWindow {
-    fn drop(&mut self) {
-        _ = self.0.kill();
-        _ = self.0.wait();
-    }
-}
-
-const WINDOW_JS: &str = r#"ObjC.import('Cocoa');
-function run(argv) {
-  const app = $.NSApplication.sharedApplication;
-  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
-  const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
-    $.NSMakeRect(200, 200, 400, 300), 15, $.NSBackingStoreBuffered, false);
-  window.title = argv[0];
-  window.makeKeyAndOrderFront(null);
-  app.activateIgnoringOtherApps(true);
-  app.run;
-}"#;
 
 /// A tiling window manager such as AeroSpace puts a moved window back; floating the window frees it.
 fn float_in_aerospace(title: &str) {
@@ -149,14 +119,6 @@ fn run(launcher: &mut Launcher, query: &str, title: &str) {
     launcher.type_text(query);
     assert_eq!(launcher.results(query).titles().first(), Some(&title));
     launcher.send("enter");
-}
-
-fn wait_until(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !check() {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        thread::sleep(Duration::from_millis(100));
-    }
 }
 
 /// The position and size of the test window in process `pid`, or None while it has not opened.

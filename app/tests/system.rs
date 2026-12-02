@@ -4,7 +4,7 @@
 mod support;
 
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use support::*;
 
@@ -94,14 +94,6 @@ fn output_volume() -> u32 {
     let out =
         Command::new("/usr/bin/osascript").args(["-e", "output volume of (get volume settings)"]).output().unwrap();
     String::from_utf8(out.stdout).unwrap().trim().parse().unwrap()
-}
-
-fn wait_until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !done() {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(50));
-    }
 }
 
 struct RestoreVolume(u32);

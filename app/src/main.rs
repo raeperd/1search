@@ -8,7 +8,6 @@ mod extensions;
 mod login;
 mod mac;
 mod matcher;
-mod modifier_tap;
 mod opener;
 mod placement;
 mod results;
@@ -160,7 +159,6 @@ fn main() {
             reload.update(|launcher, _| launcher.apply_config());
             settings.update(|settings, _| settings.sync());
         });
-        modifier_tap::start();
         if std::env::var_os("NATIVECAST_CONTROL").is_some() {
             let control = me.clone();
             std::thread::spawn(move || {
@@ -207,16 +205,9 @@ impl Launcher {
             if let Some((_, id)) = self.hotkey.take() {
                 _ = self.me.unregister_shortcut(id);
             }
-            // `double:cmd` and the like are a double tap of that modifier, which the event tap watches.
-            let me = self.me.clone();
-            let double = config.hotkey.strip_prefix("double:");
-            if let Err(error) = modifier_tap::double_tap(double, move || me.update(|launcher, _| launcher.toggle())) {
-                self.config_error(&config.hotkey, error);
-            } else if double.is_none() {
-                match self.register(&config.hotkey, |launcher, _| launcher.toggle()) {
-                    Ok(id) => self.hotkey = Some((config.hotkey.clone(), id)),
-                    Err(error) => self.config_error(&config.hotkey, error),
-                }
+            match self.register(&config.hotkey, |launcher, _| launcher.toggle()) {
+                Ok(id) => self.hotkey = Some((config.hotkey.clone(), id)),
+                Err(error) => self.config_error(&config.hotkey, error),
             }
         }
         if self.search_hotkeys != config.hotkeys {

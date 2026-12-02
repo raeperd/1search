@@ -43,9 +43,9 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 - Applications. Type part of an app's name and press Enter to open it. An
   empty search lists your favorite apps and the apps you open most.
 - Keys. Arrows or Control-N/P move the selection, Command-K opens a row's
-  action menu, and Command-1 to 9 pick a row from an empty search. The hotkey can also be a double
-  tap of a modifier, such as `"hotkey": "double:cmd"`. A `hotkeys` entry gives a search its own
-  shortcut, and `{ "run": "lock screen" }` runs that search's top row without showing the launcher.
+  action menu, and Command-1 to 9 pick a row from an empty search. A `hotkeys` entry gives a search
+  its own shortcut, and `{ "run": "lock screen" }` runs that search's top row without showing the
+  launcher.
 - Config file. `~/.1search/config.json` sets the hotkey, theme, window
   size and more. Command-, or the `1search Settings` row opens a settings window that writes the
   same file, and the first start opens it on a welcome with the permissions 1search needs.
@@ -79,7 +79,7 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 - Uninstall an app. `uninstall <name>` finds the app's leftovers in
   `~/Library`. After you confirm, it moves them and the app to the Trash.
 
-Pasting needs the Accessibility permission, and a double-tap hotkey also needs Input Monitoring.
+Pasting needs the Accessibility permission.
 
 ### Your text and files
 

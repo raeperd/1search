@@ -19,21 +19,13 @@ local function run(command, dir, args)
   end
 end
 
--- 1 when the query starts with the name (the rest is arguments) or the name starts with the
--- query, 2 when a word of the name starts with the query.
+-- The score and the arguments: the whole name followed by arguments counts as an exact match.
 local function rank(name, q)
   local lname, lq = name:lower(), q:lower()
-  if lq:sub(1, #lname) == lname and (#lq == #lname or lq:sub(#lname + 1, #lname + 1) == " ") then
-    return 1, q:sub(#lname + 2)
+  if lq:sub(1, #lname + 1) == lname .. " " then
+    return 100, q:sub(#lname + 2)
   end
-  if lname:sub(1, #lq) == lq then
-    return 1, ""
-  end
-  for word in lname:gmatch("%S+") do
-    if word:sub(1, #lq) == lq then
-      return 2, ""
-    end
-  end
+  return onesearch.match(q, name), ""
 end
 
 return {
@@ -52,15 +44,15 @@ return {
     if not file then
       return {}
     end
-    local rows, word_matches = {}, {}
+    local rows = {}
     for _, cmd in ipairs(onesearch.json.decode(file).commands or {}) do
-      local order, rest = rank(cmd.name, q)
-      if order then
+      local score, rest = rank(cmd.name, q)
+      if score then
         local args = {}
         for arg in rest:gmatch("%S+") do
           args[#args + 1] = arg
         end
-        table.insert(order == 1 and rows or word_matches, { title = cmd.name, subtitle = cmd.command, run = function()
+        table.insert(rows, { title = cmd.name, subtitle = cmd.command, score = score, run = function()
           if cmd.confirm ~= false and not onesearch.confirm("Run " .. cmd.name .. "?\n\n" .. cmd.command) then
             return
           end
@@ -68,7 +60,6 @@ return {
         end })
       end
     end
-    table.move(word_matches, 1, #word_matches, #rows + 1, rows)
     return rows
   end,
 }

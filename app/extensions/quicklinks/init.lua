@@ -50,28 +50,28 @@ return {
     end
 
     local lower = q:lower()
-    local by_name, by_word, fallbacks = {}, {}, {}
+    local rows = {}
     for _, quicklink in ipairs(quicklinks) do
       local name, link = quicklink.name, quicklink.link
       local key, takes_argument = name:lower(), has_argument(link)
+      local score = onesearch.match(q, name)
+      local found
       -- The defaults are only offered as fallbacks.
       if not text then
       elseif takes_argument and lower:sub(1, #key + 1) == key .. " " then
-        table.insert(by_name, row(name, link, q:sub(#key + 2)))
-      elseif key:sub(1, #lower) == lower then
-        table.insert(by_name, row(name, link, ""))
-      elseif (" " .. key):find(" " .. lower, 1, true) then
-        table.insert(by_word, row(name, link, ""))
+        found, score = row(name, link, q:sub(#key + 2)), 100
+      elseif score then
+        found = row(name, link, "")
+      end
+      if found then
+        found.score = score
+        table.insert(rows, found)
       end
       if takes_argument then
-        table.insert(fallbacks, row(string.format('Search %s for "%s"', name, q), link, q))
-      end
-    end
-
-    local rows = {}
-    for _, list in ipairs({ by_name, by_word, fallbacks }) do
-      for _, r in ipairs(list) do
-        table.insert(rows, r)
+        -- Below every quicklink found by name.
+        local search = row(string.format('Search %s for "%s"', name, q), link, q)
+        search.score = 0
+        table.insert(rows, search)
       end
     end
     return rows

@@ -215,11 +215,12 @@ return {
     local result, expression, unit = calculate(q)
     if not result then
       local money, subtitle = currency(q, amount)
-      if money then return { { title = money, subtitle = subtitle, copy = money } } end
+      if money then return { { title = money, subtitle = subtitle, copy = money, score = 150 } } end
     end
     if not result or result ~= result or result == math.huge or result == -math.huge then return {} end
     local answer = string.format("%.10g", result):gsub("^%-0$", "0")
     if unit then answer = answer .. " " .. unit end
-    return { { title = answer, subtitle = expression, copy = answer } }
+    -- A direct answer to the typed text ranks above every name match.
+    return { { title = answer, subtitle = expression, copy = answer, score = 150 } }
   end,
 }

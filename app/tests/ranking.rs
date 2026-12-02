@@ -65,3 +65,12 @@ fn match_returns_the_tier_of_the_best_match() {
     launcher.type_text("x");
     launcher.listed("100 80 60 55 40 nil");
 }
+
+#[test]
+fn a_direct_answer_ranks_above_an_exact_name_match() {
+    let mut launcher = Launcher::start();
+    launcher.install("exact.lua", &named("example.com", 0));
+    launcher.install_bundled("browser");
+    launcher.type_text("example.com");
+    assert_eq!(launcher.results("example.com").titles(), vec!["Open in Browser", "example.com"]);
+}

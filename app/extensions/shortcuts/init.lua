@@ -25,29 +25,22 @@ return {
     if q ~= "" and select(2, q:gsub("[^\128-\191]", "")) < 2 then
       return {}
     end
-    -- Name prefix, then word prefix, then anywhere. Empty text matches every name as a prefix.
-    local needle = q:lower()
-    local prefix, word, anywhere = {}, {}, {}
-    for _, name in ipairs(names) do
-      local hay = name:lower()
-      local at = hay:find(needle, 1, true)
-      if at == 1 then
-        table.insert(prefix, name)
-      elseif at and (" " .. hay):find(" " .. needle, 1, true) then
-        table.insert(word, name)
-      elseif at then
-        table.insert(anywhere, name)
-      end
-    end
+    -- Empty text matches every name as a prefix.
     local rows = {}
-    for _, tier in ipairs({ prefix, word, anywhere }) do
-      for _, name in ipairs(tier) do
-        if q ~= "" and #rows == 8 then
-          return rows
-        end
+    for _, name in ipairs(names) do
+      local score = onesearch.match(q, name)
+      if score then
         rows[#rows + 1] = row(name)
+        rows[#rows].score = score
       end
     end
-    return rows
+    -- The best 8, in library order among equal scores.
+    for i, found in ipairs(rows) do
+      found.order = i
+    end
+    table.sort(rows, function(a, b)
+      return a.score > b.score or a.score == b.score and a.order < b.order
+    end)
+    return q == "" and rows or { table.unpack(rows, 1, math.min(#rows, 8)) }
   end,
 }

@@ -61,21 +61,11 @@ return {
     if select(2, q:gsub("[^\128-\191]", "")) < 2 then
       return {}
     end
-    -- Name prefix, then word prefix. Case is ignored.
-    local needle = q:lower()
-    local prefix, word = {}, {}
-    for _, command in ipairs(commands) do
-      local hay = command.title:lower()
-      if hay:find(needle, 1, true) == 1 then
-        prefix[#prefix + 1] = command
-      elseif (" " .. hay):find(" " .. needle, 1, true) then
-        word[#word + 1] = command
-      end
-    end
     local rows = {}
-    for _, tier in ipairs({ prefix, word }) do
-      for _, command in ipairs(tier) do
-        rows[#rows + 1] = { title = command.title, subtitle = "1search", run = command.run }
+    for _, command in ipairs(commands) do
+      local score = onesearch.match(q, command.title)
+      if score then
+        rows[#rows + 1] = { title = command.title, subtitle = "1search", run = command.run, score = score }
       end
     end
     return rows

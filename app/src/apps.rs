@@ -139,7 +139,7 @@ impl Apps {
         };
         let usage_file = std::env::var_os("NATIVECAST_USAGE_FILE")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".1search/usage.json"));
+            .unwrap_or_else(|| config::data_dir().join("usage.json"));
         let picks_file = usage_file.with_file_name("picks.json");
         let state =
             State { usage: read_json(&usage_file), picks: read_json(&picks_file), query: String::new(), seq: 0 };

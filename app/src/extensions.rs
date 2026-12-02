@@ -105,7 +105,7 @@ impl Engine {
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = std::env::var_os("NATIVECAST_EXTENSIONS_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".1search/extensions"));
+            .unwrap_or_else(|| crate::config::data_dir().join("extensions"));
         _ = std::fs::create_dir_all(&dir);
         let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
             .map(PathBuf::from)
@@ -646,7 +646,7 @@ fn install_api(
     )?;
     api.set("fs", fs)?;
 
-    let root = std::env::var_os("NATIVECAST_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".1search"));
+    let root = crate::config::data_dir();
     api.set("dir", root.to_string_lossy())?;
     // Each read looks the key up in the config as it is now, so an extension never holds a stale copy.
     let config = lua.create_table()?;

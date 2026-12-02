@@ -7,7 +7,6 @@
 // The same tap watches for a double tap of one modifier key alone, for a `double:` hotkey.
 
 use std::ffi::c_void;
-use std::path::PathBuf;
 use std::ptr::{self, NonNull};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread;
@@ -187,11 +186,7 @@ fn expand(keys: mpsc::Receiver<Key>) {
 
 /// The (keyword, body) of every snippet whose front matter has a `keyword:` line.
 fn snippets() -> Vec<(String, String)> {
-    let dir = std::env::var_os("NATIVECAST_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search"))
-        .join("snippets");
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(config::data_dir().join("snippets")) else { return Vec::new() };
     entries
         .filter_map(|entry| {
             let path = entry.ok()?.path();

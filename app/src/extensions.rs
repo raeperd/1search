@@ -143,7 +143,7 @@ impl Engine {
             let text = if keyword.is_some() { rest.trim() } else { query.trim() };
             let (rows, results) = mpsc::channel();
             if keyword.is_none() {
-                let apps = if text.is_empty() { engine.apps.suggested() } else { engine.apps.search(text) };
+                let apps = if text.is_empty() { engine.apps.suggested(seq) } else { engine.apps.search(seq, text) };
                 for app in apps {
                     _ = rows.send(Row {
                         source: "apps".to_string(),

@@ -476,8 +476,9 @@ fn install_api(
     let fs = lua.create_table()?;
     let expand = {
         let home = home.clone();
-        move |path: String| match path.strip_prefix("~") {
-            Some(rest) => home.join(rest.trim_start_matches('/')),
+        move |path: String| match path.strip_prefix("~/") {
+            Some(rest) => home.join(rest),
+            None if path == "~" => home.clone(),
             None => PathBuf::from(path),
         }
     };
@@ -504,15 +505,20 @@ fn install_api(
 
     let root = std::env::var_os("NATIVECAST_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".1search"));
     api.set("dir", root.to_string_lossy())?;
-    let file = Rc::new(root.join("data").join(format!("{}.json", name.strip_suffix(".lua").unwrap_or(name))));
-    let load = |file: &Path| -> serde_json::Map<String, serde_json::Value> {
-        std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    let file = root.join("data").join(format!("{}.json", name.strip_suffix(".lua").unwrap_or(name)));
+    // A file that cannot be read is an error, so `set` never writes over it.
+    let load = |file: &Path| -> mlua::Result<serde_json::Map<String, serde_json::Value>> {
+        match std::fs::read(file) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(mlua::Error::external),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+            Err(error) => Err(mlua::Error::external(error)),
+        }
     };
     let store = lua.create_table()?;
     let get_file = file.clone();
     store.set(
         "get",
-        lua.create_function(move |lua, key: String| match load(&get_file).remove(&key) {
+        lua.create_function(move |lua, key: String| match load(&get_file)?.remove(&key) {
             Some(value) => lua.to_value(&value),
             None => Ok(Value::Nil),
         })?,
@@ -520,13 +526,13 @@ fn install_api(
     store.set(
         "set",
         lua.create_function(move |lua, (key, value): (String, Value)| {
-            let mut values = load(&file);
+            let mut values = load(&file)?;
             match value {
                 Value::Nil => _ = values.remove(&key),
                 value => _ = values.insert(key, lua.from_value(value)?),
             }
             std::fs::create_dir_all(file.parent().unwrap()).map_err(mlua::Error::external)?;
-            std::fs::write(&*file, serde_json::to_vec_pretty(&values).map_err(mlua::Error::external)?)
+            std::fs::write(&file, serde_json::to_vec_pretty(&values).map_err(mlua::Error::external)?)
                 .map_err(mlua::Error::external)
         })?,
     )?;

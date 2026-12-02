@@ -55,8 +55,8 @@ end
 
 -- `entry` is `id` itself or a name inside its namespace: `id.` or `id-` followed by more.
 local function within(id, entry)
-  local next = entry:sub(#id + 1, #id + 1)
-  return entry:sub(1, #id) == id and (next == "" or next == "." or next == "-")
+  local after = entry:sub(#id + 1, #id + 1)
+  return entry:sub(1, #id) == id and (after == "" or after == "." or after == "-")
 end
 
 local function claims(app, apps, folder, entry)
@@ -111,13 +111,13 @@ local function row(app, apps, library)
       kilobytes = kilobytes + tonumber(count)
     end
   end
+  local items = string.format("%d leftover item%s", #found, #found == 1 and "" or "s")
   return {
     title = "Uninstall " .. app.name,
-    subtitle = string.format("%d leftover item%s, %s", #found, #found == 1 and "" or "s", size(kilobytes)),
+    subtitle = items .. ", " .. size(kilobytes),
     run = function()
-      local message = string.format("Move %s and %d leftover item%s to the Trash?\n\n%s\n%s", app.name, #found,
-        #found == 1 and "" or "s", table.concat(found, "\n"), app.path)
-      if not onesearch.confirm(message) then
+      local paths = table.concat(found, "\n")
+      if not onesearch.confirm(string.format("Move %s and %s to the Trash?\n\n%s\n%s", app.name, items, paths, app.path)) then
         return
       end
       local function running()

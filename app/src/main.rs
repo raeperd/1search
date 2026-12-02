@@ -19,8 +19,8 @@ mod snapshot;
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::io::BufRead;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rune::{
@@ -55,6 +55,15 @@ pub enum Event {
     /// of the app macOS would pick.
     Link(String),
 }
+
+/// Hands an event to the launcher from any thread. The events one thread sends arrive in the order it sent them.
+pub fn emit(event: Event) {
+    if let Some(send) = SEND.get() {
+        send(event);
+    }
+}
+
+static SEND: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
 
 struct Launcher {
     me: AppHandle<Launcher>,
@@ -101,7 +110,6 @@ struct Launcher {
 
 fn main() {
     rune::run_windows_with_args(RunOptions { accessory: true }, std::env::args().skip(1), |_| {
-        let (events, receiver) = smol::channel::unbounded();
         let spec = AppSpec::<Launcher> {
             setup: Some(|launcher, waker: Waker| launcher.images = Some(ImageCache::new(waker))),
             poll: Some(|launcher, _, _| launcher.search_typed()),
@@ -111,8 +119,17 @@ fn main() {
         let me = app.handle();
         let settings_window = settings::app();
         let settings = settings_window.handle();
+        let from_engine = me.clone();
+        let settings_list = settings.clone();
+        _ = SEND.set(Box::new(move |event| {
+            // A status is an extension loading, unloading or failing: the settings window lists them.
+            if matches!(event, Event::Status(_)) {
+                settings_list.update(|_, _| {});
+            }
+            from_engine.update(move |launcher, tx| launcher.on_event(event, tx));
+        }));
         clipboard_history::start();
-        let engine = Engine::start(events);
+        let engine = Engine::start();
         let settings_engine = engine.clone();
         let state = Launcher {
             me: me.clone(),
@@ -142,22 +159,11 @@ fn main() {
             placed: None,
         };
         let reload = me.clone();
-        let settings_list = settings.clone();
         config::watch(move || {
             reload.update(|launcher, _| launcher.apply_config());
             settings.update(|settings, _| settings.sync());
         });
         modifier_tap::start();
-        let from_engine = me.clone();
-        std::thread::spawn(move || {
-            while let Ok(event) = receiver.recv_blocking() {
-                // A status is an extension loading, unloading or failing: the settings window lists them.
-                if matches!(event, Event::Status(_)) {
-                    settings_list.update(|_, _| {});
-                }
-                from_engine.update(move |launcher, tx| launcher.on_event(event, tx));
-            }
-        });
         if std::env::var_os("NATIVECAST_CONTROL").is_some() {
             let control = me.clone();
             std::thread::spawn(move || {

@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use rune::{
-    App, AppSpec, Color, Cx, El, Key, KeyEvent, TextEdit, TextStyle, Tx, WindowOptions, WindowSpec, col, el, row, text,
-    text_input,
+    App, AppSpec, Color, Cx, El, Key, KeyEvent, MacWindowOptions, TextEdit, TextStyle, Tx, WindowOptions, WindowSpec,
+    col, el, row, text, text_input,
 };
 
 use crate::Palette;
@@ -224,8 +224,10 @@ pub fn app() -> App<Notes> {
         .on_close(|notes, tx| notes.close(tx))
 }
 
-/// The window for `app`, floating above other apps' windows.
+/// The window for `app`, floating above other apps' windows, with the note's name in its title
+/// bar; Rune hides a macOS title unless asked to show it.
 pub fn window(app: App<Notes>) -> WindowSpec<Notes> {
-    WindowSpec::from_app("notes", app.init(Notes::default))
-        .options(WindowOptions { always_on_top: true, ..Default::default() })
+    WindowSpec::from_app("notes", app.init(Notes::default)).configured_options(
+        WindowOptions { always_on_top: true, ..Default::default() }.macos(MacWindowOptions::default().show_title(true)),
+    )
 }

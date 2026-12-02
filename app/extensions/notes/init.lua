@@ -28,28 +28,6 @@ local function row(note)
   }
 end
 
-local function search(text)
-  local needle, rows, exists = text:lower(), {}, false
-  for _, note in ipairs(notes()) do
-    if note.name:lower():find(needle, 1, true) or note.body:lower():find(needle, 1, true) then
-      rows[#rows + 1] = row(note)
-    end
-    exists = exists or note.name == text
-  end
-  -- Creating a note that already exists would overwrite it.
-  if text ~= "" and not exists then
-    rows[#rows + 1] = {
-      title = 'Create note "' .. text .. '"',
-      subtitle = "Note",
-      run = function()
-        onesearch.fs.write(path(text), "# " .. text .. "\n")
-        onesearch.open(path(text))
-      end,
-    }
-  end
-  return rows
-end
-
 -- The search hook gets the text without the keyword, so the query hook notes whether it was typed.
 local keyword = false
 
@@ -85,6 +63,25 @@ return {
         },
       }
     end
-    return search(q)
+    local needle, rows, exists = q:lower(), {}, false
+    for _, note in ipairs(notes()) do
+      if note.name:lower():find(needle, 1, true) or note.body:lower():find(needle, 1, true) then
+        rows[#rows + 1] = row(note)
+      end
+      exists = exists or note.name:lower() == needle
+    end
+    -- Creating a note that already exists would overwrite it; macOS file names ignore case.
+    if q ~= "" and not exists then
+      local file = path(q)
+      rows[#rows + 1] = {
+        title = 'Create note "' .. q .. '"',
+        subtitle = "Note",
+        run = function()
+          onesearch.fs.write(file, "# " .. q .. "\n")
+          onesearch.open(file)
+        end,
+      }
+    end
+    return rows
   end,
 }

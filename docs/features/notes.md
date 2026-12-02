@@ -8,7 +8,7 @@ can be edited, synced or backed up with any other tool.
   non-empty line of its text.
 - `note <text>` lists the notes whose name or text contains the text, ignoring case, then a last row
   `Create note "<text>"`. Enter on it writes `<text>.md` with a `# <text>` heading and opens it. The
-  row is left out when a note with that exact name already exists.
+  row is left out when a note with that name already exists, ignoring case.
 - Enter on a note opens its file in your default editor for Markdown files.
 - `note + <text>` offers one row, `Add to today's note`. Enter appends `- <text>` to
   `<yyyy-mm-dd>.md` for today's date, creating the file when it is missing, without opening an editor.

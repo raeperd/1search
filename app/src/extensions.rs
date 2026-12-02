@@ -147,8 +147,8 @@ impl Engine {
                 for app in apps {
                     _ = rows.send(Row {
                         source: "apps".to_string(),
+                        subtitle: app.subtitle(),
                         title: app.name,
-                        subtitle: app.path.clone(),
                         action: Action::Open(app.path),
                         actions: Vec::new(),
                         icon: None,

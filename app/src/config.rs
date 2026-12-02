@@ -4,6 +4,7 @@
 // default in `Default` and read it there. A missing file, a missing field or a file
 // that does not parse all mean the defaults.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, RwLock, mpsc};
 use std::time::Duration;
@@ -17,12 +18,27 @@ pub struct Config {
     /// The global shortcut that shows and hides the launcher.
     pub hotkey: String,
     pub theme: Theme,
+    /// Folders or single `.app` bundles searched for apps, besides the default ones; `~/` is the home folder.
+    pub app_dirs: Vec<String>,
+    /// A short alias per app name, such as `{"Visual Studio Code": "vs"}`.
+    pub aliases: HashMap<String, String>,
+    /// App names that never appear in results.
+    pub hidden: Vec<String>,
+    /// App names shown first, in this order, on an empty search.
+    pub favorites: Vec<String>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         // Not Option+Space, which other launchers often take.
-        Self { hotkey: "ctrl+alt+space".to_string(), theme: Theme::Dark }
+        Self {
+            hotkey: "ctrl+alt+space".to_string(),
+            theme: Theme::Dark,
+            app_dirs: Vec::new(),
+            aliases: HashMap::new(),
+            hidden: Vec::new(),
+            favorites: Vec::new(),
+        }
     }
 }
 

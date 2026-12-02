@@ -1,4 +1,4 @@
-//! Scores typed text against a name on the scale in `docs/features/ranking.md`, for applications and `onesearch.match`.
+//! Scores typed text against a name, for applications and `onesearch.match`.
 
 /// The tier of the best match of `query` in `name`, or at the start of one of the extra `words`, ignoring case.
 pub fn score(query: &str, name: &str, words: &[String]) -> Option<u8> {

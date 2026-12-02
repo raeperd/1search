@@ -52,3 +52,72 @@ fn bundled_extension_loads_and_a_user_one_replaces_it() {
     let snapshot = launcher.results("hey");
     assert_eq!(snapshot.titles(), vec!["user hey"]);
 }
+
+#[test]
+fn fs_reads_files_and_lists_folders() {
+    let mut launcher = Launcher::start();
+    std::fs::create_dir_all(launcher.home.join("files")).unwrap();
+    std::fs::write(launcher.home.join("files/a.txt"), "alpha").unwrap();
+    std::fs::write(launcher.home.join("files/b.txt"), "").unwrap();
+    launcher.install(
+        "files.lua",
+        r#"return { search = function(q)
+            local dir = onesearch.dir .. "/files"
+            local missing = onesearch.fs.read(dir .. "/none") == nil and #onesearch.fs.list(dir .. "/none") == 0
+            local text = onesearch.fs.read(dir .. "/a.txt")
+            return { { title = text .. " " .. table.concat(onesearch.fs.list(dir), ",") .. " " .. tostring(missing) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("alpha a.txt,b.txt true");
+}
+
+#[test]
+fn store_keeps_values_in_the_extension_json_file() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "counter.lua",
+        r#"return { search = function(q)
+            local count = (onesearch.store.get("count") or 0) + 1
+            onesearch.store.set("count", count)
+            return { { title = "count " .. count } }
+        end }"#,
+    );
+    launcher.type_text("a");
+    launcher.listed("count 1");
+    launcher.type_text("ab");
+    launcher.listed("count 2");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(launcher.data().join("counter.json")).unwrap()).unwrap();
+    assert_eq!(saved["count"], 2);
+}
+
+#[test]
+fn clipboard_reads_and_writes() {
+    let mut launcher = Launcher::start();
+    set_clipboard("before");
+    launcher.install(
+        "clip.lua",
+        r#"return { search = function(q)
+            local before = onesearch.clipboard.read()
+            onesearch.clipboard.write("after " .. q)
+            return { { title = before } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("before");
+    assert_eq!(clipboard(), "after x");
+}
+
+#[test]
+fn confirm_answers_from_the_environment() {
+    for (answer, expected) in [("yes", "true"), ("no", "false")] {
+        let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", answer));
+        launcher.install(
+            "ask.lua",
+            r#"return { search = function(q) return { { title = tostring(onesearch.confirm("Sure?")) } } end }"#,
+        );
+        launcher.type_text("x");
+        launcher.listed(expected);
+    }
+}

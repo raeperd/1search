@@ -278,7 +278,7 @@ fn run(
     })
     .expect("lua hook");
     let dir = entry.parent().unwrap().to_path_buf();
-    let module = install_api(&lua, &dir, call.clone(), is_cancelled.clone()).and_then(|()| {
+    let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone()).and_then(|()| {
         call.set(Some(Call::new(None, TIMEOUT)));
         let source = std::fs::read_to_string(entry)?;
         let module: Table = lua.load(source).set_name(format!("@{}", entry.display())).eval()?;
@@ -360,6 +360,7 @@ fn context(lua: &Lua, seq: u64, current: &Arc<AtomicU64>) -> mlua::Result<Table>
 
 fn install_api(
     lua: &Lua,
+    name: &str,
     dir: &Path,
     call: Rc<Cell<Option<Call>>>,
     is_cancelled: impl Fn(&Call) -> bool + Clone + 'static,
@@ -469,6 +470,105 @@ fn install_api(
                 return Err(mlua::Error::runtime(format!("could not open {target}")));
             }
             Ok(())
+        })?,
+    )?;
+    let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
+    let fs = lua.create_table()?;
+    let expand = {
+        let home = home.clone();
+        move |path: String| match path.strip_prefix("~") {
+            Some(rest) => home.join(rest.trim_start_matches('/')),
+            None => PathBuf::from(path),
+        }
+    };
+    let read_expand = expand.clone();
+    fs.set(
+        "read",
+        lua.create_function(move |_, path: String| match std::fs::read_to_string(read_expand(path)) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(mlua::Error::external(error)),
+        })?,
+    )?;
+    fs.set(
+        "list",
+        lua.create_function(move |_, dir: String| {
+            let mut names: Vec<String> = std::fs::read_dir(expand(dir))
+                .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
+                .unwrap_or_default();
+            names.sort();
+            Ok(names)
+        })?,
+    )?;
+    api.set("fs", fs)?;
+
+    let root = std::env::var_os("NATIVECAST_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".1search"));
+    api.set("dir", root.to_string_lossy())?;
+    let file = Rc::new(root.join("data").join(format!("{}.json", name.strip_suffix(".lua").unwrap_or(name))));
+    let load = |file: &Path| -> serde_json::Map<String, serde_json::Value> {
+        std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    };
+    let store = lua.create_table()?;
+    let get_file = file.clone();
+    store.set(
+        "get",
+        lua.create_function(move |lua, key: String| match load(&get_file).remove(&key) {
+            Some(value) => lua.to_value(&value),
+            None => Ok(Value::Nil),
+        })?,
+    )?;
+    store.set(
+        "set",
+        lua.create_function(move |lua, (key, value): (String, Value)| {
+            let mut values = load(&file);
+            match value {
+                Value::Nil => _ = values.remove(&key),
+                value => _ = values.insert(key, lua.from_value(value)?),
+            }
+            std::fs::create_dir_all(file.parent().unwrap()).map_err(mlua::Error::external)?;
+            std::fs::write(&*file, serde_json::to_vec_pretty(&values).map_err(mlua::Error::external)?)
+                .map_err(mlua::Error::external)
+        })?,
+    )?;
+    api.set("store", store)?;
+
+    let clipboard = lua.create_table()?;
+    clipboard.set(
+        "read",
+        lua.create_function(|_, ()| {
+            let output = std::process::Command::new("pbpaste").output().map_err(mlua::Error::external)?;
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        })?,
+    )?;
+    clipboard.set(
+        "write",
+        lua.create_function(|_, text: String| {
+            use std::io::Write;
+            let mut copy = std::process::Command::new("pbcopy")
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .map_err(mlua::Error::external)?;
+            copy.stdin.take().unwrap().write_all(text.as_bytes()).map_err(mlua::Error::external)?;
+            copy.wait().map_err(mlua::Error::external)?;
+            Ok(())
+        })?,
+    )?;
+    api.set("clipboard", clipboard)?;
+
+    api.set(
+        "confirm",
+        lua.create_function(|_, message: String| {
+            // Tests answer through the environment instead of a dialog.
+            if std::env::var_os("NATIVECAST_CONTROL").is_some() {
+                return Ok(std::env::var("NATIVECAST_CONFIRM").is_ok_and(|answer| answer == "yes"));
+            }
+            let status = std::process::Command::new("osascript")
+                .args(["-e", "on run argv", "-e", "display dialog (item 1 of argv)", "-e", "end run", &message])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map_err(mlua::Error::external)?;
+            Ok(status.success())
         })?,
     )?;
     lua.globals().set("onesearch", api)

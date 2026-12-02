@@ -433,9 +433,7 @@ fn app_score(query: &str, app: &App) -> Option<f64> {
     });
     std::iter::once(&app.name)
         .chain(&app.bundle.names)
-        .filter_map(|name| {
-            crate::matcher::score(query, name, &[]).or(crate::matcher::has_letters_in_order(query, name).then_some(20))
-        })
+        .filter_map(|name| crate::matcher::score(query, name, &[]))
         .map(f64::from)
         .chain(id)
         .chain(alias)

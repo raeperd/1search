@@ -38,11 +38,11 @@ recent opens and up to 50 for having been picked after typing this text. [apps.m
 details. An often-used app can therefore rank above a better name match, and above the direct
 answers below. On an empty search only suggested applications are listed, in their own order.
 
-A word starts after any character that is not a letter or digit, and at a change from lower to
-upper case, so `time` matches `QuickTime` at 60. A Hangul name is also matched by its initial
-consonants, on the same tiers: `ㅋㅋㅇ` is the start of `카카오톡`. Applications and
-`onesearch.match` share these rules; only the last tier, the letters in order, is left to
-applications.
+A word starts after any character that is not a letter, a digit or an apostrophe, and at a change
+from lower to upper case, so `time` matches `QuickTime` at 60. The text may run on past that word:
+`aird` matches `Toggle AirDrop` at 60. A Hangul name is also matched by its initial consonants, on
+the same tiers: `ㅋㅋㅇ` is the start of `카카오톡`. Applications and `onesearch.match` share these
+rules; `onesearch.match` leaves out only the last tier, the letters in order.
 
 Bundled extensions place rows that are not name matches around that scale:
 

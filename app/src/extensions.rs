@@ -738,7 +738,8 @@ fn install_api(
     api.set(
         "match",
         lua.create_function(|_, (query, name, words): (String, String, Option<Vec<String>>)| {
-            Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default()))
+            // The letters in order (20) rank applications only: an extension lists every row it scores.
+            Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default()).filter(|score| *score > 20))
         })?,
     )?;
     lua.globals().set("onesearch", api)

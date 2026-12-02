@@ -40,7 +40,7 @@ fn copying_an_entry_again_moves_it_to_the_top() {
 fn enter_pastes_the_entry_into_the_app_in_front() {
     let saved = clipboard();
     let mut launcher = with_clipboard();
-    let window = TestWindow::open(&launcher.home, "clipboard-paste");
+    let window = TestWindow::open(&launcher.home);
     copy(&launcher, "1search clip first\nsecond line");
     copy(&launcher, "1search clip second");
     launcher.send("toggle");
@@ -49,14 +49,7 @@ fn enter_pastes_the_entry_into_the_app_in_front() {
     assert_eq!(results.titles(), ["1search clip first"]);
     assert!(results.rows[0].subtitle.ends_with("2 lines"), "{results:?}");
     launcher.send("enter");
-    let read = format!(
-        r#"tell application "System Events" to get value of text area 1 of window "clipboard-paste" of (first process whose unix id is {})"#,
-        window.0.id()
-    );
-    wait_until("the entry to be pasted", || {
-        let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
-        String::from_utf8_lossy(&output.stdout).trim_end() == "1search clip first\nsecond line"
-    });
+    wait_until("the entry to be pasted", || window.text() == "1search clip first\nsecond line");
     wait_until("the entry to be the newest", || {
         newest(&launcher).as_deref() == Some("1search clip first\nsecond line")
     });
@@ -71,7 +64,7 @@ fn copy_to_clipboard_copies_the_entry() {
     copy(&launcher, "1search clip second");
     launcher.type_text("clip clip first");
     let results = launcher.results("clip clip first");
-    assert_eq!(results.rows[0].actions, ["Copy to Clipboard", "Delete Entry"]);
+    assert_eq!(results.rows[0].actions, ["Copy to Clipboard", "Paste as Plain Text", "Pin", "Delete Entry"]);
     launcher.send("action 1");
     wait_until("the entry to be the newest", || newest(&launcher).as_deref() == Some("1search clip first"));
     let copied = clipboard();
@@ -88,13 +81,83 @@ fn delete_entry_removes_it_from_the_history() {
     set_clipboard(&saved);
     launcher.type_text("clip clip first");
     launcher.results("clip clip first");
-    launcher.send("action 2");
+    launcher.send("action 4");
     wait_until("the entry to be deleted", || {
         std::fs::read_to_string(launcher.home.join("clipboard.json")).is_ok_and(|file| !file.contains("clip first"))
     });
     launcher.type_text("clip 1search clip");
     let results = launcher.results("clip 1search clip");
     assert_eq!(results.titles(), ["1search clip second"]);
+}
+
+#[test]
+fn paste_as_plain_text_trims_and_normalises_line_endings() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    let window = TestWindow::open(&launcher.home);
+    copy(&launcher, "  1search plain\r\nline two \n");
+    launcher.send("toggle");
+    launcher.type_text("clip 1search plain");
+    launcher.results("clip 1search plain");
+    launcher.send("action 2");
+    wait_until("the plain text to be pasted", || window.text() == "1search plain\nline two");
+    set_clipboard(&saved);
+}
+
+#[test]
+fn pinned_entries_are_listed_first_until_unpinned() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    copy(&launcher, "1search clip a");
+    copy(&launcher, "1search clip b");
+    launcher.type_text("clip clip a");
+    launcher.results("clip clip a");
+    launcher.send("action 3");
+    copy(&launcher, "1search clip c");
+    launcher.type_text("clip 1search clip");
+    let pinned = launcher.results("clip 1search clip");
+    launcher.type_text("clip clip a");
+    launcher.results("clip clip a");
+    launcher.send("action 3");
+    launcher.type_text("clip 1search clip");
+    let unpinned = launcher.results("clip 1search clip");
+    set_clipboard(&saved);
+    assert_eq!(pinned.titles(), ["1search clip a", "1search clip c", "1search clip b"]);
+    assert_eq!(pinned.rows[0].actions[2], "Unpin");
+    assert!(pinned.rows[0].subtitle.starts_with("Pinned · "), "{pinned:?}");
+    assert_eq!(unpinned.titles(), ["1search clip c", "1search clip b", "1search clip a"]);
+}
+
+#[test]
+fn the_limit_drops_the_oldest_unpinned_entry_and_keeps_pinned_ones() {
+    let saved = clipboard();
+    let launcher = with_clipboard();
+    let mut entries: Vec<serde_json::Value> =
+        (0..200).map(|n| serde_json::json!({ "text": format!("old {n}"), "at": 0 })).collect();
+    entries.push(serde_json::json!({ "text": "pinned", "at": 0, "pinned": true }));
+    std::fs::write(launcher.home.join("clipboard.json"), serde_json::to_vec(&entries).unwrap()).unwrap();
+    copy(&launcher, "1search clip new");
+    set_clipboard(&saved);
+    let file = std::fs::read_to_string(launcher.home.join("clipboard.json")).unwrap();
+    let texts: Vec<serde_json::Value> = serde_json::from_str(&file).unwrap();
+    assert_eq!(texts.len(), 201);
+    assert!(file.contains("\"pinned\"") && file.contains("old 198") && !file.contains("old 199"), "{file}");
+}
+
+#[test]
+fn with_history_off_nothing_is_recorded_or_listed() {
+    let saved = clipboard();
+    let mut launcher = Launcher::start_with_config(r#"{ "clipboard_history": false }"#);
+    launcher.install_bundled("clipboard");
+    let kept = r#"[{"text":"1search clip kept","at":0}]"#;
+    std::fs::write(launcher.home.join("clipboard.json"), kept).unwrap();
+    set_clipboard("1search clip off");
+    thread::sleep(Duration::from_millis(1500));
+    launcher.type_text("clip 1search clip");
+    let results = launcher.results("clip 1search clip");
+    set_clipboard(&saved);
+    assert!(results.rows.iter().all(|row| row.source != "clipboard"), "{results:?}");
+    assert_eq!(std::fs::read_to_string(launcher.home.join("clipboard.json")).unwrap(), kept);
 }
 
 #[test]
@@ -157,13 +220,22 @@ fn wait_until(what: &str, check: impl Fn() -> bool) {
 struct TestWindow(Child);
 
 impl TestWindow {
-    fn open(dir: &Path, title: &str) -> Self {
+    fn open(dir: &Path) -> Self {
         let script = dir.join("window.js");
         std::fs::write(&script, WINDOW_JS).unwrap();
-        let child = Command::new("osascript").args(["-l", "JavaScript"]).arg(&script).arg(title).spawn().unwrap();
+        let child = Command::new("osascript").args(["-l", "JavaScript"]).arg(&script).spawn().unwrap();
         let window = Self(child);
         wait_until("the test window to be in front", || front_pid() == window.0.id());
         window
+    }
+
+    fn text(&self) -> String {
+        let read = format!(
+            r#"tell application "System Events" to get value of text area 1 of window 1 of (first process whose unix id is {})"#,
+            self.0.id()
+        );
+        let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim_end_matches('\n').to_string()
     }
 }
 
@@ -181,12 +253,11 @@ fn front_pid() -> u32 {
 }
 
 const WINDOW_JS: &str = r#"ObjC.import('Cocoa');
-function run(argv) {
+function run() {
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
   const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
     $.NSMakeRect(200, 200, 400, 300), 15, $.NSBackingStoreBuffered, false);
-  window.title = argv[0];
   const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0, 0, 400, 300));
   window.contentView = text;
   // Cmd+V reaches the text view through a Paste menu item.

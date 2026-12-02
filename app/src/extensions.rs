@@ -373,7 +373,7 @@ fn run(
     let report = |seq: u64, error: mlua::Error| {
         // A cancelled call ends with an error on purpose; only real failures are shown.
         if current.load(Ordering::SeqCst) == seq {
-            _ = events.send_blocking(Event::Status(format!("Error in {name}: {}", first_line(&error))));
+            _ = events.send_blocking(Event::SearchError(seq, format!("Error in {name}: {}", first_line(&error))));
         }
     };
     // The `run` callbacks of the rows from the latest search this extension answered.

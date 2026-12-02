@@ -75,6 +75,51 @@ fn a_keyword_lists_only_its_extension_rows() {
 }
 
 #[test]
+fn a_shell_command_runs_only_the_commands_extension() {
+    let mut launcher = Launcher::start_with_every_bundled();
+    launcher.type_text("> echo hi");
+    let snapshot = launcher.results("> echo hi");
+    assert_eq!(snapshot.titles(), ["Run \"echo hi\""], "{snapshot:?}");
+    assert_eq!(snapshot.status, "Ready");
+}
+
+#[test]
+fn menu_commands_need_their_keyword() {
+    let mut launcher = Launcher::start_with_every_bundled();
+    for query in ["window", "left", "copy"] {
+        launcher.type_text(query);
+        let snapshot = launcher.results(query);
+        assert!(snapshot.rows.iter().all(|row| row.source != "menu"), "{query}: {snapshot:?}");
+    }
+}
+
+#[test]
+fn a_bundle_identifier_is_not_taken_for_a_web_address() {
+    let mut launcher = Launcher::start_with_every_bundled();
+    launcher.type_text("apple.Calculator");
+    let snapshot = launcher.results("apple.Calculator");
+    assert_eq!(
+        (snapshot.rows[0].source.as_str(), snapshot.rows[0].title.as_str()),
+        ("apps", "Calculator"),
+        "{snapshot:?}"
+    );
+    assert!(snapshot.rows.iter().all(|row| row.source != "browser"), "{snapshot:?}");
+}
+
+#[test]
+fn the_next_search_clears_an_error_from_the_last_one() {
+    let mut launcher = Launcher::start_with_every_bundled();
+    launcher.install(
+        "broken.lua",
+        r#"return { search = function(q) if q == "boom" then error("bad search") end return {} end }"#,
+    );
+    launcher.type_text("boom");
+    launcher.wait_for("the error", |s| s.status.starts_with("Error in broken.lua: "));
+    launcher.type_text("calc");
+    assert_eq!(launcher.results("calc").status, "Ready");
+}
+
+#[test]
 fn an_ordinary_search_finishes_within_a_second() {
     let mut launcher = Launcher::start_with_every_bundled();
     for query in ["cal", "not", "saf"] {

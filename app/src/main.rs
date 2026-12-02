@@ -31,6 +31,8 @@ const ICON: f32 = 28.;
 
 pub enum Event {
     Status(String),
+    /// An extension's error in the search with this seq; the next search clears it.
+    SearchError(u64, String),
     SearchStarted(u64),
     Row(u64, Row),
     SearchDone(u64),
@@ -54,6 +56,8 @@ struct Launcher {
     icons: HashMap<String, Image>,
     selected: usize,
     status: String,
+    /// Whether `status` is an error from a search, which the next search clears.
+    search_error: bool,
     /// Counts status changes, so a test can tell a repeated status from a new one.
     status_events: u64,
     visible: bool,
@@ -101,6 +105,7 @@ fn main() {
             icons: HashMap::new(),
             selected: 0,
             status: "Loading extensions…".to_string(),
+            search_error: false,
             status_events: 0,
             visible: false,
             active: false,
@@ -260,6 +265,12 @@ impl Launcher {
         match event {
             Event::Status(message) => {
                 self.status = message;
+                self.search_error = false;
+                self.status_events += 1;
+            }
+            Event::SearchError(seq, message) if seq == self.seq => {
+                self.status = message;
+                self.search_error = true;
                 self.status_events += 1;
             }
             Event::SearchStarted(seq) if seq == self.seq => {
@@ -298,7 +309,7 @@ impl Launcher {
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::Hide => self.hide(),
             Event::Search(text) => self.show_search(&text),
-            Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
+            Event::SearchError(..) | Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
         }
     }
 
@@ -328,6 +339,9 @@ impl Launcher {
         self.searching = true;
         self.menu = None;
         self.query = query;
+        if std::mem::take(&mut self.search_error) {
+            self.status = "Ready".to_string();
+        }
         self.engine.search(self.seq, self.query.clone());
     }
 

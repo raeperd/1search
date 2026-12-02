@@ -19,9 +19,16 @@ local function run(command, dir, args)
   end
 end
 
+-- `>` is a keyword, so `> echo hi` runs only this extension; the query hook notes whether it was typed.
+local keyed = false
+
 return {
+  keyword = ">",
+  query = function(q)
+    keyed = q == ">" or q:sub(1, 2) == "> "
+  end,
   search = function(q)
-    local shell = q:match("^>%s*(.*)$")
+    local shell = keyed and q or q:match("^>%s*(.*)$")
     if shell then
       if shell == "" then
         return {}

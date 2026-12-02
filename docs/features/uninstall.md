@@ -6,8 +6,9 @@ file was the wrong one, drag it back out of the Trash.
 
 - `uninstall <text>` lists up to 8 installed apps whose name contains the text, ignoring case, from
   `/Applications`, `~/Applications` and every folder in `app_dirs` in `~/.1search/config.json`.
-  Each row is titled `Uninstall <App>` and subtitled with the number of leftover items and their
-  total size, such as `4 leftover items, 2.1 MB`.
+  Each row is titled `Uninstall <App>` and subtitled with the number of leftover items, such as
+  `4 leftover items`. Sizes are left out: measuring a large container can take longer than a search
+  may.
 - Apps that live under `/System` are never listed, including the ones `/Applications` only links to,
   such as Safari.
 - Without the keyword the extension lists nothing.

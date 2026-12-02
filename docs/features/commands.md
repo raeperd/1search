@@ -35,6 +35,7 @@ counted from Enter so the confirmation dialog uses part of it, and is stopped af
 
 Type `>` followed by a command, such as `> ls ~/Downloads`, to get a single row `Run "ls
 ~/Downloads"`. Enter runs it the same way as a custom command, from your home folder and without
-confirmation, and copies its output.
+confirmation, and copies its output. `>` and a space work as a keyword, so no other source lists
+anything for that text.
 
 The extension lives in `app/extensions/commands/init.lua` and ships with the app.

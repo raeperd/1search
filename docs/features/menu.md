@@ -2,7 +2,7 @@
 
 Type `menu` and some text to list the menu commands of the app you were working in. A command is
 listed when its path, such as `File > Export As > PDF…`, contains the text. Case does not matter.
-Enter clicks the selected command.
+Enter clicks the selected command. Without the keyword nothing is listed.
 
 Each row's title is the command's name. Its subtitle is the full path, followed by the keyboard
 shortcut when the command has one. Commands whose own name matches the text come first, and ones

@@ -11,7 +11,9 @@ return {
     elseif host and (rest == "" or rest:match("^[:/]")) then
       if host == "localhost" then
         url = "http://" .. q
-      elseif host:match("^[%w-]+%.[%w.-]*%a$") then
+      -- The last label must look like a top-level domain, so a bundle identifier such as
+      -- `com.apple.Safari` is not taken for an address.
+      elseif host:match("^[%w-]+%.") and host:match("%.%l%l+$") then
         url = "https://" .. q
       end
     end

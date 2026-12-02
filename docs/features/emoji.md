@@ -15,7 +15,7 @@ on the clipboard. The `Copy to Clipboard` action copies it without pasting.
 
 `emoji` with no text lists the pinned emoji, in the order you pinned them, then up to 30 of the
 emoji you chose most often with Enter, most used first. Every row has a `Pin` or `Unpin`
-action. Pins and counts live in `<data folder>/data/emoji.json`.
+action. Pins and counts live in `<onesearch.dir>/data/emoji.json`.
 
 ## Skin tone
 

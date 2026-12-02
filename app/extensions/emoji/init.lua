@@ -47,7 +47,7 @@ local function row(entry, tone, pins)
         title = "Unpin",
         run = function()
           local kept = {}
-          for _, pin in ipairs(pins) do
+          for _, pin in ipairs(onesearch.store.get("pins") or {}) do
             if pin ~= entry.char then
               kept[#kept + 1] = pin
             end
@@ -57,8 +57,9 @@ local function row(entry, tone, pins)
       } or {
         title = "Pin",
         run = function()
-          pins[#pins + 1] = entry.char
-          onesearch.store.set("pins", pins)
+          local saved = onesearch.store.get("pins") or {}
+          saved[#saved + 1] = entry.char
+          onesearch.store.set("pins", saved)
         end,
       },
     },
@@ -99,8 +100,8 @@ return {
     if not keyed then
       return {}
     end
-    local config = onesearch.json.decode(onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
-    local tone = tones[config.skin_tone]
+    local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/config.json") or "{}")
+    local tone = ok and type(config) == "table" and tones[config.skin_tone]
     local pins = onesearch.store.get("pins") or {}
     q = q:lower()
     if q == "" then

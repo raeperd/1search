@@ -36,8 +36,10 @@ for line in text.splitlines():
         emoji, _, name = line.split("# ", 1)[1].split(" ", 2)
         if not SKIN_TONES & set(emoji):
             rows.append([emoji, name.lower(), f"{group} {subgroup}"])
-        elif name.endswith(": light skin tone"):
-            light[name[: -len(": light skin tone")].lower()] = emoji
+        elif ": light skin tone" in name:
+            # "man: light skin tone, red hair" is the toned form of "man: red hair".
+            base = name.replace(": light skin tone, ", ": ").removesuffix(": light skin tone")
+            light[base.lower()] = emoji
 for row in rows:
     if row[1] in light:
         row.append(light[row[1]])

@@ -49,12 +49,13 @@ fn emoji_chosen_twice_are_listed_without_text() {
     let saved = clipboard();
     let mut launcher = with_emoji();
     let window = TestWindow::open(&launcher.home, "emoji-frequent");
+    choose(&mut launcher, &window, "grinning face", "😀 grinning face");
     choose(&mut launcher, &window, "rocket", "🚀 rocket");
     choose(&mut launcher, &window, "rocket", "🚀 rocket");
     set_clipboard(&saved);
     launcher.send("toggle");
     launcher.type_text("emoji");
-    launcher.listed("🚀 rocket");
+    assert_eq!(launcher.results("emoji").titles(), ["🚀 rocket", "😀 grinning face"]);
 }
 
 #[test]

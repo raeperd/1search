@@ -15,6 +15,15 @@ A scope is either a folder or a single `.app`. An app reachable through two scop
 
 For tests, `NATIVECAST_APP_DIRS` replaces the scopes with a `:`-separated list.
 
+## Names an app is found by
+
+- Its file name, without `.app`.
+- `CFBundleDisplayName` and `CFBundleName` from its `Info.plist`, when they differ from the file name (`KakaoTalk` finds `카카오톡.app`).
+- Its bundle identifier, typed whole or from the start, with or without the leading `com.`: `com.apple.calculator`, `apple.calc`. The start of an identifier counts only once the typed text has a dot, so `a` does not find every `apple.` app. An identifier never matches by scattered letters.
+- For Hangul names, the initial consonants: `ㅋㅋㅇㅌ` finds `카카오톡`.
+
+`Info.plist` is read once per app path and read again when the bundle's modification time changes, as it does when an update replaces the bundle.
+
 ## Ranking
 
 Results rank by how well the name matches: the whole name, then the start of the name, the start of a word, the initials, anywhere in the name, and last the letters in order.

@@ -224,13 +224,18 @@ impl Launcher {
         self.input.focused = true;
         self.search(String::new());
         self.set_visible(true);
-        // The middle of the primary display; AppKit's own centring sits higher.
-        if let Some(display) = rune::displays().into_iter().find(|display| display.primary) {
-            let (width, height) =
-                (display.size.0 as f32 / display.scale as f32, display.size.1 as f32 / display.scale as f32);
+        // The middle of the display the pointer is on; AppKit's own centring sits higher.
+        // Rune does not say where the pointer is, so find its display here.
+        let (x, y) = pointer();
+        let under_pointer = rune::displays().into_iter().find_map(|display| {
+            let [left, top, width, height] = display.native_bounds();
+            let inside = (left..left + width).contains(&x) && (top..top + height).contains(&y);
+            Some((display.id.filter(|_| inside)?, width as f32, height as f32))
+        });
+        if let Some((id, width, height)) = under_pointer {
             let rect =
                 OverlayPlacement::Rect { x: (width - 640.) / 2., y: (height - 420.) / 2., width: 640., height: 420. };
-            self.me.place(DisplayTarget::Primary, rect);
+            self.me.place(DisplayTarget::Id(id), rect);
         }
         self.me.show();
         self.me.focus();
@@ -388,6 +393,34 @@ impl Launcher {
             _ => {}
         }
         self.search_typed();
+    }
+}
+
+/// The mouse pointer in global top-left points, the space `rune::Display::native_bounds` uses on macOS.
+fn pointer() -> (f64, f64) {
+    #[repr(C)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreate(source: *const std::ffi::c_void) -> *const std::ffi::c_void;
+        fn CGEventGetLocation(event: *const std::ffi::c_void) -> CGPoint;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(object: *const std::ffi::c_void);
+    }
+    // SAFETY: an event made without a source only reads the current pointer, and is released once read.
+    unsafe {
+        let event = CGEventCreate(std::ptr::null());
+        if event.is_null() {
+            return (0., 0.);
+        }
+        let CGPoint { x, y } = CGEventGetLocation(event);
+        CFRelease(event);
+        (x, y)
     }
 }
 

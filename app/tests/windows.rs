@@ -48,7 +48,6 @@ fn left_half_restore_and_right_edge_move_the_frontmost_window() {
     let title = format!("1search-windows-{}", std::process::id());
     let window = TestWindow::open(&launcher.home, &title);
     let pid = window.0.id();
-    float_in_aerospace(&title);
     let original = (120, 140, 500, 400);
     wait_until("the starting frame", || {
         osascript(&format!(
@@ -69,6 +68,28 @@ fn left_half_restore_and_right_edge_move_the_frontmost_window() {
     wait_until("the right edge", || frame(pid) == Some((x + w - 500, 140, 500, 400)));
 }
 
+#[test]
+fn the_gap_cycling_and_custom_sizes_come_from_the_config() {
+    let mut launcher = Launcher::start_with_config(
+        r#"{ "window_gap": 10, "window_cycling": "sizes",
+             "window_sizes": [{ "name": "Reading", "width": "50%", "height": "300", "position": "top-right" }] }"#,
+    );
+    launcher.install_bundled("windows");
+    let window = TestWindow::open(&launcher.home, &format!("1search-windows-config-{}", std::process::id()));
+    let pid = window.0.id();
+    let (x, y, w, h) = usable_area(frame(pid).map(|(x, y, ..)| (x, y)).unwrap());
+
+    // The full gap at the screen's border, half of it on the inner edge.
+    run(&mut launcher, "left half", "Left Half");
+    let half = (w as f64 / 2.0).round() as i64;
+    wait_until("the left half with gaps", || frame(pid) == Some((x + 10, y + 10, half - 15, h - 20)));
+    run(&mut launcher, "left half", "Left Half");
+    let third = (w as f64 / 3.0).round() as i64;
+    wait_until("the left third", || frame(pid) == Some((x + 10, y + 10, third - 15, h - 20)));
+    run(&mut launcher, "reading", "Reading");
+    wait_until("the custom size", || frame(pid) == Some((x + w - w / 2, y, w / 2, 300)));
+}
+
 /// A resizable window in an app of its own: osascript running AppKit. Dropping it kills the
 /// process, so the test never touches another app's windows.
 struct TestWindow(Child);
@@ -80,6 +101,7 @@ impl TestWindow {
         let window =
             Self(Command::new("osascript").args(["-l", "JavaScript"]).arg(&script).arg(title).spawn().unwrap());
         wait_until("the test window", || front_app().contains("osascript") && frame(window.0.id()).is_some());
+        float_in_aerospace(title);
         window
     }
 }

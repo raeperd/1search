@@ -4,7 +4,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{App, AppSpec, Color, Cx, El, TextEdit, TextStyle, col, el, row, text, text_input};
+use rune::{App, AppSpec, Color, Cx, El, ScrollSpec, TextEdit, TextStyle, col, el, row, text, text_input};
+use serde_json::Value;
 
 use crate::Palette;
 use crate::config::{self, Theme};
@@ -15,13 +16,20 @@ pub static OPEN: AtomicBool = AtomicBool::new(false);
 pub struct Settings {
     hotkey: TextEdit,
     keep_query_seconds: TextEdit,
+    /// The fields of each list's add row, in `LISTS` order: the entry, and a map's value.
+    adding: Vec<(TextEdit, TextEdit)>,
 }
 
-pub fn app() -> App<Settings> {
-    App::new(AppSpec::new("1search Settings", (520., 400.), || unreachable!(), view))
-        .windowless()
-        .on_close(|_, _| OPEN.store(false, Ordering::SeqCst))
-}
+/// A list setting: field, heading, and for a map the placeholders of key and value.
+type List = (&'static str, &'static str, Option<(&'static str, &'static str)>);
+
+const LISTS: [List; 5] = [
+    ("favorites", "Favorites, first on an empty search", None),
+    ("hidden", "Hidden apps", None),
+    ("app_dirs", "More app folders", None),
+    ("aliases", "Aliases", Some(("App name", "Alias"))),
+    ("hotkeys", "Search hotkeys", Some(("Shortcut", "Search text"))),
+];
 
 impl Settings {
     pub fn new() -> Self {
@@ -29,6 +37,7 @@ impl Settings {
         Self {
             hotkey: TextEdit::new(&config.hotkey),
             keep_query_seconds: TextEdit::new(config.keep_query_seconds.to_string()),
+            adding: LISTS.iter().map(|_| (TextEdit::new(""), TextEdit::new(""))).collect(),
         }
     }
 
@@ -38,6 +47,14 @@ impl Settings {
         self.hotkey.focused = false;
         self.keep_query_seconds.focused = false;
         self.sync();
+    }
+
+    /// Adds what the add row of the list at `index` holds, then empties the row.
+    fn add_typed(&mut self, index: usize) {
+        let (key, value) = &mut self.adding[index];
+        add(LISTS[index].0, &key.text, &value.text);
+        key.replace_text("");
+        value.replace_text("");
     }
 
     /// Shows the file's values in the text fields, except the one being typed in.
@@ -103,12 +120,70 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
             .on_press(move |_: &mut Settings| config::set(field, !on))
             .child(el().size(18., 18.).radius(9.).fill(palette.background).absolute(if on { 20. } else { 2. }, 2.))
     };
+    let button = |name: &str| {
+        el().px(12.)
+            .py(4.)
+            .radius(6.)
+            .border(1., palette.border)
+            .child(text(name.to_string()).font(body).color(palette.text))
+    };
+    let entries = serde_json::to_value(&*config).unwrap();
+    let lists = LISTS.iter().enumerate().fold(col().w_full().gap(14.), |lists, (index, &(name, heading, map))| {
+        let rows: Vec<(String, Option<String>)> = match &entries[name] {
+            Value::Array(items) => {
+                items.iter().map(|item| (item.as_str().unwrap_or_default().to_string(), None)).collect()
+            }
+            Value::Object(map) => {
+                map.iter().map(|(key, value)| (key.clone(), value.as_str().map(str::to_string))).collect()
+            }
+            _ => Vec::new(),
+        };
+        let list = rows.into_iter().fold(col().w_full().gap(4.), |list, (key, value)| {
+            let shown = match value {
+                Some(value) => format!("{key}  →  {value}"),
+                None => key.clone(),
+            };
+            list.child(
+                row()
+                    .w_full()
+                    .gap(8.)
+                    .center_y()
+                    .child(text(shown).font(body).color(palette.text).truncate().grow(1.))
+                    .child(button("Remove").on_press(move |_: &mut Settings| remove(name, &key))),
+            )
+        });
+        let (key, value) = &settings.adding[index];
+        let mut adding = row().w_full().gap(8.).center_y().child(
+            field(key)
+                .placeholder(map.map_or("Add…", |(key, _)| key), palette.placeholder)
+                .on_edit(move |settings: &mut Settings| &mut settings.adding[index].0)
+                .on_submit(move |settings: &mut Settings, _| settings.add_typed(index)),
+        );
+        if let Some((_, placeholder)) = map {
+            adding = adding.child(
+                field(value)
+                    .placeholder(placeholder, palette.placeholder)
+                    .on_edit(move |settings: &mut Settings| &mut settings.adding[index].1)
+                    .on_submit(move |settings: &mut Settings, _| settings.add_typed(index)),
+            );
+        }
+        let adding = adding.child(button("Add").on_press(move |settings: &mut Settings| settings.add_typed(index)));
+        lists.child(
+            col()
+                .w_full()
+                .gap(6.)
+                .child(text(heading.to_string()).font(TextStyle::new(14., 600.).lh(20.)).color(palette.text))
+                .child(list)
+                .child(adding),
+        )
+    });
     col()
         .w_full()
         .h_full()
         .px(24.)
         .py(20.)
         .gap(14.)
+        .scroll(ScrollSpec::default())
         .fill(palette.background)
         // Room for the window's own title bar, which Rune draws over the content.
         .child(el().h(16.))
@@ -140,19 +215,44 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
         ))
         .child(setting("Show in menu bar", switch("menu_bar", config.menu_bar)))
         .child(setting("Expand snippets", switch("snippet_expansion", config.snippet_expansion)))
-        .child(
-            row().w_full().child(
-                el().px(12.)
-                    .py(6.)
-                    .radius(6.)
-                    .border(1., palette.border)
-                    .on_press(|_: &mut Settings| config::edit())
-                    .child(text("Open Config File").font(body).color(palette.text)),
-            ),
-        )
+        .child(lists)
+        .child(row().w_full().child(button("Open Config File").on_press(|_: &mut Settings| config::edit())))
 }
 
 /// A setting's value as the config file spells it, such as `light` for `Theme::Light`.
 fn spelled(value: impl serde::Serialize) -> String {
     serde_json::to_value(value).ok().and_then(|value| value.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+/// Adds an entry to a list setting, or for a map sets `key` to `value`. The add rows and the
+/// `add` control command both use this.
+pub fn add(field: &str, key: &str, value: &str) {
+    let (key, value) = (key.trim(), value.trim());
+    if key.is_empty() {
+        return;
+    }
+    let mut list = serde_json::to_value(&*config::current()).unwrap()[field].take();
+    match &mut list {
+        Value::Array(items) if !items.contains(&key.into()) => items.push(key.into()),
+        Value::Object(map) => _ = map.insert(key.to_string(), value.into()),
+        _ => return,
+    }
+    config::set(field, list);
+}
+
+/// Removes an entry, or a map's key, from a list setting, as its row's remove button does.
+pub fn remove(field: &str, key: &str) {
+    let mut list = serde_json::to_value(&*config::current()).unwrap()[field].take();
+    match &mut list {
+        Value::Array(items) => items.retain(|item| item != key),
+        Value::Object(map) => _ = map.remove(key),
+        _ => return,
+    }
+    config::set(field, list);
+}
+
+pub fn app() -> App<Settings> {
+    App::new(AppSpec::new("1search Settings", (560., 640.), || unreachable!(), view))
+        .windowless()
+        .on_close(|_, _| OPEN.store(false, Ordering::SeqCst))
 }

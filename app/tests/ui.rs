@@ -232,3 +232,24 @@ fn a_setting_changed_in_the_settings_window_is_written_and_applied() {
     launcher.send("toggle");
     launcher.wait_for("the light theme", |s| s.visible && s.theme == "light");
 }
+
+#[test]
+fn list_settings_take_entries_and_lose_them() {
+    let mut launcher = Launcher::start_with_config(r#"{ "favorites": ["Calculator"] }"#);
+    let file = launcher.home.join("config.json");
+    launcher.send("settings");
+    launcher.send("add favorites Activity Monitor");
+    launcher.send("add aliases Calculator\tcc");
+    launcher.send("add hotkeys ctrl+alt+shift+8\tzq ");
+    launcher.wait_for("the search hotkey", |s| s.hotkeys == ["ctrl+alt+shift+8"]);
+    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(config["favorites"], serde_json::json!(["Calculator", "Activity Monitor"]));
+    assert_eq!(config["aliases"], serde_json::json!({ "Calculator": "cc" }));
+
+    launcher.send("remove favorites Calculator");
+    launcher.send("remove hotkeys ctrl+alt+shift+8");
+    launcher.wait_for("the search hotkey to go", |s| s.hotkeys.is_empty());
+    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(config["favorites"], serde_json::json!(["Activity Monitor"]));
+    assert_eq!(config["hotkeys"], serde_json::json!({}));
+}

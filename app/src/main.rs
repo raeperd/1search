@@ -482,6 +482,16 @@ impl Launcher {
             "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
             "toggle" => self.toggle(),
             "settings" => self.open_settings(),
+            // `add aliases Safari\tsf`: a map's value follows a tab.
+            "add" => {
+                let (field, entry) = argument.split_once(' ').unwrap_or((argument, ""));
+                let (key, value) = entry.split_once('\t').unwrap_or((entry, ""));
+                settings::add(field, key, value);
+            }
+            "remove" => {
+                let (field, key) = argument.split_once(' ').unwrap_or((argument, ""));
+                settings::remove(field, key);
+            }
             "set" => {
                 // The value is JSON, or else a plain string: `set theme light`, `set menu_bar false`.
                 let (field, value) = argument.split_once(' ').unwrap_or((argument, ""));

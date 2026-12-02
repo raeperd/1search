@@ -53,48 +53,27 @@ local panes = {
   { "Printers & Scanners", "com.apple.Print-Scan-Settings.extension", { "fax" } },
 }
 
-local function starts(text, prefix)
-  return text:sub(1, #prefix) == prefix
-end
-
 return {
   search = function(query)
     query = query:lower()
     if #query < 2 then
       return {}
     end
-    -- Bucket 1: the name starts with the query, 2: a word of the name does, 3: an extra word does.
-    local buckets = { {}, {}, {} }
-    for _, pane in ipairs(panes) do
-      local name = pane[1]:lower()
-      local bucket
-      if starts(name, query) then
-        bucket = 1
-      else
-        for word in name:gmatch("[^%s&›]+") do
-          bucket = bucket or (starts(word, query) and 2)
-        end
-        for _, word in ipairs(pane[3]) do
-          bucket = bucket or (starts(word, query) and 3)
-        end
-      end
-      if bucket then
-        table.insert(buckets[bucket], pane)
-      end
-    end
+    -- The best 5; equal scores keep the list's order.
     local results = {}
-    for _, bucket in ipairs(buckets) do
-      for _, pane in ipairs(bucket) do
-        if #results == 5 then
-          return results
-        end
+    for i, pane in ipairs(panes) do
+      local score = onesearch.match(query, pane[1], pane[3])
+      if score then
         results[#results + 1] = {
           title = pane[1],
           subtitle = "System Settings",
           url = "x-apple.systempreferences:" .. pane[2],
+          score = score,
+          order = i,
         }
       end
     end
-    return results
+    table.sort(results, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
+    return { table.unpack(results, 1, math.min(#results, 5)) }
   end,
 }

@@ -17,13 +17,14 @@ fn lock_lists_lock_screen() {
 fn vol_lists_the_volume_actions() {
     assert_eq!(
         actions("vol"),
+        // A word of the name outranks an extra search word, so Toggle Mute ("volume") falls past the six.
         [
-            "Toggle Mute",
             "Turn Volume Up",
             "Turn Volume Down",
             "Set Volume to 0%",
             "Set Volume to 25%",
-            "Set Volume to 50%"
+            "Set Volume to 50%",
+            "Set Volume to 75%"
         ]
     );
 }

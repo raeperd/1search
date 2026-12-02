@@ -39,17 +39,20 @@ return {
   end,
   search = function(q)
     if not keyword then
-      -- In an ordinary search, a few notes whose name starts with the text.
+      -- In an ordinary search, the 3 notes whose names match best; equal scores keep newest first.
       if utf8.len(q) < 3 then
         return {}
       end
-      local rows, needle = {}, q:lower()
-      for _, note in ipairs(notes()) do
-        if #rows < 3 and note.name:lower():sub(1, #needle) == needle then
+      local rows = {}
+      for i, note in ipairs(notes()) do
+        local score = onesearch.match(q, note.name)
+        if score then
           rows[#rows + 1] = row(note)
+          rows[#rows].score, rows[#rows].order = score, i
         end
       end
-      return rows
+      table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
+      return { table.unpack(rows, 1, math.min(#rows, 3)) }
     end
     local line = q:match("^%+%s+(.+)$")
     if line then

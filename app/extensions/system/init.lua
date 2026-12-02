@@ -70,11 +70,13 @@ end repeat]]), true },
   } },
 }
 
-local function result(action)
+local function result(action, score, order)
   local name, _, command, ask = table.unpack(action)
   return {
     title = name,
     subtitle = "System Action",
+    score = score,
+    order = order,
     run = function()
       if ask and not onesearch.confirm(name .. "?") then
         return
@@ -93,16 +95,19 @@ return {
     if #q < 2 then
       return {}
     end
-    local prefix, word = {}, {}
-    for _, action in ipairs(actions) do
-      local name = action[1]:lower()
-      if name:sub(1, #q) == q then
-        prefix[#prefix + 1] = result(action)
-      elseif (" " .. name .. " " .. action[2]):find(" " .. q, 1, true) then
-        word[#word + 1] = result(action)
+    -- The best 6; equal scores keep the list's order.
+    local rows = {}
+    for i, action in ipairs(actions) do
+      local words = {}
+      for word in action[2]:gmatch("%S+") do
+        words[#words + 1] = word
+      end
+      local score = onesearch.match(q, action[1], words)
+      if score then
+        rows[#rows + 1] = result(action, score, i)
       end
     end
-    table.move(word, 1, #word, #prefix + 1, prefix)
-    return { table.unpack(prefix, 1, math.min(#prefix, 6)) }
+    table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
+    return { table.unpack(rows, 1, math.min(#rows, 6)) }
   end,
 }

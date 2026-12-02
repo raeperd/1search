@@ -167,15 +167,24 @@ return {
     config = ok and type(config) == "table" and config or {}
     local library = config.library_dir and expand(config.library_dir) or home .. "/Library"
     local apps = installed(config)
-    local needle = q:lower()
+    -- The best 8; equal scores keep the apps' order.
+    local found = {}
+    for i, app in ipairs(apps) do
+      local score = onesearch.match(q, app.name)
+      if score then
+        found[#found + 1] = { app = app, score = score, order = i }
+      end
+    end
+    table.sort(found, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
     local rows = {}
-    for _, app in ipairs(apps) do
+    for _, match in ipairs(found) do
       if #rows == 8 then
         break
       end
       -- Apps that live under /System, such as Safari through its link in /Applications, are never listed.
-      if app.name:lower():find(needle, 1, true) and not onesearch.exec("/bin/realpath", { app.path }):find("^/System/") then
-        rows[#rows + 1] = row(app, apps, library)
+      if not onesearch.exec("/bin/realpath", { match.app.path }):find("^/System/") then
+        rows[#rows + 1] = row(match.app, apps, library)
+        rows[#rows].score = match.score
       end
     end
     return rows

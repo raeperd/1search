@@ -28,8 +28,8 @@ With `confirm` on, a dialog shows the command's name and full text first; nothin
 cancel.
 
 When the command succeeds, what it printed (trimmed) goes on the clipboard, if anything. When it
-exits non-zero, the status line shows the last line of its error output. A command gets 30 seconds
-and is stopped after that.
+exits non-zero, the status line shows the last line of its error output. A command gets 30 seconds,
+counted from Enter so the confirmation dialog uses part of it, and is stopped after that.
 
 ## Run Shell Command
 

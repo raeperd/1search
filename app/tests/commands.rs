@@ -34,9 +34,7 @@ fn typed_text_after_the_name_arrives_as_arguments() {
 
 #[test]
 fn a_declined_confirmation_runs_nothing() {
-    // SAFETY: tests run one at a time (--test-threads=1), and the app reads it at start.
-    unsafe { std::env::set_var("NATIVECAST_CONFIRM", "no") };
-    let mut launcher = Launcher::start();
+    let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", "no"));
     let marker = launcher.home.join("ran");
     let command = format!("/usr/bin/touch {}", marker.display());
     write_commands(&launcher, json!([{ "name": "Touch marker", "command": command }]));
@@ -45,7 +43,6 @@ fn a_declined_confirmation_runs_nothing() {
     // Runs and searches share the extension's thread, so this search finishes after the run.
     launcher.type_text("Touch");
     launcher.results("Touch");
-    unsafe { std::env::remove_var("NATIVECAST_CONFIRM") };
     assert!(!marker.exists());
 }
 

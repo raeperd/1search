@@ -83,6 +83,7 @@ return {
 | `copy`     | Text Enter copies.                                                  |
 | `actions`  | More things to do with the row: a list of `{ title, run/url/copy }`. |
 | `score`    | Where the row ranks in the list, highest first; 50 when missing.    |
+| `section`  | A heading to list the row under, on an empty or keyword search; see [sections.md](sections.md). |
 
 Enter does the first of `run`, `url` and `copy` the row has; with none it copies the title. Then
 the launcher hides.

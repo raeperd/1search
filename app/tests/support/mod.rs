@@ -63,6 +63,8 @@ pub struct Row {
     pub icon: Option<String>,
     /// What the list is sorted by, highest first.
     pub score: f64,
+    /// The heading the row is listed under, on an empty or keyword search.
+    pub section: Option<String>,
     /// The titles of the row's extra actions.
     #[serde(default)]
     pub actions: Vec<String>,

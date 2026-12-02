@@ -48,15 +48,15 @@ impl App {
     /// then the favorite actions, Hide from Search, and Reset Ranking once something was learned.
     fn actions(&self) -> Vec<RowAction> {
         let action = |title: &str, action| RowAction { title: title.to_string(), action };
-        let run = |verb| Action::App(verb, self.path.clone());
+        let app = |verb| Action::App(verb, self.path.clone());
         let mut actions =
-            vec![action("Show in Finder", run(Verb::Reveal)), action("Copy Path", Action::Copy(self.path.clone()))];
+            vec![action("Show in Finder", app(Verb::Reveal)), action("Copy Path", Action::Copy(self.path.clone()))];
         if let Some(id) = &self.bundle.id {
             actions.push(action("Copy Bundle Identifier", Action::Copy(id.clone())));
         }
         if running_app(&self.path).is_some() {
             for (title, verb) in [("Quit", Verb::Quit), ("Restart", Verb::Restart), ("Force Quit", Verb::ForceQuit)] {
-                actions.push(action(title, run(verb)));
+                actions.push(action(title, app(verb)));
             }
         }
         let more: &[(&str, Verb)] = match self.favorite {
@@ -69,7 +69,7 @@ impl App {
         };
         let reset: &[(&str, Verb)] = if self.learned { &[("Reset Ranking", Verb::Reset)] } else { &[] };
         for (title, verb) in more.iter().chain(&[("Hide from Search", Verb::Hide)]).chain(reset) {
-            actions.push(action(title, run(*verb)));
+            actions.push(action(title, app(*verb)));
         }
         actions
     }
@@ -173,11 +173,47 @@ impl Apps {
     pub fn search(&self, seq: u64, text: &str) -> Vec<Row> {
         let mut state = self.state.lock().unwrap();
         let config = config::current();
-        let apps = if text.is_empty() { self.suggested(&config, &state) } else { self.matched(&config, &state, text) };
+        let needle = text.to_lowercase();
+        let apps: Vec<App> = if text.is_empty() {
+            let (mut favored, rest): (Vec<App>, Vec<App>) = self
+                .list(&config, &state)
+                .into_iter()
+                .filter(|app| app.favorite || state.usage.contains_key(&app.path) || app.new)
+                .partition(|app| app.favorite);
+            // An app added in the last five minutes and not opened yet comes before the opened ones,
+            // so it shows however many apps were opened.
+            let (mut used, fresh): (Vec<App>, Vec<App>) =
+                rest.into_iter().partition(|app| state.usage.contains_key(&app.path));
+            favored.sort_by_key(|app| config.favorites.iter().position(|name| *name == app.name));
+            used.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
+            favored.extend(fresh);
+            favored.extend(used);
+            favored
+        } else {
+            let picked: Vec<&HashMap<String, Usage>> =
+                state.picks.iter().filter(|(typed, _)| typed.starts_with(&needle)).map(|(_, picks)| picks).collect();
+            let mut ranked: Vec<(f64, App)> = self
+                .list(&config, &state)
+                .into_iter()
+                .filter_map(|app| {
+                    let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
+                    let picks = picked.iter().map(|picks| decayed_opens(picks, &app.path)).sum::<f64>();
+                    let learned = (PICK_BONUS_PER_OPEN * picks).min(PICK_BONUS_MAX);
+                    app_score(text, &app).map(|score| (score + used + learned, app))
+                })
+                .collect();
+            ranked.sort_by(|(a_score, a), (b_score, b)| {
+                b_score.total_cmp(a_score).then(a.name.len().cmp(&b.name.len())).then(a.name.cmp(&b.name))
+            });
+            ranked.into_iter().map(|(score, app)| App { score, ..app }).collect()
+        };
         if seq >= state.seq {
-            (state.query, state.seq) = (text.to_lowercase(), seq);
+            (state.query, state.seq) = (needle, seq);
         }
+        // An app's actions ask AppKit whether it runs, which an open or a reset need not wait for.
+        drop(state);
         apps.into_iter()
+            .take(MAX_RESULTS)
             .map(|app| Row {
                 section: Some(if app.favorite { "Favorites" } else { "Suggestions" }.to_string()),
                 source: "apps".to_string(),
@@ -190,45 +226,6 @@ impl Apps {
                 fallback: false,
             })
             .collect()
-    }
-
-    fn matched(&self, config: &Config, state: &State, query: &str) -> Vec<App> {
-        let needle = query.to_lowercase();
-        let picked: Vec<&HashMap<String, Usage>> =
-            state.picks.iter().filter(|(text, _)| text.starts_with(&needle)).map(|(_, picks)| picks).collect();
-        let mut ranked: Vec<(f64, App)> = self
-            .list(config, state)
-            .into_iter()
-            .filter_map(|app| {
-                let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
-                let picks = picked.iter().map(|picks| decayed_opens(picks, &app.path)).sum::<f64>();
-                let learned = (PICK_BONUS_PER_OPEN * picks).min(PICK_BONUS_MAX);
-                app_score(query, &app).map(|score| (score + used + learned, app))
-            })
-            .collect();
-        ranked.sort_by(|(a_score, a), (b_score, b)| {
-            b_score.total_cmp(a_score).then(a.name.len().cmp(&b.name.len())).then(a.name.cmp(&b.name))
-        });
-        ranked.into_iter().take(MAX_RESULTS).map(|(score, app)| App { score, ..app }).collect()
-    }
-
-    fn suggested(&self, config: &Config, state: &State) -> Vec<App> {
-        let favorites = &config.favorites;
-        let (mut favored, rest): (Vec<App>, Vec<App>) = self
-            .list(config, state)
-            .into_iter()
-            .filter(|app| app.favorite || state.usage.contains_key(&app.path) || app.new)
-            .partition(|app| app.favorite);
-        // An app added in the last five minutes and not opened yet comes before the opened ones,
-        // so it shows however many apps were opened.
-        let (mut used, fresh): (Vec<App>, Vec<App>) =
-            rest.into_iter().partition(|app| state.usage.contains_key(&app.path));
-        favored.sort_by_key(|app| favorites.iter().position(|name| *name == app.name));
-        used.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
-        favored.extend(fresh);
-        favored.extend(used);
-        favored.truncate(MAX_RESULTS);
-        favored
     }
 
     pub fn run(&self, verb: Verb, path: &str) {

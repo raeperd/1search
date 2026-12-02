@@ -39,21 +39,14 @@ local function fill(body)
   end))
 end
 
-local function row(snippet)
+local function row(snippet, score, order)
   return {
     title = snippet.name,
+    score = score,
+    order = order,
     subtitle = snippet.body:match("[^\r\n]*%S[^\r\n]*") or "",
     run = function() onesearch.clipboard.write(fill(snippet.body)) end,
   }
-end
-
--- 1 for a name prefix, 2 for a prefix of a later word in the name, nil otherwise.
-local function name_rank(name, text)
-  name = name:lower()
-  if name:sub(1, #text) == text then return 1 end
-  for start in name:gmatch("[^%w]()%w") do
-    if name:sub(start, start + #text - 1) == text then return 2 end
-  end
 end
 
 return {
@@ -66,19 +59,15 @@ return {
   search = function(q)
     local text = q:lower()
     if not by_keyword and utf8.len(text) < 2 then return {} end
-    local tiers = { {}, {}, {} }
-    for _, snippet in ipairs(read_snippets()) do
-      local rank = text == "" and 1 or name_rank(snippet.name, text)
-      if not rank and by_keyword and snippet.body:lower():find(text, 1, true) then rank = 3 end
-      if rank then table.insert(tiers[rank], row(snippet)) end
-    end
     local results = {}
-    for _, tier in ipairs(tiers) do
-      for _, result in ipairs(tier) do
-        if not by_keyword and #results == 6 then return results end
-        results[#results + 1] = result
-      end
+    for i, snippet in ipairs(read_snippets()) do
+      -- With the keyword, text in the body also finds a snippet, below every name match.
+      local score = onesearch.match(text, snippet.name)
+        or by_keyword and snippet.body:lower():find(text, 1, true) and 30
+      if score then results[#results + 1] = row(snippet, score, i) end
     end
-    return results
+    table.sort(results, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
+    if by_keyword then return results end
+    return { table.unpack(results, 1, math.min(#results, 6)) }
   end,
 }

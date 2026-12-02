@@ -179,7 +179,13 @@ impl Launcher {
                         (None, _) => {}
                     }
                 }
-                self.rows.push(row);
+                // After every row that ranks as high, so equal scores keep their arrival order.
+                let index = self.rows.partition_point(|r| (!r.fallback, r.score) >= (!row.fallback, row.score));
+                // The top row stays selected until the user moves or opens its menu; then their row stays chosen.
+                if (self.selected > 0 || self.menu.is_some()) && index <= self.selected {
+                    self.selected += 1;
+                }
+                self.rows.insert(index, row);
             }
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
@@ -372,7 +378,7 @@ impl Launcher {
                             .filter(|(_, image)| row.icon.is_some() || image.size().is_some())
                             .map(|(path, _)| path);
                         let actions: Vec<_> = row.actions.iter().map(|action| &action.title).collect();
-                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions })
+                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions, "score": row.score })
                     })
                     .collect();
                 let snapshot = serde_json::json!({

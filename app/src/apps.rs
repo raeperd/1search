@@ -28,6 +28,8 @@ pub struct App {
     pub path: String,
     /// The alias the config gives this app's name.
     alias: Option<String>,
+    /// How well the latest search matched, with the usage bonus; 0 for a suggestion.
+    pub score: f64,
     bundle: Bundle,
 }
 
@@ -150,7 +152,7 @@ impl Apps {
         if seq >= state.seq {
             (state.query, state.seq) = (needle, seq);
         }
-        ranked.into_iter().take(MAX_RESULTS).map(|(_, app)| app).collect()
+        ranked.into_iter().take(MAX_RESULTS).map(|(score, app)| App { score, ..app }).collect()
     }
 
     pub fn suggested(&self, seq: u64) -> Vec<App> {
@@ -253,7 +255,7 @@ impl Apps {
                     }
                 };
                 let alias = config.aliases.get(&name).cloned();
-                Some(App { name, path: path.to_string_lossy().into_owned(), alias, bundle })
+                Some(App { name, path: path.to_string_lossy().into_owned(), alias, score: 0., bundle })
             })
             .collect()
     }

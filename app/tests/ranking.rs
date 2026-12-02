@@ -1,0 +1,67 @@
+mod support;
+use support::*;
+
+/// An extension that answers with `title`, scored by `onesearch.match`, after `delay` milliseconds.
+fn named(title: &str, delay: u64) -> String {
+    format!(
+        r#"return {{ search = function(q)
+            onesearch.sleep({delay})
+            return {{ {{ title = "{title}", score = onesearch.match(q, "{title}") }} }}
+        end }}"#
+    )
+}
+
+#[test]
+fn a_prefix_match_is_listed_above_a_substring_match_whichever_returns_first() {
+    for (prefix_delay, substring_delay) in [(0, 300), (300, 0)] {
+        let mut launcher = Launcher::start();
+        launcher.install("prefix.lua", &named("Notepad", prefix_delay));
+        launcher.install("substring.lua", &named("Keynote", substring_delay));
+        launcher.type_text("note");
+        let snapshot = launcher.results("note");
+        assert_eq!(snapshot.titles(), vec!["Notepad", "Keynote"]);
+        assert_eq!(snapshot.rows.iter().map(|row| row.score).collect::<Vec<_>>(), vec![80., 40.]);
+        assert_eq!(snapshot.selected, 0);
+    }
+}
+
+#[test]
+fn a_fallback_row_stays_last_whatever_its_score() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "web.lua",
+        r#"return { fallback = true, search = function(q) return { { title = "Search the web", score = 1000 } } end }"#,
+    );
+    launcher.install(
+        "low.lua",
+        r#"return { search = function(q) onesearch.sleep(300) return { { title = "Low", score = 1 } } end }"#,
+    );
+    launcher.type_text("anything");
+    assert_eq!(launcher.results("anything").titles(), vec!["Low", "Search the web"]);
+}
+
+#[test]
+fn a_row_without_a_score_gets_50() {
+    let mut launcher = Launcher::start();
+    launcher.install("plain.lua", &echo("plain"));
+    launcher.type_text("x");
+    assert_eq!(launcher.listed("plain x").rows[0].score, 50.);
+}
+
+#[test]
+fn match_returns_the_tier_of_the_best_match() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "tiers.lua",
+        r#"return { search = function(q)
+            local words = { "editor", "plain" }
+            local scores = {}
+            for _, text in ipairs({ "text edit", "TEXT", "edit", "plai", "xt e", "zzz" }) do
+                scores[#scores + 1] = tostring(onesearch.match(text, "Text Edit", words))
+            end
+            return { { title = table.concat(scores, " ") } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("100 80 60 55 40 nil");
+}

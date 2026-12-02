@@ -106,8 +106,9 @@ local function date(format)
 end
 
 -- The row that opens `quicklink` with the `typed` argument values filled in. Its title is `title`,
--- or the quicklink's name followed by the names of the arguments still to type.
-local function row(quicklink, typed, score, title)
+-- or the quicklink's name followed by the names of the arguments still to type. A `saved` quicklink
+-- from the file gets the actions that manage it.
+local function row(quicklink, typed, score, title, saved)
   local link = quicklink.link
   local names, index = arguments(link)
   local is_file = link:match("^[~/]") ~= nil
@@ -148,7 +149,7 @@ local function row(quicklink, typed, score, title)
   elseif quicklink.app then
     result.run, result.url = function() onesearch.exec("/usr/bin/open", { "-a", quicklink.app, target }) end, nil
   end
-  if quicklink.saved then
+  if saved then
     result.actions = {
       { title = "Copy Link", copy = quicklink.link },
       {
@@ -187,7 +188,7 @@ local function manage(q)
   if name then
     for _, saved in ipairs(list) do
       if saved.name:lower() == name:lower() or saved.link == link then
-        return { { title = string.format('"%s" already exists', saved.name), subtitle = saved.link } }
+        return { { title = string.format('"%s" already exists', saved.name), subtitle = saved.link, run = function() end } }
       end
     end
     return { {
@@ -205,8 +206,7 @@ local function manage(q)
   local rows = {}
   for _, quicklink in ipairs(list) do
     if q == "" or onesearch.match(q, quicklink.name) then
-      quicklink.saved = true
-      table.insert(rows, row(quicklink, {}))
+      table.insert(rows, row(quicklink, {}, nil, nil, true))
     end
   end
   return rows
@@ -234,19 +234,16 @@ return {
     for _, quicklink in ipairs(saved or defaults) do
       local key, count = quicklink.name:lower(), #arguments(quicklink.link)
       local score = onesearch.match(q, quicklink.name)
-      quicklink.saved = saved ~= nil
       -- The defaults are only offered as fallbacks.
       if not saved then
       elseif count > 0 and lower:sub(1, #key + 1) == key .. " " then
-        table.insert(rows, row(quicklink, split(q:sub(#key + 2), count), 100))
+        table.insert(rows, row(quicklink, split(q:sub(#key + 2), count), 100, nil, true))
       elseif score then
-        table.insert(rows, row(quicklink, {}, score))
+        table.insert(rows, row(quicklink, {}, score, nil, true))
       end
       if count > 0 then
         -- Below every quicklink found by name.
-        local fallback = row(quicklink, { q }, 0, string.format('Search %s for "%s"', quicklink.name, q))
-        fallback.actions = nil
-        table.insert(rows, fallback)
+        table.insert(rows, row(quicklink, { q }, 0, string.format('Search %s for "%s"', quicklink.name, q)))
       end
     end
     return rows

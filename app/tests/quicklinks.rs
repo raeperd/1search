@@ -123,13 +123,14 @@ fn ql_lists_pinned_quicklinks_first_then_by_name() {
 }
 
 #[test]
-fn ql_add_saves_a_quicklink() {
-    let mut launcher = launcher_with(SAVED);
+fn ql_add_creates_the_file() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("quicklinks");
     launcher.type_text("ql add Rust docs https://docs.rs");
     assert_eq!(launcher.results("ql add Rust docs https://docs.rs").titles(), [r#"Create quicklink "Rust docs""#]);
     launcher.send("enter");
-    let saved = saved_when(&launcher, |list| list.len() == 4);
-    assert_eq!(saved[3], serde_json::json!({ "name": "Rust docs", "link": "https://docs.rs" }));
+    let saved = saved_when(&launcher, |list| list.len() == 1);
+    assert_eq!(saved[0], serde_json::json!({ "name": "Rust docs", "link": "https://docs.rs" }));
 }
 
 #[test]
@@ -178,7 +179,7 @@ fn saved_when(launcher: &Launcher, check: impl Fn(&[serde_json::Value]) -> bool)
     let path = launcher.home.join("quicklinks.json");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
         let list = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
             .and_then(|data| data["quicklinks"].as_array().cloned());

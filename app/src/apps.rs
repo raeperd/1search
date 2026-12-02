@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::config::{self, Config};
+
 const MAX_RESULTS: usize = 8;
 // Three recent opens lift a mid-word match over an unused prefix match.
 const USAGE_BONUS_PER_OPEN: f64 = 10.;
@@ -21,7 +23,19 @@ const HALF_LIFE_MS: f64 = 10. * 24. * 60. * 60. * 1000.;
 pub struct App {
     pub name: String,
     pub path: String,
+    /// The alias the config gives this app's name.
+    alias: Option<String>,
     bundle: Bundle,
+}
+
+impl App {
+    /// The path, after the alias when there is one.
+    pub fn subtitle(&self) -> String {
+        match &self.alias {
+            Some(alias) => format!("{alias} · {}", self.path),
+            None => self.path.clone(),
+        }
+    }
 }
 
 /// What an app's `Info.plist` says about it, as of the bundle's modification time.
@@ -42,7 +56,9 @@ struct Usage {
 
 pub struct Apps {
     /// Each scope is a folder, searched one level of subfolders deep, or a single `.app`.
+    /// The config's `app_dirs` are added to these.
     scopes: Vec<PathBuf>,
+    home: PathBuf,
     usage_file: PathBuf,
     picks_file: PathBuf,
     state: Mutex<State>,
@@ -80,7 +96,14 @@ impl Apps {
         let picks_file = usage_file.with_file_name("picks.json");
         let state =
             State { usage: read_json(&usage_file), picks: read_json(&picks_file), query: String::new(), seq: 0 };
-        Self { scopes, usage_file, picks_file, state: Mutex::new(state), bundles: Mutex::default() }
+        Self {
+            scopes,
+            home: home.to_path_buf(),
+            usage_file,
+            picks_file,
+            state: Mutex::new(state),
+            bundles: Mutex::default(),
+        }
     }
 
     /// `seq` orders searches, whose threads may finish out of order.
@@ -90,7 +113,7 @@ impl Apps {
         let picked: Vec<&HashMap<String, Usage>> =
             state.picks.iter().filter(|(text, _)| text.starts_with(&needle)).map(|(_, picks)| picks).collect();
         let mut ranked: Vec<(f64, App)> = self
-            .list()
+            .list(&config::current())
             .into_iter()
             .filter_map(|app| {
                 let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
@@ -113,10 +136,18 @@ impl Apps {
         if seq >= state.seq {
             (state.query, state.seq) = (String::new(), seq);
         }
-        let mut apps: Vec<App> = self.list().into_iter().filter(|app| state.usage.contains_key(&app.path)).collect();
-        apps.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
-        apps.truncate(MAX_RESULTS);
-        apps
+        let config = config::current();
+        let favorites = &config.favorites;
+        let (mut favored, mut used): (Vec<App>, Vec<App>) = self
+            .list(&config)
+            .into_iter()
+            .filter(|app| favorites.contains(&app.name) || state.usage.contains_key(&app.path))
+            .partition(|app| favorites.contains(&app.name));
+        favored.sort_by_key(|app| favorites.iter().position(|name| *name == app.name));
+        used.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
+        favored.extend(used);
+        favored.truncate(MAX_RESULTS);
+        favored
     }
 
     /// Counts the open for the app, and, after a non-empty search, for the text searched.
@@ -136,15 +167,19 @@ impl Apps {
     }
 
     /// An app reachable through two scopes, or through a link, is listed once, under the first path found.
-    fn list(&self) -> Vec<App> {
+    fn list(&self, config: &Config) -> Vec<App> {
+        let configured = config.app_dirs.iter().map(|dir| match dir.strip_prefix("~/") {
+            Some(inside) => self.home.join(inside),
+            None => PathBuf::from(dir),
+        });
         let mut found = Vec::new();
         let is_app = |path: &Path| path.extension().is_some_and(|ext| ext == "app");
-        for scope in &self.scopes {
-            if is_app(scope) {
-                found.push(scope.clone());
+        for scope in self.scopes.iter().cloned().chain(configured) {
+            if is_app(&scope) {
+                found.push(scope);
                 continue;
             }
-            for path in children(scope) {
+            for path in children(&scope) {
                 if is_app(&path) {
                     found.push(path);
                 } else {
@@ -157,9 +192,12 @@ impl Apps {
         found
             .into_iter()
             .filter(|path| std::fs::canonicalize(path).is_ok_and(|real| seen.insert(real)))
-            .map(|path| {
+            .filter_map(|path| {
                 // macOS stores Hangul file names decomposed (NFD); the search text is composed.
                 let name: String = path.file_stem().unwrap_or_default().to_string_lossy().nfc().collect();
+                if config.hidden.contains(&name) {
+                    return None;
+                }
                 let modified = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok();
                 let bundle = match bundles.get(&path) {
                     Some(bundle) if bundle.modified == modified => bundle.clone(),
@@ -169,7 +207,8 @@ impl Apps {
                         bundle
                     }
                 };
-                App { name, path: path.to_string_lossy().into_owned(), bundle }
+                let alias = config.aliases.get(&name).cloned();
+                Some(App { name, path: path.to_string_lossy().into_owned(), alias, bundle })
             })
             .collect()
     }
@@ -221,6 +260,11 @@ fn app_score(query: &str, app: &App) -> Option<f64> {
                 false => (needle.contains('.') && id.starts_with(&needle)).then_some(30.),
             })
     });
+    // The whole alias outranks any name match plus every learned bonus; its start ranks just above a name prefix.
+    let alias = app.alias.as_deref().map(str::to_lowercase).and_then(|alias| match alias == needle {
+        true => Some(1000.),
+        false => alias.starts_with(&needle).then_some(85.),
+    });
     let initials: String = app.name.chars().map(hangul_initial).collect();
     let initials = (initials != app.name).then_some(initials);
     std::iter::once(&app.name)
@@ -228,6 +272,7 @@ fn app_score(query: &str, app: &App) -> Option<f64> {
         .chain(&initials)
         .filter_map(|name| match_score(query, name))
         .chain(id)
+        .chain(alias)
         .max_by(f64::total_cmp)
 }
 

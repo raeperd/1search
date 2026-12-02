@@ -126,3 +126,46 @@ fn write_bundle(bundle: &Path, id: &str, display_name: &str) {
     );
     std::fs::write(bundle.join("Contents/Info.plist"), info).unwrap();
 }
+
+#[test]
+fn an_alias_finds_its_app_first_and_shows_in_the_subtitle() {
+    let config = r#"{ "aliases": { "Calculator": "ca", "Activity Monitor": "calm" } }"#;
+    let mut launcher = start_with_opened_and_config(&["Calendar.app"], config);
+    launcher.type_text("ca");
+    let rows = launcher.results("ca").rows;
+    assert_eq!(rows[0].title, "Calculator", "the whole alias beats Calendar's prefix and usage");
+    assert_eq!(rows[0].subtitle, format!("ca · {}", launcher.home.join("apps/Calculator.app").display()));
+    launcher.type_text("cal");
+    assert_eq!(launcher.results("cal").titles(), ["Calendar", "Activity Monitor", "Calculator"]);
+    launcher.type_text("clm");
+    assert!(!launcher.results("clm").titles().contains(&"Activity Monitor"));
+}
+
+#[test]
+fn hidden_apps_never_appear_and_app_dirs_add_scopes() {
+    let config = r#"{ "hidden": ["Calendar"], "app_dirs": ["/System/Applications/Chess.app"] }"#;
+    let mut launcher = start_with_opened_and_config(&["Calendar.app"], config);
+    launcher.type_text("cal");
+    assert_eq!(launcher.results("cal").titles(), ["Calculator"]);
+    launcher.type_text("");
+    assert!(launcher.results("").titles().is_empty());
+    launcher.type_text("chess");
+    assert_eq!(launcher.results("chess").titles(), ["Chess"]);
+}
+
+#[test]
+fn favorites_come_first_on_an_empty_search_in_their_order() {
+    let config = r#"{ "favorites": ["Activity Monitor", "Calculator"] }"#;
+    let mut launcher = start_with_opened_and_config(&["Calculator.app", "Calendar.app"], config);
+    launcher.type_text("x");
+    launcher.results("x");
+    launcher.type_text("");
+    assert_eq!(launcher.results("").titles(), ["Activity Monitor", "Calculator", "Calendar"]);
+}
+
+fn start_with_opened_and_config(opened: &[&str], config: &str) -> Launcher {
+    Launcher::start_with(opened, |command| {
+        let file = command.get_envs().find(|(key, _)| *key == "NATIVECAST_CONFIG_FILE").unwrap().1.unwrap();
+        std::fs::write(file, config).unwrap();
+    })
+}

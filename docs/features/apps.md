@@ -32,3 +32,23 @@ Two kinds of memory lift an app above an equal match. Both fade with a half-life
 
 - **Opens.** Every open adds a small lift for any search. Usage counts live in `~/.1search/usage.json`.
 - **Picks.** Opening an app after typing some text teaches that text. Picking WhatsApp after typing `wha` lifts it for `w`, `wh` and `wha`, more than one plain open does, and not for unrelated text. Opening from an empty search teaches nothing. Picks live in `~/.1search/picks.json`, keyed by the lowercased text.
+
+## Settings
+
+Four fields in `~/.1search/config.json` shape the app results. Changes apply from the next search.
+
+```json
+{
+  "app_dirs": ["~/Games", "/Volumes/Tools/Editor.app"],
+  "aliases": { "Visual Studio Code": "vs" },
+  "hidden": ["Chess"],
+  "favorites": ["Safari", "Mail"]
+}
+```
+
+- `app_dirs`: more scopes, added after the default ones. Each is a folder or a single `.app`; `~/` means the home folder.
+- `aliases`: a short alias per app name. Typing the whole alias puts that app first, whatever was learned. The start of an alias ranks just above a name prefix. Scattered letters never match an alias. The alias shows in the row's subtitle before the path.
+- `hidden`: app names that never appear in results.
+- `favorites`: app names shown first on an empty search, in this order, before the suggested apps and not repeated among them.
+
+Names are file names without `.app`, as shown in the results.

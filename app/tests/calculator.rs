@@ -202,8 +202,14 @@ fn copied_answers_are_listed_by_calc_newest_first() {
     launcher.type_text("calc");
     assert_eq!(calculator_rows(&launcher.results("calc")), [("9", "3 × 3"), ("4", "2 + 2")]);
     set_clipboard("something else");
-    copy_selected(&mut launcher, "9");
+    launcher.send("enter");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while clipboard() != "9" && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(100));
+    }
+    let copied = clipboard();
     set_clipboard(&saved);
+    assert_eq!(copied, "9");
 }
 
 #[test]

@@ -52,6 +52,6 @@ return function(text, evaluate_amount)
   saved = load_rates(saved)
   local rates = saved and saved.rates
   if not (rates and rates[from] and rates[to]) then return nil end
-  local answer = settings.number(string.format("%.2f", value / rates[from] * rates[to])) .. " " .. to
+  local answer = settings.format_number(string.format("%.2f", value / rates[from] * rates[to])) .. " " .. to
   return answer, tidied .. " " .. from .. " to " .. to .. " · rates " .. age(os.time() - saved.fetched) .. " old"
 end

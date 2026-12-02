@@ -11,7 +11,7 @@ end
 
 -- Writes a number such as `-12345.5` with the configured decimal mark, and groups numbers of
 -- 10,000 and above: `-12,345.5`, or `-12.345,5` with `"number_format": "1.234,56"`.
-function settings.number(text)
+function settings.format_number(text)
   local sign, whole, fraction = text:match("^(%-?)(%d+)%.?(%d*)$")
   if not sign then return text end
   local group, mark = ",", "."

@@ -219,7 +219,8 @@ local function answer_row(answer, subtitle)
   return { title = answer, subtitle = subtitle, score = 150, run = function()
     onesearch.clipboard.write(answer)
     local history = onesearch.store.get("history") or {}
-    table.insert(history, 1, { answer = answer, expression = subtitle })
+    -- A currency subtitle's rates age is only true now, so the history leaves it out.
+    table.insert(history, 1, { answer = answer, expression = (subtitle:gsub(" · rates .*$", "")) })
     history[51] = nil
     onesearch.store.set("history", history)
   end }
@@ -244,7 +245,7 @@ return {
       if answer then return { answer_row(answer, subtitle) } end
     end
     if not result or result ~= result or result == math.huge or result == -math.huge then return {} end
-    local answer = settings.number((string.format("%.10g", result):gsub("^%-0$", "0")))
+    local answer = settings.format_number((string.format("%.10g", result):gsub("^%-0$", "0")))
     if unit then answer = answer .. " " .. unit end
     return { answer_row(answer, expression) }
   end,

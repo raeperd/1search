@@ -2,9 +2,11 @@
 
 Type a calculation and the answer shows as a row: the title is the result and the subtitle is the
 expression, tidied up. Enter copies the result and adds it to the history. The keyword `calc` is
-optional: `calc 2+2` shows only the calculator's row, and `calc` alone shows the history. Text that is not a
-calculation, such as `calendar` or `1password`, shows no calculator row, and neither does a lone
-number or constant like `42` or `pi`, except a 9- or 10-digit number, which is read as Unix time.
+optional: `calc 2+2` shows only the calculator's row, and `calc` alone shows the history. Like any
+keyword, it hides app results, so find the Calculator app by typing more of its name. Text that is
+not a calculation, such as `calendar` or `1password`, shows no calculator row, and neither does a
+lone number or constant like `42` or `pi`, except a 9- or 10-digit number, which is read as Unix
+time.
 
 The extension ships in `app/extensions/calculator`. It parses the text itself; nothing you type is
 run as Lua.

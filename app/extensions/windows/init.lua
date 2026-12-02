@@ -191,7 +191,8 @@ end
 
 return {
   search = function(q)
-    if #q < 2 then return {} end
+    -- Characters, not bytes: a custom size may be named in any script.
+    if utf8.len(q) < 2 then return {} end
     local list = { table.unpack(commands) }
     for _, size in ipairs(type(config.window_sizes) == "table" and config.window_sizes or {}) do
       list[#list + 1] = { size.name, "", custom(size) }

@@ -1,4 +1,4 @@
--- `clip <text>` lists the clipboard history, newest first; Enter copies the entry.
+-- `clip <text>` lists the clipboard history, newest first; Enter pastes the entry into the app in front.
 
 -- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
 local keyword = "clip"
@@ -36,7 +36,18 @@ return {
         rows[#rows + 1] = {
           title = entry.text:match("[^\n]*"),
           subtitle = age(entry.at) .. " · " .. lines .. (lines == 1 and " line" or " lines"),
-          copy = entry.text,
+          run = function()
+            onesearch.paste(entry.text)
+          end,
+          actions = {
+            { title = "Copy to Clipboard", copy = entry.text },
+            {
+              title = "Delete Entry",
+              run = function()
+                onesearch.clipboard.forget(entry.text)
+              end,
+            },
+          },
         }
       end
     end

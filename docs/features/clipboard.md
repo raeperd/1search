@@ -2,8 +2,12 @@
 
 1search remembers the text you copy. Type `clip` to list it, newest first, and `clip <text>` to
 show only the entries that contain that text. Each row shows the entry's first line, with its age
-(`just now`, `5m ago`, `2h ago`, `3d ago`) and line count below. Enter copies the entry, which makes
-it the newest. Without the keyword, no entries are listed.
+(`just now`, `5m ago`, `2h ago`, `3d ago`) and line count below. Enter pastes the entry into the
+app you were working in, which needs the Accessibility permission, and makes it the newest. Without
+the keyword, no entries are listed.
+
+The action menu (⌘K) on a row has **Copy to Clipboard**, which copies the entry without pasting
+it, and **Delete Entry**, which removes it from the history.
 
 ## What it keeps
 

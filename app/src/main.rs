@@ -277,16 +277,16 @@ impl Launcher {
                         (None, _) => {}
                     }
                 }
-                let index = match &row.section {
-                    // A section's rows stay together; sections keep the order they first appear in.
-                    Some(section) => self
-                        .rows
-                        .iter()
-                        .rposition(|r| r.section.as_ref() == Some(section))
-                        .map_or(self.rows.len(), |last| last + 1),
-                    // After every row that ranks as high, so equal scores keep their arrival order.
-                    None => self.rows.partition_point(|r| (!r.fallback, r.score) >= (!row.fallback, row.score)),
+                // Rows without a section come first, then each section in the order it first appears; within
+                // either, after every row that ranks as high, so equal scores keep their arrival order.
+                let rank = |r: &Row| (!r.fallback, r.score);
+                let same = |r: &Row| r.section == row.section;
+                let start = match row.section {
+                    Some(_) => self.rows.iter().position(same).unwrap_or(self.rows.len()),
+                    None => 0,
                 };
+                let end = start + self.rows[start..].iter().take_while(|r| same(r)).count();
+                let index = start + self.rows[start..end].partition_point(|r| rank(r) >= rank(&row));
                 // The top row stays selected until the user moves or opens its menu; then their row stays chosen.
                 if (self.selected > 0 || self.menu.is_some()) && index <= self.selected {
                     self.selected += 1;

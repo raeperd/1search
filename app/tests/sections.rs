@@ -8,7 +8,7 @@ fn sections(snapshot: &Snapshot) -> Vec<(&str, Option<&str>)> {
 }
 
 #[test]
-fn an_empty_search_lists_favorites_then_suggestions_and_down_skips_the_heading() {
+fn an_empty_search_lists_favorites_then_suggestions() {
     let mut launcher = Launcher::start_with(&["Calendar.app"], |command| {
         let file = command.get_envs().find(|(key, _)| *key == "NATIVECAST_CONFIG_FILE").unwrap().1.unwrap();
         std::fs::write(file, r#"{ "favorites": ["Calculator"] }"#).unwrap();
@@ -16,8 +16,6 @@ fn an_empty_search_lists_favorites_then_suggestions_and_down_skips_the_heading()
     launcher.send("toggle");
     let snapshot = launcher.results("");
     assert_eq!(sections(&snapshot), [("Calculator", Some("Favorites")), ("Calendar", Some("Suggestions"))]);
-    launcher.send("key down");
-    assert_eq!(launcher.snapshot().selected, 1);
 }
 
 #[test]

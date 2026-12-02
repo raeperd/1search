@@ -164,12 +164,9 @@ impl Engine {
                 let apps = if text.is_empty() { engine.apps.suggested(seq) } else { engine.apps.search(seq, text) };
                 let favorites = &crate::config::current().favorites;
                 for app in apps {
-                    let section = match favorites.contains(&app.name) {
-                        true => "Favorites",
-                        false => "Suggestions",
-                    };
+                    let section = if favorites.contains(&app.name) { "Favorites" } else { "Suggestions" };
                     _ = rows.send(Row {
-                        section: text.is_empty().then(|| section.to_string()),
+                        section: Some(section.to_string()),
                         source: "apps".to_string(),
                         subtitle: app.subtitle(),
                         actions: app.actions(),

@@ -23,6 +23,8 @@ use crate::apps::Apps;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(50);
+/// The score of an extension row that names none.
+const DEFAULT_SCORE: f64 = 50.;
 
 pub enum Action {
     Url(String),
@@ -44,6 +46,10 @@ pub struct Row {
     pub actions: Vec<RowAction>,
     /// An image file the extension named; application rows draw the app icon instead.
     pub icon: Option<String>,
+    /// How well the row answers the search; the list is sorted by it, highest first.
+    pub score: f64,
+    /// From a `fallback` extension: listed below every other row, whatever its score.
+    pub fallback: bool,
 }
 
 pub struct RowAction {
@@ -56,15 +62,12 @@ struct Extension {
     jobs: mpsc::Sender<Job>,
     keyword: Option<String>,
     has_query_hook: bool,
-    /// Its rows come after every other source's rows.
-    fallback: bool,
 }
 
 /// What a loaded extension declared in the table it returned.
 struct Declared {
     keyword: Option<String>,
     has_query_hook: bool,
-    fallback: bool,
 }
 
 enum Job {
@@ -152,22 +155,22 @@ impl Engine {
                         action: Action::Open(app.path),
                         actions: Vec::new(),
                         icon: None,
+                        score: app.score,
+                        fallback: false,
                     });
                 }
             }
-            let (fallback_rows, fallback_results) = mpsc::channel();
             for (_, extension) in &extensions {
                 let runs = match keyword {
                     Some(keyword) => extension.keyword.as_deref() == Some(keyword),
                     None => !text.is_empty(),
                 };
                 if runs {
-                    let rows = if extension.fallback { fallback_rows.clone() } else { rows.clone() };
-                    _ = extension.jobs.send(Job::Search { seq, query: text.to_string(), rows });
+                    _ = extension.jobs.send(Job::Search { seq, query: text.to_string(), rows: rows.clone() });
                 }
             }
-            drop((rows, fallback_rows));
-            for row in results.into_iter().chain(fallback_results) {
+            drop(rows);
+            for row in results {
                 _ = engine.events.send_blocking(Event::Row(seq, row));
             }
             _ = engine.events.send_blocking(Event::SearchDone(seq));
@@ -242,8 +245,8 @@ impl Engine {
         let thread_name = name.to_string();
         thread::spawn(move || run(&thread_name, &entry, current, events, loaded, queue));
         match load_result.recv() {
-            Ok(Ok(Declared { keyword, has_query_hook, fallback })) => {
-                let extension = Extension { jobs, keyword, has_query_hook, fallback };
+            Ok(Ok(Declared { keyword, has_query_hook })) => {
+                let extension = Extension { jobs, keyword, has_query_hook };
                 self.extensions.lock().unwrap().insert(name.to_string(), extension);
                 self.status(format!("Loaded {name} in {} ms", started.elapsed().as_millis()));
             }
@@ -312,10 +315,10 @@ fn run(
         }
         Ok((search, query, keyword, fallback.unwrap_or(false)))
     });
-    let (search, query_hook) = match module {
+    let (search, query_hook, fallback) = match module {
         Ok((search, query, keyword, fallback)) => {
-            _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some(), fallback }));
-            (search, query)
+            _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some() }));
+            (search, query, fallback)
         }
         Err(error) => {
             _ = loaded.send(Err(first_line(&error)));
@@ -342,7 +345,7 @@ fn run(
                 call.set(None);
                 callbacks = (seq, Vec::new());
                 match result.and_then(|items| parse_items(name, &dir, items, seq, &mut callbacks.1)) {
-                    Ok(items) => items.into_iter().for_each(|row| _ = rows.send(row)),
+                    Ok(items) => items.into_iter().for_each(|row| _ = rows.send(Row { fallback, ..row })),
                     Err(error) => report(seq, error),
                 }
             }
@@ -625,7 +628,32 @@ fn install_api(
         })?,
     )?;
     crate::native_api::install(lua, &api)?;
+    api.set(
+        "match",
+        lua.create_function(|_, (query, name, words): (String, String, Option<Vec<String>>)| {
+            Ok(match_score(&query, &name, &words.unwrap_or_default()))
+        })?,
+    )?;
     lua.globals().set("onesearch", api)
+}
+
+/// `onesearch.match`: the application tiers without scattered letters, with `words` as extra search words.
+fn match_score(query: &str, name: &str, words: &[String]) -> Option<i64> {
+    let (needle, name) = (query.to_lowercase(), name.to_lowercase());
+    let starts = |word: &str| word.to_lowercase().starts_with(&needle);
+    if name == needle {
+        Some(100)
+    } else if name.starts_with(&needle) {
+        Some(80)
+    } else if name.split(|c: char| !c.is_alphanumeric()).any(starts) {
+        Some(60)
+    } else if words.iter().any(|word| starts(word)) {
+        Some(55)
+    } else if name.contains(&needle) {
+        Some(40)
+    } else {
+        None
+    }
 }
 
 fn parse_items(
@@ -654,6 +682,8 @@ fn parse_items(
                 actions,
                 title,
                 icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),
+                score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
+                fallback: false,
             })
         })
         .collect()

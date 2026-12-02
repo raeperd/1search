@@ -44,6 +44,8 @@ pub struct Row {
     pub title: String,
     pub subtitle: String,
     pub icon: Option<String>,
+    /// What the list is sorted by, highest first.
+    pub score: f64,
     /// The titles of the row's extra actions.
     #[serde(default)]
     pub actions: Vec<String>,

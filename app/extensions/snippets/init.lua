@@ -1,9 +1,6 @@
 -- Snippets: text and Markdown files in <onesearch.dir>/snippets/. Enter pastes the body with its
 -- placeholders filled in. The folder is read on every search, so edits apply at once.
 
-local keyword = "snip"
-local by_keyword = false
-
 -- Reads every snippet as { name, body }. A leading `---` block is front matter; its `name:` wins.
 -- `{snippet:<name>}` becomes that snippet's body, one level deep.
 local function read_snippets()
@@ -84,15 +81,10 @@ local function row(snippet, typed, score, order)
 end
 
 return {
-  keyword = keyword,
-  -- Search gets the text without the keyword, so note here whether the keyword was typed.
-  query = function(q)
-    by_keyword = q == keyword or q:sub(1, #keyword + 1) == keyword .. " "
-    return q
-  end,
-  search = function(q)
+  keyword = "snip",
+  search = function(q, ctx)
     local text = q:lower()
-    if not by_keyword and utf8.len(text) < 2 then return {} end
+    if not ctx.keyword and utf8.len(text) < 2 then return {} end
     local results = {}
     for i, snippet in ipairs(read_snippets()) do
       -- The name, a space and more text fills the snippet's arguments.
@@ -102,12 +94,12 @@ return {
       else
         -- With the keyword, text in the body also finds a snippet, below every name match.
         local score = onesearch.match(text, snippet.name)
-          or by_keyword and snippet.body:lower():find(text, 1, true) and 30
+          or ctx.keyword and snippet.body:lower():find(text, 1, true) and 30
         if score then results[#results + 1] = row(snippet, "", score, i) end
       end
     end
     table.sort(results, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-    if by_keyword then return results end
+    if ctx.keyword then return results end
     return { table.unpack(results, 1, math.min(#results, 6)) }
   end,
 }

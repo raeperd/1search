@@ -42,17 +42,10 @@ local function find(text, limit, ctx)
   return results
 end
 
--- The search hook gets the text without the keyword, so the query hook notes whether it was typed.
-local keyword = false
-
 return {
   keyword = "file",
-  query = function(q)
-    keyword = q:match("^file ") ~= nil
-    return q
-  end,
   search = function(q, ctx)
-    if keyword then
+    if ctx.keyword then
       return q == "" and {} or find(q, 20, ctx)
     end
     -- In an ordinary search, files show only when the config turns them on, and then sit under

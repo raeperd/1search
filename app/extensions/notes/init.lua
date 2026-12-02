@@ -36,17 +36,10 @@ local function row(note)
   }
 end
 
--- The search hook gets the text without the keyword, so the query hook notes whether it was typed.
-local keyword = false
-
 return {
   keyword = "note",
-  query = function(q)
-    keyword = q == "note" or q:match("^note ") ~= nil
-    return q
-  end,
-  search = function(q)
-    if not keyword then
+  search = function(q, ctx)
+    if not ctx.keyword then
       -- In an ordinary search, the 3 notes whose names match best; equal scores keep newest first.
       if utf8.len(q) < 3 then
         return {}

@@ -83,7 +83,7 @@ struct Declared {
 }
 
 enum Job {
-    Search { seq: u64, query: String, rows: mpsc::Sender<Row> },
+    Search { seq: u64, query: String, keyword: bool, rows: mpsc::Sender<Row> },
     Query { seq: u64, query: String, reply: mpsc::Sender<String> },
     Run { seq: u64, index: usize },
 }
@@ -184,7 +184,12 @@ impl Engine {
                     None => !text.is_empty(),
                 };
                 if runs {
-                    _ = extension.jobs.send(Job::Search { seq, query: text.to_string(), rows: rows.clone() });
+                    _ = extension.jobs.send(Job::Search {
+                        seq,
+                        query: text.to_string(),
+                        keyword: keyword.is_some(),
+                        rows: rows.clone(),
+                    });
                 }
             }
             drop(rows);
@@ -382,13 +387,13 @@ fn run(
     let mut callbacks: (u64, Vec<Function>) = (0, Vec::new());
     for job in queue {
         match job {
-            Job::Search { seq, query, rows } => {
+            Job::Search { seq, query, keyword, rows } => {
                 let Some(search) = &search else { continue };
                 if current.load(Ordering::SeqCst) != seq {
                     continue;
                 }
                 call.set(Some(Call::new(Some(seq), TIMEOUT)));
-                let result = context(&lua, seq, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
+                let result = context(&lua, seq, keyword, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
                 call.set(None);
                 callbacks = (seq, Vec::new());
                 match result.and_then(|items| {
@@ -424,9 +429,11 @@ fn run(
     }
 }
 
-fn context(lua: &Lua, seq: u64, current: &Arc<AtomicU64>) -> mlua::Result<Table> {
+/// The `ctx` a search gets. `keyword` says the extension's keyword was typed, so the query is the text after it.
+fn context(lua: &Lua, seq: u64, keyword: bool, current: &Arc<AtomicU64>) -> mlua::Result<Table> {
     let current = current.clone();
     let ctx = lua.create_table()?;
+    ctx.set("keyword", keyword)?;
     ctx.set("cancelled", lua.create_function(move |_, ()| Ok(current.load(Ordering::SeqCst) != seq))?)?;
     Ok(ctx)
 }

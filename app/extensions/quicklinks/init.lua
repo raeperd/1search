@@ -3,10 +3,6 @@
 
 local path = onesearch.dir .. "/quicklinks.json"
 
--- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
-local keyword = "ql"
-local keyed = false
-
 local defaults = {
   { name = "Google", link = "https://www.google.com/search?q={argument}" },
   { name = "DuckDuckGo", link = "https://duckduckgo.com/?q={argument}" },
@@ -213,16 +209,12 @@ local function manage(q)
 end
 
 return {
-  keyword = keyword,
+  keyword = "ql",
   fallback = true,
 
-  query = function(q)
-    keyed = q == keyword or q:sub(1, #keyword + 1) == keyword .. " "
-  end,
-
-  search = function(q)
+  search = function(q, ctx)
     q = q:match("^%s*(.-)%s*$")
-    if keyed then
+    if ctx.keyword then
       return manage(q)
     elseif q == "" then
       return {}

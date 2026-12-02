@@ -25,7 +25,8 @@ return {
 ### keyword
 
 With a keyword, typing `sys sleep` runs only this extension and passes it `sleep`. Without a
-keyword typed, every extension runs for every non-empty search.
+keyword typed, every extension runs for every non-empty search, the ones with a keyword too;
+[`ctx.keyword`](#search) tells the two apart.
 
 ```lua
 return { keyword = "gh", search = function(q) return { { title = "Open " .. q, url = "https://github.com/" .. q } } end }
@@ -46,7 +47,9 @@ return {
 ### query
 
 `query(q)` runs before any search and may return a new query for every extension. Return nil to
-leave it alone.
+leave it alone. Keywords are looked for in the rewritten query. Every query hook is called and
+waited for on each keystroke, so add one only to rewrite the query; to learn whether the keyword
+was typed, read [`ctx.keyword`](#search).
 
 ```lua
 return { query = function(q) if q == "삼전" then return "삼성전자" end end }
@@ -54,9 +57,12 @@ return { query = function(q) if q == "삼전" then return "삼성전자" end end
 
 ### search
 
-`search(q, ctx)` returns a list of rows. `ctx.cancelled()` turns true once a newer search
-starts; a cancelled search's rows are thrown away. Loading, a search and a query hook each get
-5 seconds.
+`search(q, ctx)` returns a list of rows. Loading, a search and a query hook each get 5 seconds.
+
+| `ctx` field | Meaning |
+| --- | --- |
+| `ctx.cancelled()` | True once a newer search starts; a cancelled search's rows are thrown away. |
+| `ctx.keyword` | True when the extension's keyword was typed, alone or before the text, so `q` is the text after it. False on a plain search, where `q` is the whole query. |
 
 ```lua
 return {
@@ -65,6 +71,23 @@ return {
     for i = 1, 100 do
       if ctx.cancelled() then return {} end
       rows[#rows + 1] = { title = q .. " " .. i }
+    end
+    return rows
+  end,
+}
+```
+
+An extension that answers any text after its keyword, and a plain search only from three
+characters on:
+
+```lua
+local names = { "alpha", "beta", "gamma" }
+return {
+  keyword = "greek",
+  search = function(q, ctx)
+    local rows = {}
+    for _, name in ipairs(names) do
+      if name:find(q, 1, true) and (ctx.keyword or utf8.len(q) >= 3) then rows[#rows + 1] = { title = name } end
     end
     return rows
   end,

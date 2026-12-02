@@ -3,10 +3,6 @@
 
 local color = require("color")
 
--- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
-local keyword = "clip"
-local keyed = false
-
 local function age(at)
   local seconds = os.time() - at
   if seconds < 60 then
@@ -20,14 +16,11 @@ local function age(at)
 end
 
 return {
-  keyword = keyword,
+  keyword = "clip",
 
-  query = function(q)
-    keyed = q == keyword or q:sub(1, #keyword + 1) == keyword .. " "
-  end,
-
-  search = function(q)
-    if not keyed then
+  search = function(q, ctx)
+    -- The app also runs keyword extensions on plain searches; the history is listed only for `clip`.
+    if not ctx.keyword then
       return {}
     end
     q = q:lower()

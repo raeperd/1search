@@ -1,6 +1,6 @@
 # Clipboard history
 
-1search remembers the text you copy. Type `clip` to list it, newest first, and `clip <text>` to
+1search remembers the text and the files you copy. Type `clip` to list it, newest first, and `clip <text>` to
 show only the entries that contain that text. Each row shows the entry's first line, with its age
 (`just now`, `5m ago`, `2h ago`, `3d ago`) and line count below. Enter pastes the entry into the
 app you were working in, which needs the Accessibility permission, and makes it the newest. Without
@@ -20,9 +20,18 @@ The action menu (⌘K) on a row has:
 Set `"clipboard_history": false` in `~/.1search/config.json`. Nothing is recorded and `clip` lists
 nothing until you set it back. The history file is kept.
 
+Type `clip text` or `clip file`, with or without more text after it, to list only that kind.
+
+## Files
+
+Files you copy in Finder are kept as a list of their paths, up to 32 per copy; the files are not
+copied. A row shows the file's name, or `N files`, with the folder of the first file below it. Enter
+puts the files back on the clipboard and pastes them, so an app that takes files receives the files.
+**Paste as Plain Text** pastes their paths instead, one per line.
+
 ## What it keeps
 
-- Plain text only. Text longer than 32,000 characters is not recorded.
+- Plain text and files. Text longer than 32,000 characters is not recorded.
 - The newest 200 entries, plus every pinned one. Copying text that is already in the history
   moves it to the top.
 - Nothing from a copy the source app marks as private: password managers add
@@ -35,7 +44,10 @@ The app checks the clipboard twice a second while it runs, and saves the history
 ## For extensions
 
 `onesearch.clipboard.history()` returns the entries, newest first, as
-`{ { text = "...", at = <unix seconds> }, ... }`. `onesearch.clipboard.forget(text)` removes an
+`{ { text = "...", kind = "text", at = <unix seconds>, pinned = false }, ... }`. A `kind = "file"`
+entry's `text` is its paths, one per line. `onesearch.clipboard.copy(entry)` puts an entry from
+`history()` back on the clipboard, files as files, and `onesearch.clipboard.paste(entry)` also
+pastes it into the app in front. `onesearch.clipboard.forget(text)` removes an
 entry, and `onesearch.clipboard.pin(text, pinned)` pins or unpins it; `history()` lists pinned
-entries first and has a `pinned` field. With the history turned off, `history()` is empty. The
+entries first and has a `pinned` field; with the history turned off, `history()` is empty. The
 `clip` keyword is the extension in `app/extensions/clipboard`.

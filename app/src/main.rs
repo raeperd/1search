@@ -14,6 +14,7 @@ mod notes_window;
 mod placement;
 mod results;
 mod settings;
+mod snapshot;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
@@ -32,6 +33,7 @@ use config::{Hotkey, Theme, WindowMode};
 use extensions::{Action, Engine, Icon, Row};
 use placement::Placement;
 use results::{Change, Entry, Results};
+use snapshot::Snapshot;
 
 const ICON: f32 = 28.;
 
@@ -590,8 +592,10 @@ impl Launcher {
             "type" => self.input.replace_text(argument),
             "compose" => _ = self.input.ime(&Ime::Preedit(argument.to_string(), None, Vec::new())),
             "commit" => _ = self.input.finish_composition(),
-            "next" if self.results.selected() + 1 < self.results.rows().len() => {
-                self.select(self.results.selected() + 1, tx)
+            "next" => {
+                if self.results.selected() + 1 < self.results.rows().len() {
+                    self.select(self.results.selected() + 1, tx)
+                }
             }
             "enter" => self.open_selected(tx),
             "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
@@ -630,48 +634,55 @@ impl Launcher {
                 }
             }
             "snapshot" => {
-                let rows: Vec<_> = self
-                    .results
-                    .rows()
-                    .iter()
-                    .map(|row| {
-                        // An extension's icon counts as soon as it is named; an application's once it is drawn.
-                        let icon = self
-                            .icon(row)
-                            .filter(|(_, image)| matches!(row.icon, Some(Icon::File(_))) || image.size().is_some())
-                            .map(|(path, _)| path);
-                        let actions: Vec<_> = row.actions.iter().map(|action| &action.title).collect();
-                        serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions, "score": row.score, "section": row.section })
-                    })
-                    .collect();
-                let snapshot = serde_json::json!({
-                    "status": self.status,
-                    "statusEvents": self.status_events,
-                    "query": self.typed(),
-                    "composing": self.input.is_composing(),
-                    "searching": self.results.searching(),
-                    "visible": self.visible,
-                    "active": self.visible.then_some(self.active),
-                    "rows": rows,
-                    "selected": self.results.selected(),
-                    "menu": self.menu,
-                    "actionsHint": self.results.actions().is_some(),
-                    "scale": self.scale,
-                    "menuBar": self.tray.is_some(),
-                    "expanded": self.expanded,
-                    "layout": self.layout,
-                    "position": self.placed.as_ref().map(Placement::top_left),
-                    "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
-                    "welcome": settings::WELCOME.load(Ordering::SeqCst),
-                    "theme": if self.dark.get() { "dark" } else { "light" },
-                    "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
-                    "extensions": self.engine.loaded(),
-                    "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),
-                    "config": *config::raw(),
-                });
-                println!("{snapshot}");
+                let snapshot = Snapshot {
+                    status: self.status.clone(),
+                    status_events: self.status_events,
+                    query: self.typed(),
+                    composing: self.input.is_composing(),
+                    searching: self.results.searching(),
+                    visible: self.visible,
+                    active: self.visible.then_some(self.active),
+                    rows: self
+                        .results
+                        .rows()
+                        .iter()
+                        .map(|row| {
+                            // An extension's icon counts as soon as it is named; an application's once it is drawn.
+                            let icon = self
+                                .icon(row)
+                                .filter(|(_, image)| matches!(row.icon, Some(Icon::File(_))) || image.size().is_some())
+                                .map(|(path, _)| path);
+                            snapshot::Row {
+                                source: row.source.clone(),
+                                title: row.title.clone(),
+                                subtitle: row.subtitle.clone(),
+                                icon: icon.map(str::to_string),
+                                actions: row.actions.iter().map(|action| action.title.clone()).collect(),
+                                score: row.score,
+                                section: row.section.clone(),
+                            }
+                        })
+                        .collect(),
+                    selected: self.results.selected(),
+                    menu: self.menu,
+                    actions_hint: self.results.actions().is_some(),
+                    scale: self.scale,
+                    menu_bar: self.tray.is_some(),
+                    expanded: self.expanded,
+                    layout: self.layout.clone(),
+                    position: self.placed.as_ref().map(Placement::top_left),
+                    settings_open: settings::OPEN.load(Ordering::SeqCst),
+                    welcome: settings::WELCOME.load(Ordering::SeqCst),
+                    theme: if self.dark.get() { "dark" } else { "light" }.to_string(),
+                    hotkey: self.hotkey.as_ref().map(|(hotkey, _)| hotkey.clone()),
+                    extensions: self.engine.loaded(),
+                    hotkeys: self.registered_searches.iter().map(|(accelerator, _)| accelerator.clone()).collect(),
+                    config: (*config::raw()).clone(),
+                };
+                println!("{}", serde_json::to_string(&snapshot).unwrap());
             }
-            _ => {}
+            // The harness reads this in place of the next snapshot and fails the test with it.
+            _ => println!("unknown control command: {command}"),
         }
         self.search_typed();
     }

@@ -12,6 +12,14 @@ use std::time::{Duration, Instant};
 use support::*;
 
 #[test]
+#[should_panic(expected = "unknown control command: togle now")]
+fn an_unknown_control_command_fails_the_test_at_the_next_snapshot() {
+    let mut launcher = Launcher::start();
+    launcher.send("togle now");
+    launcher.snapshot();
+}
+
+#[test]
 fn a_dropped_extension_shows_results() {
     let mut launcher = Launcher::start();
     launcher.install("drop.lua", &echo("dropped"));

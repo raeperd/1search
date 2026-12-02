@@ -15,70 +15,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
-
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct Snapshot {
-    pub status: String,
-    pub status_events: u64,
-    pub query: String,
-    pub composing: bool,
-    pub searching: bool,
-    pub visible: bool,
-    pub active: Option<bool>,
-    pub rows: Vec<Row>,
-    /// The palette the last frame drew: "dark" or "light".
-    pub theme: String,
-    pub hotkey: Option<String>,
-    pub selected: usize,
-    /// The selected entry of the open ⌘K action menu.
-    pub menu: Option<usize>,
-    /// Whether the status bar shows the ⌘K Actions hint.
-    pub actions_hint: bool,
-    /// The registered search hotkeys' accelerators.
-    pub hotkeys: Vec<String>,
-    /// The window and text scale from the config's `size`, as of the last show.
-    pub scale: f32,
-    /// Whether the menu bar item exists.
-    pub menu_bar: bool,
-    /// Whether the settings window is open.
-    pub settings_open: bool,
-    /// Whether the settings window leads with the first run's Welcome section.
-    pub welcome: bool,
-    /// The loaded extensions, by name.
-    pub extensions: Vec<Extension>,
-    /// Whether the list shows; false while a compact launcher is just its search field.
-    pub expanded: bool,
-    /// The launcher's top-left in global points, as it last opened.
-    pub position: Option<[f32; 2]>,
-    /// Where each heading (`heading-<section>`) and row (`row-<index>`) was last laid out: x, y, width, height.
-    pub layout: std::collections::HashMap<String, [f32; 4]>,
-    /// The config file as the app last loaded it; empty when it is missing or does not parse.
-    pub config: serde_json::Map<String, serde_json::Value>,
-}
-
-#[derive(Deserialize, Debug, PartialEq)]
-pub struct Extension {
-    pub name: String,
-    /// Ships with the app, rather than a user extension.
-    pub bundled: bool,
-}
-
-#[derive(Deserialize, Debug)]
-pub struct Row {
-    pub source: String,
-    pub title: String,
-    pub subtitle: String,
-    pub icon: Option<String>,
-    /// What the list is sorted by, highest first.
-    pub score: f64,
-    /// The heading the row is listed under, on an empty or keyword search.
-    pub section: Option<String>,
-    /// The titles of the row's extra actions.
-    #[serde(default)]
-    pub actions: Vec<String>,
-}
+// The app's own declaration of what `snapshot` prints.
+#[path = "../../src/snapshot.rs"]
+mod snapshot;
+pub use snapshot::*;
 
 impl Snapshot {
     pub fn titles(&self) -> Vec<&str> {
@@ -222,7 +162,9 @@ impl Launcher {
 
     pub fn snapshot(&mut self) -> Snapshot {
         self.send("snapshot");
-        serde_json::from_str(&self.lines.next().unwrap().unwrap()).unwrap()
+        let line = self.lines.next().unwrap().unwrap();
+        // A line that is not a snapshot is the app refusing a command sent since the last one.
+        serde_json::from_str(&line).unwrap_or_else(|error| panic!("{line}\nis not a snapshot: {error}"))
     }
 
     pub fn wait_for(&mut self, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapshot {

@@ -1,34 +1,5 @@
 -- Snippets: text and Markdown files in <onesearch.dir>/snippets/. Enter pastes the body with its
--- placeholders filled in. The folder is read on every search, so edits apply at once.
-
--- Reads every snippet as { name, body }. A leading `---` block is front matter; its `name:` wins.
--- `{snippet:<name>}` becomes that snippet's body, one level deep.
-local function read_snippets()
-  local dir = onesearch.dir .. "/snippets"
-  local snippets, bodies = {}, {}
-  for _, file in ipairs(onesearch.fs.list(dir)) do
-    local stem = file:match("^(.+)%.txt$") or file:match("^(.+)%.md$")
-    local text = stem and onesearch.fs.read(dir .. "/" .. file)
-    if text then
-      local name, body = stem, text
-      local front, rest = text:match("^%-%-%-\r?\n(.-)\r?\n%-%-%-\r?\n?(.*)$")
-      if front then
-        body = rest
-        for line in (front .. "\n"):gmatch("(.-)\r?\n") do
-          local value = line:match("^name:%s*(.-)%s*$")
-          if value and value ~= "" then name = value:match('^"(.*)"$') or value end
-        end
-      end
-      snippets[#snippets + 1] = { name = name, body = body }
-      bodies[name:lower()] = body
-    end
-  end
-  for _, snippet in ipairs(snippets) do
-    snippet.body = snippet.body:gsub("{snippet:(.-)}", function(name) return bodies[name:lower()] end)
-  end
-  table.sort(snippets, function(a, b) return a.name:lower() < b.name:lower() end)
-  return snippets
-end
+-- placeholders filled in. `onesearch.snippets()` reads the folder on every search, so edits apply at once.
 
 -- Puts `values` into the `{argument}` and `{argument name="..."}` placeholders in order; repeats of
 -- one name share a value. Returns the text and the names of the arguments left without a value.
@@ -85,7 +56,7 @@ return {
     local text = q:lower()
     if not ctx.keyword and utf8.len(text) < 2 then return {} end
     local results = {}
-    for _, snippet in ipairs(read_snippets()) do
+    for _, snippet in ipairs(onesearch.snippets()) do
       -- The name, a space and more text fills the snippet's arguments.
       local prefix = snippet.name:lower() .. " "
       if text:sub(1, #prefix) == prefix and #select(2, fill_arguments(snippet.body, {})) > 0 then

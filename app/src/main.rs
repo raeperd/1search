@@ -16,6 +16,7 @@ mod placement;
 mod results;
 mod settings;
 mod snapshot;
+mod snippets;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};

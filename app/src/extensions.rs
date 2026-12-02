@@ -726,6 +726,7 @@ fn install_api(
         })?,
     )?;
     crate::native_api::install(lua, &api)?;
+    crate::snippets::install(lua, &api)?;
     api.set(
         "extensions",
         lua.create_function(move |_, ()| Ok(extensions.lock().unwrap().keys().cloned().collect::<Vec<_>>()))?,

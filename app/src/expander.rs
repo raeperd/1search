@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::NSWorkspace;
 
-use crate::{config, mac};
+use crate::{config, mac, snippets};
 
 const MAX_TYPED: usize = 256;
 const IDLE_RESET: Duration = Duration::from_secs(15);
@@ -169,8 +169,9 @@ fn expand(keys: mpsc::Receiver<Key>) {
             typed.remove(0);
         }
         let lower = typed.to_lowercase();
-        let Some((keyword, body)) = snippets()
+        let Some((keyword, body)) = snippets::read()
             .into_iter()
+            .filter_map(|snippet| Some((snippet.keyword?, snippet.body)))
             .filter(|(keyword, _)| lower.ends_with(&keyword.to_lowercase()))
             .max_by_key(|(keyword, _)| keyword.chars().count())
         else {
@@ -183,25 +184,6 @@ fn expand(keys: mpsc::Receiver<Key>) {
         mac::copy(mac::Clip::Text(&body));
         mac::paste();
     }
-}
-
-/// The (keyword, body) of every snippet whose front matter has a `keyword:` line.
-fn snippets() -> Vec<(String, String)> {
-    let Ok(entries) = std::fs::read_dir(config::data_dir().join("snippets")) else { return Vec::new() };
-    entries
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            path.extension().filter(|ext| *ext == "txt" || *ext == "md")?;
-            let text = std::fs::read_to_string(path).ok()?;
-            let rest = text.strip_prefix("---")?.trim_start_matches('\r').strip_prefix('\n')?;
-            let (front, body) = rest.split_once("\n---")?;
-            // As in the snippets extension, the body starts on the line after the closing `---`.
-            let body = body.trim_start_matches('\r').strip_prefix('\n').unwrap_or(body);
-            let keyword = front.lines().find_map(|line| line.strip_prefix("keyword:"))?.trim();
-            let keyword = keyword.strip_prefix('"').and_then(|k| k.strip_suffix('"')).unwrap_or(keyword);
-            (!keyword.is_empty()).then(|| (keyword.to_string(), body.to_string()))
-        })
-        .collect()
 }
 
 const LEFT_MOUSE_DOWN: u32 = 1;

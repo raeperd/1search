@@ -559,6 +559,7 @@ fn install_api(
             Ok(())
         })?,
     )?;
+    crate::clipboard_history::install(lua, &clipboard)?;
     api.set("clipboard", clipboard)?;
 
     api.set(

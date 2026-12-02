@@ -2,6 +2,7 @@
 // panel that is hidden and shown again, so the app in front stays the active app.
 
 mod apps;
+mod clipboard_history;
 mod config;
 mod extensions;
 
@@ -62,6 +63,7 @@ fn main() {
         };
         let app = App::new(spec).windowless();
         let me = app.handle();
+        clipboard_history::start();
         let engine = Engine::start(events);
         let tray = Tray::new(
             TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4]))

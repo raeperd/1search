@@ -9,9 +9,9 @@ use std::sync::{Arc, LazyLock, RwLock, mpsc};
 use std::time::Duration;
 
 use notify::Watcher;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// The global shortcut that shows and hides the launcher.
@@ -26,7 +26,7 @@ impl Default for Config {
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     Dark,
@@ -68,6 +68,16 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
             }
         }
     });
+}
+
+/// Opens the file in the default text editor, first writing the defaults when it is missing.
+pub fn edit() {
+    let path = path();
+    if !path.exists() {
+        _ = std::fs::create_dir_all(path.parent().unwrap());
+        _ = std::fs::write(&path, serde_json::to_string_pretty(&Config::default()).unwrap());
+    }
+    _ = std::process::Command::new("open").arg("-t").arg(&path).spawn();
 }
 
 static CURRENT: LazyLock<RwLock<Arc<Config>>> = LazyLock::new(|| RwLock::new(Arc::new(load())));

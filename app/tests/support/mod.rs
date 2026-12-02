@@ -31,6 +31,7 @@ pub struct Snapshot {
     /// The palette the last frame drew: "dark" or "light".
     pub theme: String,
     pub hotkey: Option<String>,
+    pub selected: usize,
 }
 
 #[derive(Deserialize, Debug)]

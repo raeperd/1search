@@ -30,25 +30,16 @@ name as title and the destination as subtitle. Enter opens it.
 | Placeholder | Value |
 | --- | --- |
 | `{argument}`, `{query}` | the text typed after the name |
-| `{argument name="Repository"}` | a named argument; `Repository…` shows in the title until it is typed |
-| `{argument default="rust"}` | `rust` when nothing is typed |
-| `{clipboard}` | the clipboard text; with an empty clipboard the row says so and does not open |
+| `{clipboard}` | the clipboard text |
 | `{date}` | today, as `2026-12-02` |
-| `{date format="EEEE dd MMMM"}` | today in that pattern: `yyyy`, `MM`, `MMMM`, `dd`, `EEEE`, `HH`, `mm` |
 
-Type `gh rust` to open the `gh` quicklink with `rust` filled in. With several arguments, each takes
-one word after the name, in the order they appear in the link, and the last takes the rest:
-`https://github.com/{argument name="Owner"}/{argument name="Repository"}` named `repo` opens
-`github.com/rust-lang/rust` for `repo rust-lang rust`. Arguments with the same name share a value.
-
-Values put into a web link or deeplink are percent-encoded; values put into a file path are not.
-`| raw` turns encoding off for one value: `{argument | raw}`, `{clipboard | raw}`.
+Type `gh rust` to open the `gh` quicklink with `rust` filled in. Values put into a web link or
+deeplink are percent-encoded; values put into a file path are not.
 
 ## Fallbacks
 
 For every search, each quicklink with an `{argument}` adds a row `Search <name> for "<text>"` that
-fills in everything you typed as its first argument. All quicklinks rows come after every other
-source's results.
+fills in everything you typed. All quicklinks rows come after every other source's results.
 
 With no `quicklinks.json`, Google and DuckDuckGo are offered this way.
 

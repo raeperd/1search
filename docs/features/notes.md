@@ -9,13 +9,21 @@ can be edited, synced or backed up with any other tool.
 - `note <text>` lists the notes whose name or text contains the text, ignoring case, then a last row
   `Create note "<text>"`. Enter on it writes `<text>.md` with a `# <text>` heading and opens it. The
   row is left out when a note with that name already exists, ignoring case.
-- Enter on a note opens its file in your default editor for Markdown files.
+- Enter on a note opens it in the notes window. Its ⌘K action `Open in Default Editor` opens the file
+  in the app macOS uses for `.md` files.
 - `note + <text>` offers one row, `Add to today's note`. Enter appends `- <text>` to
   `<yyyy-mm-dd>.md` for today's date, creating the file when it is missing, without opening an editor.
 - Without the keyword, three or more characters list up to 3 notes whose name starts with the text.
 
-Tinycast edits its notes in its own floating Markdown editor. 1search keeps the same storage model,
-plain Markdown files, but opens a note in the app macOS uses for `.md` files instead of an editor of
-its own.
+## The notes window
+
+The notes window floats above other windows and shows one note at a time, as plain Markdown text,
+with the note's name in its title bar. Every edit saves the note's file, and so does closing the
+window; there is no save command. Escape and ⌘W close it.
+
+Extensions open it with `onesearch.notes.open(name)`, and links with `onesearch://note/<name>`.
+
+Like Tinycast's notes window, this one edits plain Markdown files with no database. Unlike it, the
+editor shows the Markdown as typed rather than formatted.
 
 The extension lives in `app/extensions/notes/init.lua` and ships with the app.

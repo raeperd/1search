@@ -6,85 +6,26 @@ local defaults = {
   { name = "DuckDuckGo", link = "https://duckduckgo.com/?q={argument}" },
 }
 
--- The argument names of `link` in the order they first appear, and the index of each name;
--- `{argument}` and `{query}` without a name are the argument named "".
-local function arguments(link)
-  local names, index = {}, {}
-  for kind, attrs in link:gmatch("{(%a+)([^}]*)}") do
-    local name = attrs:match('name="([^"]*)"') or ""
-    if (kind == "argument" or kind == "query") and not index[name] then
-      table.insert(names, name)
-      index[name] = #names
-    end
-  end
-  return names, index
+local function has_argument(link)
+  return link:find("{argument}", 1, true) or link:find("{query}", 1, true)
 end
 
--- `text` split into `count` values: a word each, the last one taking the rest.
-local function split(text, count)
-  local values = {}
-  for i = 1, count - 1 do
-    local word, rest = text:match("^(%S+)%s*(.*)$")
-    if not word then
-      return values
-    end
-    values[i], text = word, rest
-  end
-  values[count] = text ~= "" and text or nil
-  return values
-end
-
-local date_codes = { yyyy = "%Y", MMMM = "%B", MM = "%m", dd = "%d", HH = "%H", mm = "%M", EEEE = "%A" }
-
--- Today in a pattern such as `yyyy-MM-dd`.
-local function date(format)
-  local out, i = {}, 1
-  while i <= #format do
-    local j = i
-    while format:sub(j + 1, j + 1) == format:sub(i, i) do
-      j = j + 1
-    end
-    local run = format:sub(i, j)
-    table.insert(out, date_codes[run] or (run:gsub("%%", "%%%%")))
-    i = j + 1
-  end
-  return os.date(table.concat(out))
-end
-
--- The row that opens `quicklink` with the `typed` argument values filled in. Its title is `title`,
--- or the quicklink's name followed by the names of the arguments still to type.
-local function row(quicklink, typed, score, title)
-  local link = quicklink.link
-  local names, index = arguments(link)
+-- The row that opens `link` with `argument` filled in.
+local function row(title, link, argument, score)
   local is_file = link:match("^[~/]") ~= nil
-  local problem
-  local target = link:gsub("{(%a+)([^}]*)}", function(kind, attrs)
-    local text
-    if kind == "argument" or kind == "query" then
-      text = typed[index[attrs:match('name="([^"]*)"') or ""]] or attrs:match('default="([^"]*)"') or ""
-    elseif kind == "clipboard" then
-      text = onesearch.clipboard.read() or ""
-      if text == "" then
-        problem = "The clipboard is empty"
-      end
-    elseif kind == "date" then
-      text = date(attrs:match('format="([^"]*)"') or "yyyy-MM-dd")
-    else
-      return nil
-    end
-    return (is_file or attrs:find("|%s*raw")) and text or onesearch.url.encode(text)
-  end)
-  if not title then
-    title = quicklink.name
-    for i, name in ipairs(names) do
-      if name ~= "" and not typed[i] then
-        title = title .. " " .. name .. "…"
-      end
-    end
+  local function value(text)
+    return is_file and text or onesearch.url.encode(text)
   end
-  if problem then
-    return { title = title, subtitle = problem, score = score, run = function() end }
-  elseif is_file then
+  local target = link:gsub("{(%a+)}", function(name)
+    if name == "argument" or name == "query" then
+      return value(argument)
+    elseif name == "clipboard" then
+      return value(onesearch.clipboard.read() or "")
+    elseif name == "date" then
+      return value(os.date("%Y-%m-%d"))
+    end
+  end)
+  if is_file then
     target = target:gsub("^~", os.getenv("HOME"))
     return { title = title, subtitle = target, score = score, run = function() onesearch.open(target) end }
   end
@@ -111,18 +52,19 @@ return {
     local lower = q:lower()
     local rows = {}
     for _, quicklink in ipairs(quicklinks) do
-      local key, count = quicklink.name:lower(), #arguments(quicklink.link)
-      local score = onesearch.match(q, quicklink.name)
+      local name, link = quicklink.name, quicklink.link
+      local key, takes_argument = name:lower(), has_argument(link)
+      local score = onesearch.match(q, name)
       -- The defaults are only offered as fallbacks.
       if not text then
-      elseif count > 0 and lower:sub(1, #key + 1) == key .. " " then
-        table.insert(rows, row(quicklink, split(q:sub(#key + 2), count), 100))
+      elseif takes_argument and lower:sub(1, #key + 1) == key .. " " then
+        table.insert(rows, row(name, link, q:sub(#key + 2), 100))
       elseif score then
-        table.insert(rows, row(quicklink, {}, score))
+        table.insert(rows, row(name, link, "", score))
       end
-      if count > 0 then
+      if takes_argument then
         -- Below every quicklink found by name.
-        table.insert(rows, row(quicklink, { q }, 0, string.format('Search %s for "%s"', quicklink.name, q)))
+        table.insert(rows, row(string.format('Search %s for "%s"', name, q), link, q, 0))
       end
     end
     return rows

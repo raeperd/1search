@@ -13,6 +13,10 @@ local fallbacks = {
 return {
   fallback = true,
   search = function(q)
+    -- `> text` is already a shell command.
+    if q:match("^>") then
+      return {}
+    end
     local ok, config = pcall(onesearch.json.decode, onesearch.fs.read(config_file) or "")
     config = ok and type(config) == "table" and config or {}
     local loaded = {}

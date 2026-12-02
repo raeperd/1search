@@ -297,13 +297,7 @@ impl Launcher {
             }
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::Hide => self.hide(),
-            Event::Search(text) => {
-                if !self.visible {
-                    self.show();
-                }
-                self.input.replace_text(&text);
-                self.search_typed();
-            }
+            Event::Search(text) => self.show_search(&text),
             Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
         }
     }

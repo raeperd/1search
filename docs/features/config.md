@@ -19,6 +19,7 @@ missing file, a missing field, or a file that is not valid JSON means the defaul
 | `size`   | `"default"`        | `"large"` draws the window and its text 10% larger, `"larger"` 20%. |
 | `keep_query_seconds` | `0`    | Reopening within this many seconds keeps the last search and its results; `0` always opens on an empty search. |
 | `menu_bar` | `true`           | Whether 1search has a [menu bar](menu-bar.md) item. |
+| `disabled` | `[]`           | Extensions that are not loaded; see [Turning extensions off](disabled-extensions.md). |
 
 Changes apply as soon as the file is saved, without a restart: the launcher
 registers the new hotkey and releases the old one, and the next frame draws the

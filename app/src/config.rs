@@ -36,6 +36,8 @@ pub struct Config {
     pub snippet_expansion: bool,
     /// Whether 1search has a menu bar item.
     pub menu_bar: bool,
+    /// Extensions, bundled or user, that are not loaded, by folder or file name: `calculator`, `stock.lua`.
+    pub disabled: Vec<String>,
 }
 
 impl Default for Config {
@@ -53,6 +55,7 @@ impl Default for Config {
             keep_query_seconds: 0,
             snippet_expansion: false,
             menu_bar: true,
+            disabled: Vec::new(),
         }
     }
 }

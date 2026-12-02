@@ -62,6 +62,8 @@ struct Extension {
     jobs: mpsc::Sender<Job>,
     keyword: Option<String>,
     has_query_hook: bool,
+    /// Ships with the app, rather than a user extension.
+    bundled: bool,
 }
 
 /// What a loaded extension declared in the table it returned.
@@ -178,6 +180,11 @@ impl Engine {
         });
     }
 
+    /// The loaded extensions' names, each with whether it ships with the app.
+    pub fn loaded(&self) -> Vec<(String, bool)> {
+        self.extensions.lock().unwrap().iter().map(|(name, ext)| (name.clone(), ext.bundled)).collect()
+    }
+
     pub fn open(self: &Arc<Self>, path: String) {
         let engine = self.clone();
         thread::spawn(move || {
@@ -198,6 +205,7 @@ impl Engine {
     /// Reloads run one at a time on this thread, so a slow load cannot finish after a later removal.
     fn watch(&self) {
         let (changes, paths) = mpsc::channel();
+        let config_changes = changes.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             if let Ok(event) = event {
                 for path in event.paths {
@@ -209,6 +217,17 @@ impl Engine {
         if let Err(error) = watcher.watch(&self.dir, notify::RecursiveMode::Recursive) {
             return self.status(format!("Error in extensions: {error}"));
         }
+        // An extension added to or taken off the config's `disabled` list reloads like a changed file.
+        let disabled = Mutex::new(crate::config::current().disabled.clone());
+        let dir = self.dir.clone();
+        crate::config::watch(move || {
+            let now = crate::config::current().disabled.clone();
+            let mut before = disabled.lock().unwrap();
+            for name in now.iter().chain(before.iter()).filter(|name| now.contains(name) != before.contains(name)) {
+                _ = config_changes.send(dir.join(name));
+            }
+            *before = now;
+        });
         // Paths may come back canonical, such as /private/var for /var.
         let canonical = self.dir.canonicalize().unwrap_or_else(|_| self.dir.clone());
         let name_of = |path: PathBuf| {
@@ -228,6 +247,12 @@ impl Engine {
     }
 
     fn reload(&self, name: &str) {
+        if crate::config::current().disabled.iter().any(|disabled| disabled == name) {
+            if self.extensions.lock().unwrap().remove(name).is_some() {
+                self.status(format!("Disabled {name}"));
+            }
+            return;
+        }
         let entry = [Some(&self.dir), self.bundled.as_ref()].into_iter().flatten().find_map(|dir| {
             let path = dir.join(name);
             let entry = if path.is_dir() { path.join("init.lua") } else { path };
@@ -237,6 +262,7 @@ impl Engine {
             self.extensions.lock().unwrap().remove(name);
             return self.status(format!("Removed {name}"));
         };
+        let bundled = !entry.starts_with(&self.dir);
         let started = Instant::now();
         let (jobs, queue) = mpsc::channel();
         let (loaded, load_result) = mpsc::channel();
@@ -246,7 +272,7 @@ impl Engine {
         thread::spawn(move || run(&thread_name, &entry, current, events, loaded, queue));
         match load_result.recv() {
             Ok(Ok(Declared { keyword, has_query_hook })) => {
-                let extension = Extension { jobs, keyword, has_query_hook };
+                let extension = Extension { jobs, keyword, has_query_hook, bundled };
                 self.extensions.lock().unwrap().insert(name.to_string(), extension);
                 self.status(format!("Loaded {name} in {} ms", started.elapsed().as_millis()));
             }

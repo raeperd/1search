@@ -527,6 +527,7 @@ impl Launcher {
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
+                    "extensions": self.engine.loaded().into_iter().map(|(name, bundled)| serde_json::json!({ "name": name, "bundled": bundled })).collect::<Vec<_>>(),
                     "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),
                 });
                 println!("{snapshot}");

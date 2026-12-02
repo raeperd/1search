@@ -44,6 +44,15 @@ pub struct Snapshot {
     pub menu_bar: bool,
     /// Whether the settings window is open.
     pub settings_open: bool,
+    /// The loaded extensions, by name.
+    pub extensions: Vec<Extension>,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct Extension {
+    pub name: String,
+    /// Ships with the app, rather than a user extension.
+    pub bundled: bool,
 }
 
 #[derive(Deserialize, Debug)]

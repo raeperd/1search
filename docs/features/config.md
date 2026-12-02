@@ -51,6 +51,17 @@ through the same path the controls use, with the value as JSON or a plain string
 <field> <entry>` do what a list's add row and Remove button do; a map's value
 follows the key after a tab.
 
+## First run
+
+When 1search starts and finds no config file, it writes one with the defaults
+and opens the settings window on a Welcome section: the hotkey, the
+launch-at-login switch, and the permissions list. The permissions list shows
+whether Accessibility is granted, with a button that opens its pane in System
+Settings, and what needs it: pasting, window commands and snippet expansion. It
+stays at the bottom of the settings window afterwards. Under the test harness
+(`NATIVECAST_CONTROL`) a missing file only means the defaults, unless
+`NATIVECAST_FIRST_RUN` is set.
+
 ## Adding a setting
 
 Settings live in `app/src/config.rs` as fields of the `Config` struct. To add

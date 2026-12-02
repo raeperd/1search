@@ -350,3 +350,19 @@ fn launch_at_login_writes_and_removes_the_launch_agent() {
         thread::sleep(Duration::from_millis(50));
     }
 }
+
+#[test]
+fn the_first_run_writes_the_defaults_and_welcomes() {
+    let mut launcher = Launcher::start_with(&[], |app| _ = app.env("NATIVECAST_FIRST_RUN", "1"));
+    launcher.wait_for("the welcome", |s| s.settings_open && s.welcome);
+    let config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
+    assert_eq!(config["hotkey"], "ctrl+alt+space");
+}
+
+#[test]
+fn a_test_without_a_config_file_gets_no_welcome() {
+    let mut launcher = Launcher::start();
+    assert!(!launcher.snapshot().settings_open);
+    assert!(!launcher.home.join("config.json").exists());
+}

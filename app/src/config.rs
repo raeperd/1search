@@ -167,12 +167,19 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
 
 /// Opens the file in the default text editor, first writing the defaults when it is missing.
 pub fn edit() {
+    create();
+    _ = std::process::Command::new("open").arg("-t").arg(path()).spawn();
+}
+
+/// Writes the file with the defaults when it is missing, and says whether it was.
+pub fn create() -> bool {
     let path = path();
-    if !path.exists() {
-        _ = std::fs::create_dir_all(path.parent().unwrap());
-        _ = std::fs::write(&path, serde_json::to_string_pretty(&Config::default()).unwrap());
+    if path.exists() {
+        return false;
     }
-    _ = std::process::Command::new("open").arg("-t").arg(&path).spawn();
+    _ = std::fs::create_dir_all(path.parent().unwrap());
+    _ = std::fs::write(&path, serde_json::to_string_pretty(&Config::default()).unwrap());
+    true
 }
 
 static CURRENT: LazyLock<RwLock<Arc<Config>>> = LazyLock::new(|| RwLock::new(Arc::new(load())));

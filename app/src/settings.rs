@@ -14,6 +14,8 @@ use crate::extensions::Engine;
 
 /// Whether the window is open, for the launcher's snapshot.
 pub static OPEN: AtomicBool = AtomicBool::new(false);
+/// Whether the window leads with the first run's Welcome section, until it closes.
+pub static WELCOME: AtomicBool = AtomicBool::new(false);
 
 pub struct Settings {
     engine: Arc<Engine>,
@@ -219,7 +221,7 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
             )
         },
     );
-    col()
+    let page = col()
         .w_full()
         .h_full()
         .px(24.)
@@ -228,15 +230,48 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
         .scroll(ScrollSpec::default())
         .fill(palette.background)
         // Room for the window's own title bar, which Rune draws over the content.
-        .child(el().h(16.))
-        .child(setting(
-            "Hotkey",
-            field(&settings.hotkey)
-                .key("hotkey")
-                .on_edit(|settings: &mut Settings| &mut settings.hotkey)
-                .on_submit(|settings: &mut Settings, _| config::set("hotkey", &settings.hotkey.text)),
-        ))
-        .child(setting(
+        .child(el().h(16.));
+    let hotkey = setting(
+        "Hotkey",
+        field(&settings.hotkey)
+            .key("hotkey")
+            .on_edit(|settings: &mut Settings| &mut settings.hotkey)
+            .on_submit(|settings: &mut Settings, _| config::set("hotkey", &settings.hotkey.text)),
+    );
+    let launch_at_login = setting("Launch at login", switch("launch_at_login", config.launch_at_login));
+    let heading = |name: &str| text(name.to_string()).font(TextStyle::new(14., 600.).lh(20.)).color(palette.text);
+    let permissions = col()
+        .w_full()
+        .gap(6.)
+        .child(heading("Permissions"))
+        .child(
+            row()
+                .w_full()
+                .gap(8.)
+                .center_y()
+                .child(text("Accessibility".to_string()).font(body).color(palette.text).grow(1.))
+                .child(
+                    text(if crate::mac::trusted() { "Granted" } else { "Not granted" }.to_string())
+                        .font(body)
+                        .color(palette.muted),
+                )
+                .child(button("Open System Settings").on_press(|_: &mut Settings| {
+                    // Rune opens only web and mail links, so System Settings' own link goes to `open`.
+                    let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+                    _ = std::process::Command::new("open").arg(pane).spawn();
+                })),
+        )
+        .child(text("Accessibility is needed for:".to_string()).font(body).color(palette.muted))
+        .children(
+            [
+                "Pasting clipboard history, snippets and emoji",
+                "Window commands that move and resize windows",
+                "Snippet expansion as you type",
+            ]
+            .map(|need| text(format!("· {need}")).font(body).color(palette.muted)),
+        );
+    let general = |page: El| {
+        page.child(setting(
             "Appearance",
             choice("theme", &spelled(config.theme), &[("dark", "Dark"), ("light", "Light"), ("system", "System")]),
         ))
@@ -261,10 +296,23 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
         ))
         .child(setting("Show in menu bar", switch("menu_bar", config.menu_bar)))
         .child(setting("Expand snippets", switch("snippet_expansion", config.snippet_expansion)))
-        .child(setting("Launch at login", switch("launch_at_login", config.launch_at_login)))
-        .child(lists)
-        .child(extensions)
-        .child(row().w_full().child(button("Open Config File").on_press(|_: &mut Settings| config::edit())))
+    };
+    // On first run a Welcome section leads with what to set up first.
+    let page = if WELCOME.load(Ordering::SeqCst) {
+        let welcome = page
+            .child(heading("Welcome to 1search"))
+            .child(
+                text("Press the hotkey in any app to open the launcher.".to_string()).font(body).color(palette.muted),
+            )
+            .child(hotkey)
+            .child(launch_at_login)
+            .child(permissions)
+            .child(heading("Settings"));
+        general(welcome).child(lists).child(extensions)
+    } else {
+        general(page.child(hotkey)).child(launch_at_login).child(lists).child(extensions).child(permissions)
+    };
+    page.child(row().w_full().child(button("Open Config File").on_press(|_: &mut Settings| config::edit())))
 }
 
 /// A setting's value as the config file spells it, such as `light` for `Theme::Light`.
@@ -308,5 +356,10 @@ pub fn remove(field: &str, key: &str) {
 pub fn app() -> App<Settings> {
     App::new(AppSpec::new("1search Settings", (560., 640.), || unreachable!(), view))
         .windowless()
-        .on_close(|_, _| OPEN.store(false, Ordering::SeqCst))
+        .on_close(|_, _| {
+            OPEN.store(false, Ordering::SeqCst);
+            WELCOME.store(false, Ordering::SeqCst);
+        })
+        // Permission may have changed in System Settings meanwhile; coming back redraws.
+        .on_focus(|_, _, _| {})
 }

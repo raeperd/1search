@@ -2,7 +2,8 @@
 
 1search's own commands show up as launcher results, each subtitled `1search`. Type two or more
 characters of a command's name: names that start with the text come first, then names with a word
-that starts with it. Case is ignored. Enter runs the command.
+that starts with it, then names whose words' initials start with it, then names that contain it
+anywhere. Case is ignored. Enter runs the command.
 
 | Command                | What it does                                                                     |
 | ---------------------- | -------------------------------------------------------------------------------- |

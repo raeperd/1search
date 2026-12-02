@@ -2,7 +2,8 @@
 
 Type part of an action's name and 1search lists it with the subtitle **System Action**. Press Enter
 to run it. A name that starts with what you typed comes first, then names or extra words with a word
-that starts with it, up to six rows. Two characters are the minimum.
+that starts with it, then names whose words' initials start with it (`sd` for Shut Down and Sleep
+Displays), then names that contain it anywhere, up to six rows. Two characters are the minimum.
 
 | Group | Actions |
 | --- | --- |

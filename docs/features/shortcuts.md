@@ -4,7 +4,8 @@ The shortcuts you made in Apple's Shortcuts app show up as launcher results. Ent
 
 - Type two or more characters and up to 8 shortcuts whose name matches are listed, each subtitled
   `Shortcut`. Names that start with the text come first, then names with a word that starts with
-  it, then names that contain it anywhere. Case is ignored.
+  it, then names whose words' initials start with it, then names that contain it anywhere. Case is
+  ignored.
 - `shortcut` lists every shortcut. `shortcut <text>` filters them the same way.
 - Enter runs the shortcut with `shortcuts run <name>`.
 

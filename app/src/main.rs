@@ -4,6 +4,7 @@
 mod apps;
 mod clipboard_history;
 mod config;
+mod expander;
 mod extensions;
 mod mac;
 mod native_api;
@@ -122,6 +123,7 @@ fn main() {
         };
         let reload = me.clone();
         config::watch(move || reload.update(|launcher, _| launcher.apply_config()));
+        expander::start();
         let from_engine = me.clone();
         std::thread::spawn(move || {
             while let Ok(event) = receiver.recv_blocking() {

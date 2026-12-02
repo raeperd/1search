@@ -93,7 +93,7 @@ pub fn focus(id: u32) -> bool {
 /// Puts `text` on the clipboard, waits for the launcher to give up the keyboard, then
 /// sends Cmd+V. Hiding the launcher is the caller's job, because only the UI can.
 pub fn paste(text: &str) {
-    // The Lua thread lives long and has no pool of its own.
+    // Callers run on long-lived threads without an autorelease pool of their own.
     autoreleasepool(|_| {
         let pasteboard = NSPasteboard::generalPasteboard();
         pasteboard.clearContents();
@@ -105,12 +105,17 @@ pub fn paste(text: &str) {
     {
         thread::sleep(Duration::from_millis(10));
     }
+    // Key code 9 is V on an ANSI keyboard.
+    press(9, COMMAND);
+}
+
+/// Presses and releases the key with this virtual key code, holding the modifier `flags`.
+pub fn press(code: u16, flags: u64) {
     for down in [true, false] {
-        // Key code 9 is V on an ANSI keyboard.
-        let Some(event) = NonNull::new(unsafe { CGEventCreateKeyboardEvent(ptr::null(), 9, down) }) else { return };
+        let Some(event) = NonNull::new(unsafe { CGEventCreateKeyboardEvent(ptr::null(), code, down) }) else { return };
         let event = unsafe { CFRetained::from_raw(event) };
         unsafe {
-            CGEventSetFlags(&event, COMMAND);
+            CGEventSetFlags(&event, flags);
             CGEventPost(HID_EVENT_TAP, &event);
         }
     }

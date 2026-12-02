@@ -20,6 +20,25 @@ impl TestWindow {
     }
 }
 
+impl TestWindow {
+    /// The text in the window's text view.
+    fn text(&self) -> String {
+        let read = format!(
+            r#"tell application "System Events" to get value of text area 1 of window 1 of (first process whose unix id is {})"#,
+            self.0.id()
+        );
+        let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim_end_matches('\n').to_string()
+    }
+
+    /// Types `text` into the frontmost app, which the test has made this window.
+    fn keystroke(&self, text: &str) {
+        assert_eq!(front_pid(), self.0.id(), "the test window is no longer in front");
+        let script = format!(r#"tell application "System Events" to keystroke "{text}""#);
+        assert!(Command::new("osascript").args(["-e", &script]).status().unwrap().success());
+    }
+}
+
 impl Drop for TestWindow {
     fn drop(&mut self) {
         _ = self.0.kill();
@@ -136,14 +155,36 @@ fn paste_types_the_text_into_the_frontmost_window() {
     let mut launcher = Launcher::start();
     let window = TestWindow::open(&launcher.home, "native-paste");
     run(&mut launcher, r#"onesearch.paste("pasted by 1search") write("done")"#);
-    let read = format!(
-        r#"tell application "System Events" to get value of text area 1 of window "native-paste" of (first process whose unix id is {})"#,
-        window.0.id()
-    );
-    wait_until("the text to arrive", || {
-        let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
-        String::from_utf8_lossy(&output.stdout).trim() == "pasted by 1search"
-    });
+    wait_until("the text to arrive", || window.text() == "pasted by 1search");
+}
+
+#[test]
+fn a_typed_snippet_keyword_expands_when_the_config_allows_it() {
+    let launcher = Launcher::start_with_config(r#"{ "snippet_expansion": true }"#);
+    write_snippet(&launcher);
+    let window = TestWindow::open(&launcher.home, "native-expand");
+    window.keystroke("hi ZQsig");
+    wait_until("the keyword to expand", || window.text() == "hi Best regards,\nRae");
+}
+
+#[test]
+fn a_typed_snippet_keyword_stays_when_expansion_is_off() {
+    let launcher = Launcher::start();
+    write_snippet(&launcher);
+    let window = TestWindow::open(&launcher.home, "native-no-expand");
+    window.keystroke("hi zqsig");
+    wait_until("the typing to arrive", || window.text() == "hi zqsig");
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(window.text(), "hi zqsig");
+}
+
+fn write_snippet(launcher: &Launcher) {
+    std::fs::create_dir_all(launcher.home.join("snippets")).unwrap();
+    std::fs::write(
+        launcher.home.join("snippets/signature.md"),
+        "---\nname: Signature\nkeyword: zqsig\n---\nBest regards,\nRae\n",
+    )
+    .unwrap();
 }
 
 #[test]

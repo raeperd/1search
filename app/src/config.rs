@@ -32,6 +32,8 @@ pub struct Config {
     pub size: Size,
     /// Reopening within this many seconds of closing keeps the last search; 0 always starts empty.
     pub keep_query_seconds: u64,
+    /// Typing a snippet's `keyword:` in any app replaces it with the snippet.
+    pub snippet_expansion: bool,
 }
 
 impl Default for Config {
@@ -47,6 +49,7 @@ impl Default for Config {
             hotkeys: BTreeMap::new(),
             size: Size::Default,
             keep_query_seconds: 0,
+            snippet_expansion: false,
         }
     }
 }

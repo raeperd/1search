@@ -1,14 +1,28 @@
 -- Custom commands: named shell commands kept in <onesearch.dir>/commands.json, found by name.
 -- Run Shell Command: `> <text>` runs the typed text.
 
--- Runs `command` in zsh from `dir` with `args` as $1, $2 …, and copies what it prints.
-local function run(command, dir, args)
+-- Runs `cmd.command` in zsh from `cmd.dir` with `args` as $1, $2 …. With `cmd.output` it writes what
+-- the command printed to <onesearch.dir>/output/<name>.txt and opens that; otherwise it copies stdout.
+local function run(cmd, args)
   local home = os.getenv("HOME")
-  dir = (dir or home):gsub("^~", home)
-  local out, status, err = onesearch.exec(
+  local dir = (cmd.dir or home):gsub("^~", home)
+  local started = os.time()
+  local out, status, err = onesearch.exec("/usr/bin/env", {
+    "ONESEARCH=1",
     "/bin/zsh",
-    { "-lc", "cd -- '" .. dir:gsub("'", "'\\''") .. "' || exit\n" .. command, "zsh", table.unpack(args) }
-  )
+    cmd.env and "-ilc" or "-lc",
+    "cd -- '" .. dir:gsub("'", "'\\''") .. "' || exit\n" .. cmd.command,
+    "zsh",
+    table.unpack(args),
+  })
+  if cmd.output then
+    local path = onesearch.dir .. "/output/" .. cmd.name:gsub("/", "-") .. ".txt"
+    local line = table.concat({ cmd.command, table.unpack(args) }, " ")
+    local result = ("Exit status %s, %d s"):format(tostring(status), os.time() - started)
+    onesearch.fs.write(path, "$ " .. line .. "\n" .. result .. "\n\n" .. out .. err)
+    onesearch.open(path)
+    return
+  end
   if status ~= 0 then
     local last = err:gsub("%s+$", ""):match("([^\n]*)$")
     error(last ~= "" and last or ("exited with " .. tostring(status)), 0)
@@ -34,7 +48,7 @@ return {
         return {}
       end
       return { { title = 'Run "' .. shell .. '"', subtitle = "Run Shell Command", run = function()
-        run(shell, nil, {})
+        run({ name = "Run Shell Command", command = shell, output = true }, {})
       end } }
     end
 
@@ -54,11 +68,23 @@ return {
         for arg in rest:gmatch("%S+") do
           args[#args + 1] = arg
         end
-        table.insert(rows, { title = cmd.name, subtitle = cmd.command, score = score, run = function()
+        -- Names of arguments not typed yet go in the title; a name ending in `?` is optional.
+        local title, missing = cmd.name, false
+        for i, arg in ipairs(cmd.arguments or {}) do
+          if i > #args then
+            title = title .. " " .. arg:gsub("%?$", "") .. "…"
+            missing = missing or arg:sub(-1) ~= "?"
+          end
+        end
+        table.insert(rows, { title = title, subtitle = cmd.command, score = score, run = function()
+          if missing then
+            onesearch.search(cmd.name .. " ")
+            return
+          end
           if cmd.confirm ~= false and not onesearch.confirm("Run " .. cmd.name .. "?\n\n" .. cmd.command) then
             return
           end
-          run(cmd.command, cmd.dir, args)
+          run(cmd, args)
         end })
       end
     end

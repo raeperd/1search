@@ -93,19 +93,17 @@ impl Apps {
     /// An app reachable through two scopes, or through a link, is listed once, under the first path found.
     fn list(&self) -> Vec<App> {
         let mut found = Vec::new();
+        let is_app = |path: &Path| path.extension().is_some_and(|ext| ext == "app");
         for scope in &self.scopes {
-            if scope.extension().is_some_and(|ext| ext == "app") {
+            if is_app(scope) {
                 found.push(scope.clone());
                 continue;
             }
-            for entry in names(scope) {
-                let path = scope.join(&entry);
-                if entry.ends_with(".app") {
+            for path in children(scope) {
+                if is_app(&path) {
                     found.push(path);
                 } else {
-                    found.extend(
-                        names(&path).into_iter().filter(|inner| inner.ends_with(".app")).map(|inner| path.join(inner)),
-                    );
+                    found.extend(children(&path).into_iter().filter(|inner| is_app(inner)));
                 }
             }
         }
@@ -124,9 +122,9 @@ fn app(path: &Path) -> App {
     App { name: stem.nfc().collect(), path: path.to_string_lossy().into_owned() }
 }
 
-fn names(dir: &Path) -> Vec<String> {
+fn children(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
-        .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
+        .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.path())).collect())
         .unwrap_or_default()
 }
 

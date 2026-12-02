@@ -15,6 +15,12 @@ fn the_default_scopes_find_finder_core_services_apps_and_safari_once() {
         assert!(rows.iter().any(|row| row.title == query && row.subtitle == path), "{query}: {rows:?}");
     }
     launcher.type_text("Safari");
-    let safari = launcher.results("Safari").rows.into_iter().filter(|row| row.title == "Safari").count();
-    assert_eq!(safari, 1);
+    let safari: Vec<String> = launcher
+        .results("Safari")
+        .rows
+        .into_iter()
+        .filter(|row| row.title == "Safari")
+        .map(|row| row.subtitle)
+        .collect();
+    assert_eq!(safari, ["/Applications/Safari.app"]);
 }

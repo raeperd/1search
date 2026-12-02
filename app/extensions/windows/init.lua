@@ -189,24 +189,18 @@ local function apply(name, layout)
   end
 end
 
--- Search words from every word on, so a phrase such as "full screen" matches as typed.
-for _, command in ipairs(commands) do
-  command.words = {}
-  for start in command[2]:gmatch("()%S+") do command.words[#command.words + 1] = command[2]:sub(start) end
-end
-
 return {
   search = function(q)
     local text = q:match("^%s*(.-)%s*$")
     if #text < 2 then return {} end
     local list = { table.unpack(commands) }
     for _, size in ipairs(type(config.window_sizes) == "table" and config.window_sizes or {}) do
-      list[#list + 1] = { size.name, "", custom(size), words = {} }
+      list[#list + 1] = { size.name, "", custom(size) }
     end
     -- The best 6; equal scores keep the table's order.
     local rows = {}
     for _, command in ipairs(list) do
-      local score = onesearch.match(text, command[1], command.words)
+      local score = onesearch.match(text, command[1], { command[2] })
       if score then
         rows[#rows + 1] = {
           title = command[1], subtitle = "Window", score = score, run = function() apply(command[1], command[3]) end,

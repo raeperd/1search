@@ -1,7 +1,8 @@
 //! Scores typed text against a name, for applications and `onesearch.match`.
 
-/// The tier of the best match of `query` in `name`, or at the start of one of the extra `words`, ignoring case.
-pub fn score(query: &str, name: &str, words: &[String]) -> Option<u8> {
+/// The tier of the best match of `query` in `name`, or at the start of a word of one of the extra `phrases`,
+/// ignoring case.
+pub fn score(query: &str, name: &str, phrases: &[String]) -> Option<u8> {
     const INITIALS: [char; 19] = [
         'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ',
         'ㅎ',
@@ -60,6 +61,18 @@ pub fn score(query: &str, name: &str, words: &[String]) -> Option<u8> {
                 wanted.peek().is_none().then_some(20)
             }
         })
-        .chain(words.iter().any(|word| word.to_lowercase().starts_with(&needle)).then_some(55))
+        .chain(
+            phrases
+                .iter()
+                .any(|phrase| {
+                    // The text may start at any word of a phrase and run on: `not dis` matches `do not disturb`.
+                    let lower = phrase.to_lowercase();
+                    std::iter::successors(Some(lower.trim_start()), |rest| {
+                        rest.split_once(char::is_whitespace).map(|(_, tail)| tail.trim_start())
+                    })
+                    .any(|tail| tail.starts_with(&needle))
+                })
+                .then_some(55),
+        )
         .max()
 }

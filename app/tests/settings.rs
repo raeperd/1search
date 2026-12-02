@@ -30,6 +30,13 @@ fn an_extra_word_lists_the_pane() {
 }
 
 #[test]
+fn a_later_word_of_an_extra_phrase_lists_the_pane() {
+    let mut launcher = with_settings();
+    launcher.type_text("disturb");
+    assert_eq!(panes(&launcher.results("disturb")), ["Focus"]);
+}
+
+#[test]
 fn one_character_lists_no_pane() {
     let mut launcher = with_settings();
     launcher.type_text("b");

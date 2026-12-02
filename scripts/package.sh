@@ -30,6 +30,13 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>dev.1search.app</string>
+      <key>CFBundleURLSchemes</key><array><string>onesearch</string></array>
+    </dict>
+  </array>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

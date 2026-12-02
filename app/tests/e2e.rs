@@ -376,7 +376,8 @@ fn applications_show_their_icon() {
 fn an_application_opens_on_enter_and_the_open_is_counted() {
     let running = || Command::new("pgrep").args(["-x", "Calculator"]).output().unwrap().status.success();
     let was_running = running();
-    let mut launcher = Launcher::start();
+    // The one test that opens for real, through /usr/bin/open.
+    let mut launcher = Launcher::start_with(&[], |command| _ = command.env_remove("NATIVECAST_OPEN"));
     launcher.type_text("calcu");
     launcher.listed("Calculator");
     launcher.send("enter");

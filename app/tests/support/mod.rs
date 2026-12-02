@@ -31,6 +31,8 @@ pub struct Launcher {
     stdin: ChildStdin,
     lines: Lines<BufReader<ChildStdout>>,
     pub home: PathBuf,
+    /// How many of the app's opens `opened` has returned.
+    opens: usize,
 }
 
 impl Launcher {
@@ -126,6 +128,8 @@ impl Launcher {
             .env("NATIVECAST_DATA_DIR", &home)
             .env("NATIVECAST_APP_DIRS", home.join("apps"))
             .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
+            // Run in place of /usr/bin/open: it opens nothing and writes down what it was asked.
+            .env("NATIVECAST_OPEN", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/open"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -133,7 +137,7 @@ impl Launcher {
         let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take().unwrap();
         let lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        let mut launcher = Self { child, stdin, lines, home };
+        let mut launcher = Self { child, stdin, lines, home, opens: 0 };
         launcher.wait_for("the extensions to load", |s| s.status == "Ready");
         launcher
     }
@@ -179,6 +183,21 @@ impl Launcher {
                 return snapshot;
             }
             assert!(Instant::now() < deadline, "timed out waiting for {what}; last state: {snapshot:?}");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits for the app to open one more thing and returns the arguments it gave `open`, such as
+    /// `["-R", "/a/file"]`. Nothing really opens: `tests/support/open` stands in for `/usr/bin/open`.
+    pub fn opened(&mut self) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let log = std::fs::read_to_string(self.home.join("opened")).unwrap_or_default();
+            if let Some(call) = log.lines().nth(self.opens) {
+                self.opens += 1;
+                return call.split('\t').map(String::from).collect();
+            }
+            assert!(Instant::now() < deadline, "the app opened nothing more; so far: {log:?}");
             thread::sleep(Duration::from_millis(50));
         }
     }

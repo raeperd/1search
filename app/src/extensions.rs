@@ -19,6 +19,7 @@ use smol::channel::Sender;
 
 use crate::Event;
 use crate::apps::{self, Apps};
+use crate::opener::{self, How};
 use crate::snapshot;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -552,11 +553,7 @@ fn install_api(
                 }
                 return Ok(());
             }
-            let status = std::process::Command::new("open").arg(&target).status().map_err(mlua::Error::external)?;
-            if !status.success() {
-                return Err(mlua::Error::runtime(format!("could not open {target}")));
-            }
-            Ok(())
+            opener::open(&target, How::Default).map_err(mlua::Error::runtime)
         })?,
     )?;
     let notes = lua.create_table()?;

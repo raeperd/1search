@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::Palette;
 use crate::config::{self, Theme};
 use crate::extensions::Engine;
+use crate::opener::{self, How};
 
 /// Whether the window is open, for the launcher's snapshot.
 pub static OPEN: AtomicBool = AtomicBool::new(false);
@@ -256,9 +257,8 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                         .color(palette.muted),
                 )
                 .child(button("Open System Settings").on_press(|_: &mut Settings| {
-                    // Rune opens only web and mail links, so System Settings' own link goes to `open`.
                     let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
-                    _ = std::process::Command::new("open").arg(pane).spawn();
+                    opener::open_without_waiting(pane.to_string(), How::Default);
                 })),
         )
         .child(text("Accessibility is needed for:".to_string()).font(body).color(palette.muted))

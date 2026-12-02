@@ -12,6 +12,7 @@ mod matcher;
 mod native_api;
 mod notes;
 mod notes_window;
+mod opener;
 mod placement;
 mod results;
 mod settings;
@@ -32,6 +33,7 @@ use rune::{
 
 use config::{Hotkey, Theme, WindowMode};
 use extensions::{Action, Engine, Icon, Row};
+use opener::How;
 use placement::Placement;
 use results::{Change, Entry, Results};
 use snapshot::Snapshot;
@@ -218,7 +220,7 @@ fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
             });
             me.quit();
         }
-        TrayEvent::Menu(id) => me.update(move |launcher, tx| _ = launcher.menu_item(&id, tx)),
+        TrayEvent::Menu(id) => me.update(move |launcher, _| _ = launcher.menu_item(&id)),
         _ => me.update(|launcher, _| launcher.toggle()),
     });
     match tray {
@@ -476,13 +478,15 @@ impl Launcher {
 
     /// What a menu bar item does, besides Quit; false when `id` names none. The `menubar` control
     /// command feeds this too.
-    fn menu_item(&mut self, id: &str, tx: &mut Tx) -> bool {
+    fn menu_item(&mut self, id: &str) -> bool {
         match id {
             "open" if !self.visible => self.show(),
             "open" => {}
             "clipboard" => self.show_search("clip "),
             "settings" => self.open_settings(),
-            "updates" => _ = tx.open_url("https://github.com/raeperd/1search/releases"),
+            "updates" => {
+                opener::open_without_waiting("https://github.com/raeperd/1search/releases".to_string(), How::Default)
+            }
             _ => return false,
         }
         true
@@ -573,12 +577,7 @@ impl Launcher {
 
     fn act(&self, row: &Row, action: &Action, tx: &mut Tx) {
         match action {
-            // Rune opens only web and mail links; others, such as System Settings' panes, go to `open`.
-            Action::Url(url) => {
-                if tx.open_url(url).is_err() {
-                    _ = std::process::Command::new("open").arg(url).spawn();
-                }
-            }
+            Action::Url(url) => opener::open_without_waiting(url.clone(), How::Default),
             Action::App(verb, path) => self.engine.run_app(*verb, path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
             Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
@@ -650,7 +649,7 @@ impl Launcher {
                 None => bad(),
             },
             "menubar" => {
-                if !self.menu_item(argument, tx) {
+                if !self.menu_item(argument) {
                     bad();
                 }
             }

@@ -28,3 +28,18 @@ also closes it.
 Tests press these keys with the `key <name>` control command, such as
 `key ctrl+n`, `key cmd+2` or `key escape`. It goes through the same handler
 the field uses.
+
+## Shortcuts for searches
+
+The `hotkeys` map in the [config file](config.md) gives a search its own global
+shortcut, from an accelerator to the text to search:
+
+```json
+{ "hotkeys": { "cmd+shift+v": "clip ", "ctrl+alt+e": "emoji " } }
+```
+
+Pressing one shows the launcher with that text typed and searched. A keyword
+followed by a space opens that extension's list, so this gives an extension's
+command its own shortcut. Pressing it again while the launcher still shows that
+same text hides it. Changes to the map apply as soon as the file is saved. The
+`hotkey <accelerator>` control command runs the same handler as the shortcut.

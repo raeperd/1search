@@ -9,7 +9,7 @@ mod mac;
 mod native_api;
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::BufRead;
 use std::sync::Arc;
 
@@ -54,6 +54,9 @@ struct Launcher {
     menu: Option<usize>,
     /// The registered global shortcut, as the config names it.
     hotkey: Option<(String, ShortcutId)>,
+    /// The config's search hotkeys as last applied, and the ones that registered.
+    search_hotkeys: BTreeMap<String, String>,
+    registered_searches: Vec<(String, ShortcutId)>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
 }
@@ -104,6 +107,8 @@ fn main() {
             tray: tray.ok(),
             menu: None,
             hotkey: None,
+            search_hotkeys: BTreeMap::new(),
+            registered_searches: Vec::new(),
             dark: Cell::new(true),
         };
         let reload = me.clone();
@@ -135,25 +140,58 @@ fn tray_menu(visible: bool) -> Vec<TrayItem> {
 }
 
 impl Launcher {
-    /// Registers the config's hotkey when it changed; the palette is read on every frame.
+    /// Registers the config's hotkeys when they changed; the palette is read on every frame.
     fn apply_config(&mut self) {
-        let hotkey = config::current().hotkey.clone();
-        if self.hotkey.as_ref().is_some_and(|(registered, _)| *registered == hotkey) {
-            return;
-        }
-        if let Some((_, id)) = self.hotkey.take() {
-            _ = self.me.unregister_shortcut(id);
-        }
-        let registered = hotkey.parse().map_err(|error| format!("{error:?}")).and_then(|shortcut| {
-            self.me.register_shortcut(shortcut, |launcher, _| launcher.toggle()).map_err(|error| format!("{error:?}"))
-        });
-        match registered {
-            Ok(id) => self.hotkey = Some((hotkey, id)),
-            Err(error) => {
-                self.status = format!("Error in config: hotkey {hotkey:?}: {error}");
-                self.status_events += 1;
+        let config = config::current();
+        if self.hotkey.as_ref().is_none_or(|(registered, _)| *registered != config.hotkey) {
+            if let Some((_, id)) = self.hotkey.take() {
+                _ = self.me.unregister_shortcut(id);
+            }
+            match self.register(&config.hotkey, |launcher, _| launcher.toggle()) {
+                Ok(id) => self.hotkey = Some((config.hotkey.clone(), id)),
+                Err(error) => self.config_error(&config.hotkey, error),
             }
         }
+        if self.search_hotkeys != config.hotkeys {
+            self.search_hotkeys = config.hotkeys.clone();
+            for (_, id) in std::mem::take(&mut self.registered_searches) {
+                _ = self.me.unregister_shortcut(id);
+            }
+            for (accelerator, text) in &config.hotkeys {
+                let search = text.clone();
+                match self.register(accelerator, move |launcher, _| launcher.search_for(&search)) {
+                    Ok(id) => self.registered_searches.push((accelerator.clone(), id)),
+                    Err(error) => self.config_error(accelerator, error),
+                }
+            }
+        }
+    }
+
+    fn register(
+        &self,
+        accelerator: &str,
+        handler: impl Fn(&mut Launcher, &mut Tx) + Send + Sync + 'static,
+    ) -> Result<ShortcutId, String> {
+        let shortcut = accelerator.parse().map_err(|error| format!("{error:?}"))?;
+        self.me.register_shortcut(shortcut, handler).map_err(|error| format!("{error:?}"))
+    }
+
+    fn config_error(&mut self, accelerator: &str, error: String) {
+        self.status = format!("Error in config: hotkey {accelerator:?}: {error}");
+        self.status_events += 1;
+    }
+
+    /// What a search hotkey does: show the launcher with `text` searched, or hide it when it
+    /// already shows that search.
+    fn search_for(&mut self, text: &str) {
+        if self.visible && self.typed() == text {
+            return self.hide();
+        }
+        if !self.visible {
+            self.show();
+        }
+        self.input.replace_text(text);
+        self.search_typed();
     }
 
     fn on_event(&mut self, event: Event, tx: &mut Tx) {
@@ -361,6 +399,11 @@ impl Launcher {
             "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
             "toggle" => self.toggle(),
             "key" => _ = self.on_key(&key_event(argument), tx),
+            "hotkey" => {
+                if let Some(text) = config::current().hotkeys.get(argument) {
+                    self.search_for(text);
+                }
+            }
             "snapshot" => {
                 let rows: Vec<_> = self
                     .rows
@@ -389,6 +432,7 @@ impl Launcher {
                     "actionsHint": self.selected_actions().is_some(),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
+                    "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),
                 });
                 println!("{snapshot}");
             }

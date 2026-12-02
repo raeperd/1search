@@ -36,6 +36,8 @@ pub struct Snapshot {
     pub menu: Option<usize>,
     /// Whether the status bar shows the ⌘K Actions hint.
     pub actions_hint: bool,
+    /// The registered search hotkeys' accelerators.
+    pub hotkeys: Vec<String>,
 }
 
 #[derive(Deserialize, Debug)]

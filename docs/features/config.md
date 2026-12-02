@@ -15,6 +15,7 @@ missing file, a missing field, or a file that is not valid JSON means the defaul
 | -------- | ------------------ | -------------------------------------------------------------- |
 | `hotkey` | `"ctrl+alt+space"` | The global shortcut that shows and hides the launcher.         |
 | `theme`  | `"dark"`           | `"dark"`, `"light"`, or `"system"` to follow macOS appearance. |
+| `hotkeys`| `{}`               | Shortcuts that open a search; see [Keys](keys.md#shortcuts-for-searches). |
 
 Changes apply as soon as the file is saved, without a restart: the launcher
 registers the new hotkey and releases the old one, and the next frame draws the

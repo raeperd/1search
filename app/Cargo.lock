@@ -2344,6 +2344,7 @@ name = "onesearch"
 version = "0.1.0"
 dependencies = [
  "dispatch2",
+ "libc",
  "mlua",
  "notify",
  "objc2 0.6.5",

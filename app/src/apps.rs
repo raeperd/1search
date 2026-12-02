@@ -2,6 +2,7 @@
 // runs shows up at once.
 
 use std::collections::{HashMap, HashSet};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -35,6 +36,11 @@ pub struct App {
     favorite: bool,
     /// Whether any opens or picks are remembered for the app.
     learned: bool,
+    /// Whether the bundle's Date Added, which macOS sets when it is created in or moved into its folder,
+    /// is within the last five minutes.
+    new: bool,
+    /// Whether another listed copy has the same name, so the subtitle tells them apart by version.
+    duplicate: bool,
 }
 
 impl App {
@@ -70,12 +76,10 @@ impl App {
         actions
     }
 
-    /// The path, after the alias when there is one.
+    /// The path, after the alias when there is one and the version when another copy has the same name.
     pub fn subtitle(&self) -> String {
-        match &self.alias {
-            Some(alias) => format!("{alias} · {}", self.path),
-            None => self.path.clone(),
-        }
+        let version = self.bundle.version.as_ref().filter(|_| self.duplicate);
+        self.alias.iter().chain(version).chain([&self.path]).map(String::as_str).collect::<Vec<_>>().join(" · ")
     }
 }
 
@@ -86,6 +90,8 @@ struct Bundle {
     id: Option<String>,
     /// `CFBundleDisplayName` and `CFBundleName`, where they differ from the file name.
     names: Vec<String>,
+    /// `CFBundleShortVersionString`.
+    version: Option<String>,
 }
 
 /// `count` is the decayed number of opens as of `at`, in milliseconds since the epoch.
@@ -179,13 +185,18 @@ impl Apps {
         }
         let config = config::current();
         let favorites = &config.favorites;
-        let (mut favored, mut used): (Vec<App>, Vec<App>) = self
+        let (mut favored, rest): (Vec<App>, Vec<App>) = self
             .list(&config, &state)
             .into_iter()
-            .filter(|app| favorites.contains(&app.name) || state.usage.contains_key(&app.path))
+            .filter(|app| app.favorite || state.usage.contains_key(&app.path) || app.new)
             .partition(|app| app.favorite);
+        // An app added in the last five minutes and not opened yet comes before the opened ones,
+        // so it shows however many apps were opened.
+        let (mut used, fresh): (Vec<App>, Vec<App>) =
+            rest.into_iter().partition(|app| state.usage.contains_key(&app.path));
         favored.sort_by_key(|app| favorites.iter().position(|name| *name == app.name));
         used.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
+        favored.extend(fresh);
         favored.extend(used);
         favored.truncate(MAX_RESULTS);
         favored
@@ -285,7 +296,7 @@ impl Apps {
         }
         let mut seen = HashSet::new();
         let mut bundles = self.bundles.lock().unwrap();
-        found
+        let mut apps: Vec<App> = found
             .into_iter()
             .filter(|path| std::fs::canonicalize(path).is_ok_and(|real| seen.insert(real)))
             .filter_map(|path| {
@@ -294,6 +305,7 @@ impl Apps {
                     return None;
                 }
                 let modified = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok();
+                let new = added_secs(&path).is_some_and(|added| now_ms() / 1000. - (added as f64) < 5. * 60.);
                 let bundle = match bundles.get(&path) {
                     Some(bundle) if bundle.modified == modified => bundle.clone(),
                     _ => {
@@ -306,10 +318,50 @@ impl Apps {
                 let path = path.to_string_lossy().into_owned();
                 let learned =
                     state.usage.contains_key(&path) || state.picks.values().any(|picks| picks.contains_key(&path));
-                Some(App { favorite: config.favorites.contains(&name), name, path, alias, score: 0., bundle, learned })
+                let favorite = config.favorites.contains(&name);
+                Some(App { favorite, name, path, alias, score: 0., bundle, learned, new, duplicate: false })
             })
-            .collect()
+            .collect();
+        let mut names: HashMap<String, usize> = HashMap::new();
+        for app in &apps {
+            *names.entry(app.name.clone()).or_default() += 1;
+        }
+        for app in &mut apps {
+            app.duplicate = names[&app.name] > 1;
+        }
+        apps
     }
+}
+
+/// The Date Added of `path`, in seconds since the epoch, as Finder shows it.
+fn added_secs(path: &Path) -> Option<i64> {
+    #[repr(C, packed(4))]
+    struct Reply {
+        length: u32,
+        added: libc::timespec,
+    }
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut wanted = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: libc::ATTR_CMN_ADDEDTIME,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let mut reply = Reply { length: 0, added: libc::timespec { tv_sec: 0, tv_nsec: 0 } };
+    // SAFETY: both pointers are to live values, and the buffer size is the reply's size.
+    let status = unsafe {
+        libc::getattrlist(
+            path.as_ptr(),
+            (&raw mut wanted).cast(),
+            (&raw mut reply).cast(),
+            std::mem::size_of::<Reply>(),
+            0,
+        )
+    };
+    (status == 0 && reply.length as usize == std::mem::size_of::<Reply>()).then_some(reply.added.tv_sec)
 }
 
 /// The file name without `.app`, by which the config names apps.
@@ -336,7 +388,7 @@ fn read_bundle(path: &Path, name: &str, modified: Option<SystemTime>) -> Bundle 
     let mut names: Vec<String> = ["CFBundleDisplayName", "CFBundleName"].into_iter().filter_map(string).collect();
     names.retain(|other| !other.eq_ignore_ascii_case(name));
     names.dedup();
-    Bundle { modified, id: string("CFBundleIdentifier"), names }
+    Bundle { modified, id: string("CFBundleIdentifier"), names, version: string("CFBundleShortVersionString") }
 }
 
 fn children(dir: &Path) -> Vec<PathBuf> {

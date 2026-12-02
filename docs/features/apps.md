@@ -11,6 +11,8 @@ The launcher looks in these scopes, on every search, so an app installed while i
 - Finder, at `/System/Library/CoreServices/Finder.app`
 - `/System/Cryptexes/App/System/Applications`, where Safari really lives
 
+When two installed copies have the same name, both are listed, and each subtitle shows the copy's version (`CFBundleShortVersionString`) before its path.
+
 A scope is either a folder or a single `.app`. An app reachable through two scopes or through a link, like `/Applications/Safari.app`, is listed once, under the first path found.
 
 For tests, `NATIVECAST_APP_DIRS` replaces the scopes with a `:`-separated list.
@@ -32,6 +34,10 @@ Two kinds of memory lift an app above an equal match. Both fade with a half-life
 
 - **Opens.** Every open adds a small lift for any search. Usage counts live in `~/.1search/usage.json`.
 - **Picks.** Opening an app after typing some text teaches that text. Picking WhatsApp after typing `wha` lifts it for `w`, `wh` and `wha`, more than one plain open does, and not for unrelated text. Opening from an empty search teaches nothing. Picks live in `~/.1search/picks.json`, keyed by the lowercased text.
+
+## Empty search
+
+An empty search lists the favorites, then any app whose Date Added (as Finder shows it) is within the last five minutes and that was not opened yet, then the opened apps by how often and how recently they were opened.
 
 ## Actions on an app
 

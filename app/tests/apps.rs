@@ -92,7 +92,7 @@ fn open_selected(launcher: &mut Launcher, app: &str) {
 fn an_app_matches_its_bundle_identifier_plist_names_and_hangul_initials() {
     let mut launcher = Launcher::start();
     let kakao = launcher.home.join("apps/카카오톡.app");
-    write_bundle(&kakao, "com.kakao.KakaoTalkMac", "KakaoTalk");
+    write_bundle(&kakao, "com.kakao.KakaoTalkMac", "KakaoTalk", "1.0");
     for (query, app) in [
         ("com.apple.calculator", "Calculator"),
         ("apple.calc", "Calculator"),
@@ -108,20 +108,21 @@ fn an_app_matches_its_bundle_identifier_plist_names_and_hangul_initials() {
 
     // An update replaces the bundle, which changes its modification time.
     let staged = launcher.home.join("staged.app");
-    write_bundle(&staged, "com.kakao.KakaoTalkMac", "Kakao Messenger");
+    write_bundle(&staged, "com.kakao.KakaoTalkMac", "Kakao Messenger", "1.0");
     std::fs::remove_dir_all(&kakao).unwrap();
     std::fs::rename(&staged, &kakao).unwrap();
     launcher.type_text("messenger");
     assert_eq!(launcher.results("messenger").titles(), ["카카오톡"]);
 }
 
-fn write_bundle(bundle: &Path, id: &str, display_name: &str) {
+fn write_bundle(bundle: &Path, id: &str, display_name: &str, version: &str) {
     std::fs::create_dir_all(bundle.join("Contents")).unwrap();
     let info = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>{id}</string>
 <key>CFBundleDisplayName</key><string>{display_name}</string>
+<key>CFBundleShortVersionString</key><string>{version}</string>
 </dict></plist>"#
     );
     std::fs::write(bundle.join("Contents/Info.plist"), info).unwrap();
@@ -282,4 +283,34 @@ fn wait_for_config(launcher: &Launcher, check: impl Fn(&serde_json::Value) -> bo
         assert!(Instant::now() < deadline, "timed out waiting for the config");
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[test]
+fn an_app_added_in_the_last_minutes_is_suggested_on_an_empty_search() {
+    let mut launcher = Launcher::start_with_opened(&["Calculator.app"]);
+    write_bundle(&launcher.home.join("apps/Fresh.app"), "com.example.fresh", "Fresh", "1.0");
+    launcher.type_text("x");
+    launcher.results("x");
+    launcher.type_text("");
+    assert_eq!(launcher.results("").titles(), ["Fresh", "Calculator"]);
+}
+
+#[test]
+fn two_copies_with_the_same_name_are_both_listed_with_their_versions() {
+    let mut launcher = Launcher::start();
+    let apps = launcher.home.join("apps");
+    write_bundle(&apps.join("Twin.app"), "com.example.twin", "Twin", "1.0");
+    write_bundle(&apps.join("Old/Twin.app"), "com.example.twin", "Twin", "0.9");
+    launcher.type_text("twin");
+    let mut subtitles: Vec<String> = launcher.results("twin").rows.into_iter().map(|row| row.subtitle).collect();
+    subtitles.sort();
+    assert_eq!(
+        subtitles,
+        [
+            format!("0.9 · {}", apps.join("Old/Twin.app").display()),
+            format!("1.0 · {}", apps.join("Twin.app").display())
+        ]
+    );
+    launcher.type_text("calcu");
+    assert_eq!(launcher.results("calcu").rows[0].subtitle, apps.join("Calculator.app").display().to_string());
 }

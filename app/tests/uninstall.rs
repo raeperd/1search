@@ -46,8 +46,9 @@ fn without_the_keyword_nothing_is_listed() {
 #[test]
 fn declining_moves_nothing() {
     let mut launcher = start("no");
+    let after = launcher.snapshot().runs_finished;
     enter(&mut launcher);
-    std::thread::sleep(Duration::from_secs(2));
+    launcher.ran(after);
     for path in OWNED.iter().chain(&KEPT) {
         assert!(launcher.home.join(path).exists(), "{path} was moved");
     }

@@ -196,7 +196,10 @@ impl Engine {
 
     pub fn run_app(self: &Arc<Self>, verb: apps::Verb, path: String) {
         let engine = self.clone();
-        thread::spawn(move || engine.apps.run(verb, &path));
+        thread::spawn(move || {
+            engine.apps.run(verb, &path);
+            _ = engine.events.send_blocking(Event::RunFinished);
+        });
     }
 
     pub fn run(&self, source: &str, seq: u64, index: usize) {
@@ -409,6 +412,7 @@ fn run(
                 if let Err(error) = result {
                     _ = events.send_blocking(Event::Status(format!("Error in {name}: {}", first_line(&error))));
                 }
+                _ = events.send_blocking(Event::RunFinished);
             }
         }
     }

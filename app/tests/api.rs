@@ -319,3 +319,25 @@ fn config_is_read_from_the_data_folder_when_no_file_is_named() {
     launcher.type_text("a");
     launcher.listed("a hello");
 }
+
+#[test]
+fn the_snapshot_counts_a_finished_run_failed_or_not() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "runs.lua",
+        r#"return { search = function(q)
+            return { { title = "run " .. q, run = function() if q == "bad" then error("boom") end end } }
+        end }"#,
+    );
+    for (query, statuses) in [("ok", 0), ("bad", 1)] {
+        launcher.type_text(query);
+        let listed = launcher.listed(&format!("run {query}"));
+        launcher.send("enter");
+        let ran = launcher.ran(listed.runs_finished);
+        assert_eq!(ran.runs_finished, listed.runs_finished + 1, "{query}");
+        // A failed run's status is shown by the time the run counts.
+        assert_eq!(ran.status_events, listed.status_events + statuses, "{query}: {}", ran.status);
+    }
+    let status = launcher.snapshot().status;
+    assert!(status.starts_with("Error in runs.lua: "), "{status}");
+}

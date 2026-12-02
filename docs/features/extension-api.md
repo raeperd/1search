@@ -271,8 +271,9 @@ For the clipboard history, see [clipboard.md](clipboard.md).
 
 Scores `query` against `name` and an optional list of extra search words, on the scale
 applications use, ignoring case: 100 for the whole name, 80 for the start of the name, 60 for the
-start of a word in the name, 55 for the start of an extra word, 40 for anywhere in the name. Returns
-nil when nothing matches.
+start of a word in the name, 55 for the start of an extra word, 50 for the initials of the name's
+words, 40 for anywhere in the name. Returns nil when nothing matches. Words and Hangul initials
+work as they do for applications; [ranking.md](ranking.md#what-scores-mean) has the rules.
 
 ```lua
 local score = onesearch.match(q, "Bluetooth", { "headphones", "airpods" })

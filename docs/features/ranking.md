@@ -29,7 +29,7 @@ together:
 | 80    | The start of the name                                                     |
 | 60    | The start of a word in the name                                           |
 | 55    | The start of one of the row's extra search words                          |
-| 50    | The initials of the name's words (applications); a row that sets no score |
+| 50    | The initials of the name's words; a row that sets no score                |
 | 40    | Anywhere in the name                                                      |
 | 20    | The letters in order (applications only)                                  |
 
@@ -38,8 +38,11 @@ recent opens and up to 50 for having been picked after typing this text. [apps.m
 details. An often-used app can therefore rank above a better name match, and above the direct
 answers below. On an empty search only suggested applications are listed, in their own order.
 
-Applications split a name into words at spaces, `-`, `_`, `.` and case changes (`VSCode`);
-`onesearch.match` splits at every character that is not a letter or digit.
+A word starts after any character that is not a letter or digit, and at a change from lower to
+upper case, so `time` matches `QuickTime` at 60. A Hangul name is also matched by its initial
+consonants, on the same tiers: `ㅋㅋㅇ` is the start of `카카오톡`. Applications and
+`onesearch.match` share these rules; only the last tier, the letters in order, is left to
+applications.
 
 Bundled extensions place rows that are not name matches around that scale:
 

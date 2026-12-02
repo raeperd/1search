@@ -56,14 +56,34 @@ fn match_returns_the_tier_of_the_best_match() {
         r#"return { search = function(q)
             local words = { "editor", "plain" }
             local scores = {}
-            for _, text in ipairs({ "text edit", "TEXT", "edit", "plai", "xt e", "zzz" }) do
-                scores[#scores + 1] = tostring(onesearch.match(text, "Text Edit", words))
+            for _, text in ipairs({ "my text edit", "MY", "edit", "plai", "mte", "xt e", "zzz" }) do
+                scores[#scores + 1] = tostring(onesearch.match(text, "My Text Edit", words))
             end
             return { { title = table.concat(scores, " ") } }
         end }"#,
     );
     launcher.type_text("x");
-    launcher.listed("100 80 60 55 40 nil");
+    launcher.listed("100 80 60 55 50 40 nil");
+}
+
+#[test]
+fn an_app_and_an_extension_row_with_the_same_name_get_the_same_score() {
+    let mut launcher = Launcher::start();
+    for name in ["QuickTime", "Photo (Beta)", "카카오톡"] {
+        std::fs::create_dir(launcher.home.join(format!("apps/{name}.app"))).unwrap();
+        launcher.install(&format!("{name}.lua"), &named(name, 0));
+    }
+    for (query, name, score) in [
+        ("time", "QuickTime", 60.),
+        ("qt", "QuickTime", 50.),
+        ("beta", "Photo (Beta)", 60.),
+        ("ㅋㅋㅇ", "카카오톡", 80.),
+    ] {
+        launcher.type_text(query);
+        let rows = launcher.results(query).rows;
+        let scores: Vec<f64> = rows.iter().filter(|row| row.title == name).map(|row| row.score).collect();
+        assert_eq!(scores, [score, score], "{query}");
+    }
 }
 
 #[test]

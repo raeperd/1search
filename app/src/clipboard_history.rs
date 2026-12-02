@@ -3,25 +3,26 @@
 // <data dir>/clipboard.json. An image is saved as <data dir>/clipboard/<hash>.png, and its file is
 // deleted when its entry leaves the history.
 // Extensions read it through `onesearch.clipboard.history()`, `forget(text)`, `pin(text, pinned)`,
-// and put an entry from `history()` back with `copy(entry)` or `paste(entry)`.
+// and put an entry from `history()` back with `copy(entry)` or `paste(entry)`. `files()` names what
+// the history keeps in the data folder, for a backup to leave out.
 // Setting `clipboard_history` to false in the config stops recording and hides the history.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mlua::{Lua, LuaSerdeExt, Table};
 use objc2::rc::autoreleasepool;
-use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
+    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
     NSPasteboardTypeString, NSPasteboardTypeTIFF,
 };
-use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
+use objc2_foundation::{NSDictionary, NSURL};
 use serde::{Deserialize, Serialize};
 
 use crate::config;
+use crate::mac::{self, Clip};
 
 const POLL: Duration = Duration::from_millis(500);
 const LIMIT: usize = 200;
@@ -30,6 +31,11 @@ const LONGEST: usize = 32_000;
 const MOST_FILES: usize = 32;
 /// Types that password managers and other apps add to a copy that should not be kept.
 const PRIVATE: [&str; 2] = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
+
+/// Everything the history keeps, by name in the data folder: its list, and its folder of copied
+/// images, where the `clip` extension keeps its colour swatches too.
+const LIST: &str = "clipboard.json";
+const FOLDER: &str = "clipboard";
 
 /// Held while the file is read or rewritten, so the recorder and `forget` do not undo each other
 /// and `history` never reads a half-written file.
@@ -88,6 +94,7 @@ pub fn start() {
 }
 
 pub fn install(lua: &Lua, clipboard: &Table) -> mlua::Result<()> {
+    clipboard.set("files", lua.create_function(|_, ()| Ok([LIST, FOLDER]))?)?;
     clipboard.set(
         "history",
         lua.create_function(|lua, ()| {
@@ -130,15 +137,7 @@ pub fn install(lua: &Lua, clipboard: &Table) -> mlua::Result<()> {
                 _ = events.send_blocking(crate::Event::Hide);
             }
             put(entry);
-            // Cmd+V goes to the app in front only once the launcher has given up the keyboard.
-            let deadline = Instant::now() + Duration::from_secs(1);
-            while dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).keyWindow().is_some())
-                && Instant::now() < deadline
-            {
-                thread::sleep(Duration::from_millis(10));
-            }
-            // Key code 9 is V; 1 << 20 is the Command key.
-            crate::mac::press(9, 1 << 20);
+            mac::paste();
             Ok(())
         })?,
     )
@@ -147,22 +146,11 @@ pub fn install(lua: &Lua, clipboard: &Table) -> mlua::Result<()> {
 /// Puts an entry from `history()` on the pasteboard: files as file references, an image as PNG
 /// data, text as text.
 fn put(Entry { text, kind, .. }: Entry) {
-    autoreleasepool(|_| {
-        let pasteboard = NSPasteboard::generalPasteboard();
-        pasteboard.clearContents();
-        if kind == Kind::File {
-            let urls: Vec<_> = text
-                .lines()
-                .map(|path| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(path))))
-                .collect();
-            pasteboard.writeObjects(&NSArray::from_retained_slice(&urls));
-        } else if kind == Kind::Image {
-            let png = std::fs::read(&text).unwrap_or_default();
-            pasteboard.setData_forType(Some(&NSData::with_bytes(&png)), unsafe { NSPasteboardTypePNG });
-        } else {
-            pasteboard.setString_forType(&NSString::from_str(&text), unsafe { NSPasteboardTypeString });
-        }
-    });
+    match kind {
+        Kind::Text => mac::copy(Clip::Text(&text)),
+        Kind::File => mac::copy(Clip::Files(&text)),
+        Kind::Image => mac::copy(Clip::Png(&std::fs::read(&text).unwrap_or_default())),
+    }
 }
 
 fn copied(pasteboard: &NSPasteboard) -> Option<Entry> {
@@ -203,7 +191,7 @@ fn copied(pasteboard: &NSPasteboard) -> Option<Entry> {
     // FNV-1a, so the same image always gets the same file and stays one entry.
     let hash =
         bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3));
-    let file = config::data_dir().join("clipboard").join(format!("{hash:016x}.png"));
+    let file = config::data_dir().join(FOLDER).join(format!("{hash:016x}.png"));
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, bytes).ok()?;
     let size = Size { width: image.pixelsWide(), height: image.pixelsHigh() };
@@ -268,5 +256,5 @@ fn enabled() -> bool {
 }
 
 fn path() -> PathBuf {
-    config::data_dir().join("clipboard.json")
+    config::data_dir().join(LIST)
 }

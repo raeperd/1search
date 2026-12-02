@@ -22,10 +22,14 @@ local commands = {
   { title = "Open Data Folder", run = function() onesearch.open(dir) end },
   { title = "Export Backup", run = function()
     local out = backup_dir() .. "/1search-backup-" .. os.date("%Y-%m-%d-%H%M") .. ".zip"
-    -- Clipboard history is history, not setup. -y keeps symbolic links as links.
-    local _, status, err = onesearch.exec("/bin/sh", {
-      "-c", 'cd "$1" && exec /usr/bin/zip -qry "$2" . -x clipboard.json', "sh", dir, out,
-    })
+    -- Clipboard history is history, not setup: its file and its folder stay out. -y keeps symbolic
+    -- links as links.
+    local args = { "-c", 'cd "$1" && shift && exec /usr/bin/zip -qry "$@"', "sh", dir, out, ".", "-x" }
+    for _, name in ipairs(onesearch.clipboard.files()) do
+      args[#args + 1] = name
+      args[#args + 1] = name .. "/*"
+    end
+    local _, status, err = onesearch.exec("/bin/sh", args)
     assert(status == 0, err)
     -- Under the test harness Finder stays closed.
     if not os.getenv("NATIVECAST_CONTROL") then

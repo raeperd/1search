@@ -180,7 +180,8 @@ fn expand(keys: mpsc::Receiver<Key>) {
         for _ in keyword.chars() {
             mac::press(BACKSPACE, 0);
         }
-        mac::paste(&body);
+        mac::copy(mac::Clip::Text(&body));
+        mac::paste();
     }
 }
 

@@ -34,6 +34,8 @@ return {
       q = rest
     end
     local rows = {}
+    -- A colour's swatch is a one-colour SVG in the history's folder, kept while an entry has the colour.
+    local swatches, kept = onesearch.dir .. "/clipboard/colors/", {}
     for _, entry in ipairs(onesearch.clipboard.history()) do
       local lines = select(2, entry.text:gsub("\n", "")) + 1
       local first = entry.text:match("[^\n]*")
@@ -57,11 +59,11 @@ return {
           end
         end
         subtitle = table.concat(others, " · ")
-        icon = onesearch.dir .. "/clipboard/colors/" .. notations.hex:sub(2) .. ".svg"
+        kept[notations.hex:sub(2) .. ".svg"] = true
+        icon = swatches .. notations.hex:sub(2) .. ".svg"
       end
       if (not kind or entry.kind == kind) and searched:lower():find(q, 1, true) then
         if notations then
-          -- A colour's swatch is a one-colour SVG kept in the data folder.
           local svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
             .. '<rect width="16" height="16" rx="3" fill="%s"/></svg>'
           onesearch.fs.write(icon, svg:format(notations.hex))
@@ -105,6 +107,11 @@ return {
             },
           },
         }
+      end
+    end
+    for _, name in ipairs(onesearch.fs.list(swatches)) do
+      if not kept[name] then
+        os.remove(swatches .. name)
       end
     end
     return rows

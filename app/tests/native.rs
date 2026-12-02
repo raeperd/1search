@@ -167,7 +167,9 @@ fn a_typed_snippet_keyword_expands_when_the_config_allows_it() {
     write_snippet(&launcher);
     let window = TestWindow::open(&launcher.home, "native-expand");
     window.keystroke("hi ZQsig");
-    wait_until("the keyword to expand", || window.text() == "hi Best regards,\nRae");
+    let year = String::from_utf8(Command::new("date").arg("+%Y").output().unwrap().stdout).unwrap();
+    let expected = format!("hi Best regards,\nRae {}", year.trim());
+    wait_until("the keyword to expand with its placeholders filled in", || window.text() == expected);
 }
 
 #[test]
@@ -185,7 +187,7 @@ fn write_snippet(launcher: &Launcher) {
     std::fs::create_dir_all(launcher.home.join("snippets")).unwrap();
     std::fs::write(
         launcher.home.join("snippets/signature.md"),
-        "---\nname: Signature\nkeyword: zqsig\n---\nBest regards,\nRae\n",
+        "---\nname: Signature\nkeyword: zqsig\n---\nBest regards,{cursor}\nRae {date format=\"yyyy\"}\n",
     )
     .unwrap();
 }

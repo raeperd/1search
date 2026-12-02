@@ -1,6 +1,7 @@
 // Snippet keyword expansion. A listen-only keyboard event tap hands each key press to a
 // worker thread, which keeps the last typed characters. When they end with a snippet's
-// `keyword:`, the worker deletes the keyword with backspaces and pastes the snippet's body.
+// `keyword:`, the worker deletes the keyword with backspaces and pastes the snippet's body with
+// its placeholders filled in.
 // Off unless the config has `"snippet_expansion": true`; the tap stays installed so that
 // turning the setting on takes effect at once, but ignores every key while it is off.
 //
@@ -15,7 +16,7 @@ use std::time::{Duration, Instant};
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::NSWorkspace;
 
-use crate::{config, mac, snippets};
+use crate::{config, mac, placeholders, snippets};
 
 const MAX_TYPED: usize = 256;
 const IDLE_RESET: Duration = Duration::from_secs(15);
@@ -181,7 +182,7 @@ fn expand(keys: mpsc::Receiver<Key>) {
         for _ in keyword.chars() {
             mac::press(BACKSPACE, 0);
         }
-        mac::copy(mac::Clip::Text(&body));
+        mac::copy(mac::Clip::Text(&placeholders::fill(&body, &placeholders::Fill::default()).text));
         mac::paste();
     }
 }

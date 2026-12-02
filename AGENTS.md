@@ -19,6 +19,10 @@ Tests are integration tests against the real app, driven through the harness in 
 - Write a feature as a Lua extension when the extension API can express it; reach for Rust only when it cannot.
 - Tinycast (`~/ghq/github.com/abue-ammar/tinycast`) is a behaviour reference: read its user docs under `website/content/docs/` and nothing else. It is AGPL and this repo is MIT, so its Swift source stays unread and none of its code, text or assets are copied.
 
+## Website
+
+The landing page is an Astro project in `website/`, styled with Tailwind and built from `.astro` components only, with no UI framework and no client script. Run pnpm from `website/`: `pnpm dev` serves it and `pnpm build` must pass. Its text describes what the app does today, so change it with the feature it describes. A push to main deploys it to GitHub Pages through `.github/workflows/website.yml`.
+
 ## Pull requests
 
 Keep a pull request under about 300 changed lines; split larger work into a stack. A pure file move may exceed that.

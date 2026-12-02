@@ -12,8 +12,9 @@ use std::sync::Arc;
 
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent,
-    MacWindowOptions, OverlayPlacement, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle, Tray,
-    TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
+    MacWindowOptions, Mods, OverlayPlacement, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle,
+    Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text,
+    text_input,
 };
 
 use config::Theme;
@@ -241,6 +242,36 @@ impl Launcher {
         }
     }
 
+    /// The search field's keys. The `key` control command feeds this too.
+    fn on_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        let ctrl = |letter: &str| {
+            event.mods.ctrl && !event.mods.cmd && !event.mods.alt && matches!(&event.key, Key::Text(t) if t == letter)
+        };
+        if event.key == Key::Down || ctrl("n") {
+            if self.selected + 1 < self.rows.len() {
+                self.select(self.selected + 1, tx);
+            }
+        } else if event.key == Key::Up || ctrl("p") {
+            self.select(self.selected.saturating_sub(1), tx);
+        } else if event.key == Key::Escape {
+            if self.input.text.is_empty() { self.hide() } else { self.input.replace_text("") }
+        } else if event.is_command(',') {
+            config::edit();
+            self.hide();
+        } else if let Some(digit) = match event.key {
+            Key::Command(c) if self.input.text.is_empty() => c.to_digit(10).filter(|&d| d > 0),
+            _ => None,
+        } {
+            if (digit as usize) <= self.rows.len() {
+                self.selected = digit as usize - 1;
+                self.open_selected(tx);
+            }
+        } else {
+            return false;
+        }
+        true
+    }
+
     fn select(&mut self, index: usize, tx: &mut Tx) {
         self.selected = index;
         tx.scroll_into_view(format!("row-{index}"));
@@ -288,6 +319,7 @@ impl Launcher {
             "enter" => self.open_selected(tx),
             "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
             "toggle" => self.toggle(),
+            "key" => _ = self.on_key(&key_event(argument), tx),
             "snapshot" => {
                 let rows: Vec<_> = self
                     .rows
@@ -311,6 +343,7 @@ impl Launcher {
                     "visible": self.visible,
                     "active": self.visible.then_some(self.active),
                     "rows": rows,
+                    "selected": self.selected,
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                 });
@@ -320,6 +353,26 @@ impl Launcher {
         }
         self.search_typed();
     }
+}
+
+/// A key as the `key` control command names it: "down", "escape", "ctrl+n", "cmd+1".
+fn key_event(name: &str) -> KeyEvent {
+    let (mods, key) = name.rsplit_once('+').unwrap_or(("", name));
+    let mods = Mods {
+        cmd: mods.contains("cmd"),
+        ctrl: mods.contains("ctrl"),
+        alt: mods.contains("alt"),
+        logo: mods.contains("cmd"),
+        ..Mods::default()
+    };
+    let key = match key {
+        "down" => Key::Down,
+        "up" => Key::Up,
+        "escape" => Key::Escape,
+        key if mods.cmd => Key::Command(key.chars().next().unwrap_or(' ')),
+        key => Key::Text(key.to_string()),
+    };
+    KeyEvent { key, mods }
 }
 
 fn rgb(hex: u32) -> Color {
@@ -344,16 +397,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         .caret(accent, accent.alpha(0.3))
         .placeholder("Search applications and extensions…", placeholder)
         .on_edit(|launcher: &mut Launcher| &mut launcher.input)
-        .on_input_key(|launcher: &mut Launcher, event: &KeyEvent, tx: &mut Tx| {
-            match event.key {
-                Key::Down if launcher.selected + 1 < launcher.rows.len() => launcher.select(launcher.selected + 1, tx),
-                Key::Up => launcher.select(launcher.selected.saturating_sub(1), tx),
-                Key::Escape => launcher.hide(),
-                Key::Down => {}
-                _ => return false,
-            }
-            true
-        })
+        .on_input_key(Launcher::on_key)
         .on_input_change(|launcher: &mut Launcher, _| _ = launcher.search_typed())
         .on_submit(Launcher::open_selected);
     // Only the rows near the viewport are built, as GPUI's uniform_list does.

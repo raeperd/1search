@@ -3,6 +3,10 @@
 
 mod support;
 
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
 use support::*;
 
 #[test]
@@ -24,4 +28,67 @@ fn the_config_file_sets_theme_and_hotkey_and_changes_apply_while_running() {
     launcher.write_config(r#"{ "theme": "dark" }"#);
     let snapshot = launcher.wait_for("the dark theme", |s| s.theme == "dark");
     assert_eq!(snapshot.hotkey.as_deref(), Some("ctrl+alt+space"), "{snapshot:?}");
+}
+
+#[test]
+fn ctrl_n_and_ctrl_p_move_the_selection() {
+    let mut launcher = Launcher::start();
+    let rows = ["a", "b", "c"].map(|name| format!(r#"{{ title = "{name} " .. q, copy = "{name}" }}"#)).join(", ");
+    launcher.install("rows.lua", &format!("return {{ search = function(q) return {{ {rows} }} end }}"));
+    launcher.type_text("x");
+    launcher.wait_for("three rows", |s| s.rows.len() == 3 && !s.searching);
+    launcher.send("key ctrl+n");
+    launcher.send("key ctrl+n");
+    launcher.wait_for("the third row", |s| s.selected == 2);
+    launcher.send("key ctrl+p");
+    launcher.wait_for("the second row", |s| s.selected == 1);
+}
+
+#[test]
+fn escape_clears_the_search_before_it_closes() {
+    let mut launcher = Launcher::start();
+    launcher.send("toggle");
+    launcher.type_text("calc");
+    launcher.results("calc");
+    launcher.send("key escape");
+    let snapshot = launcher.results("");
+    assert!(snapshot.visible);
+    launcher.send("key escape");
+    launcher.wait_for("the launcher to close", |s| !s.visible);
+}
+
+#[test]
+fn cmd_comma_writes_the_default_config_and_opens_it() {
+    let mut launcher = Launcher::start();
+    let file = launcher.home.join("config.json");
+    let editor_was_running = Command::new("pgrep").args(["-x", "TextEdit"]).output().unwrap().status.success();
+    launcher.send("toggle");
+    launcher.send("key cmd+,");
+    launcher.wait_for("the launcher to close", |s| !s.visible);
+    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(config["hotkey"], "ctrl+alt+space");
+    assert_eq!(config["theme"], "dark");
+    // Quit the editor this test opened, unless it was already open with the user's work.
+    if !editor_was_running {
+        thread::sleep(Duration::from_secs(1));
+        _ = Command::new("pkill").args(["-x", "TextEdit"]).status();
+    }
+}
+
+#[test]
+fn cmd_digit_opens_that_row_of_an_empty_search() {
+    let mut launcher = Launcher::start_with_opened(&["Calculator.app", "Activity Monitor.app"]);
+    launcher.send("toggle");
+    let snapshot = launcher.wait_for("two suggestions", |s| s.rows.len() == 2 && !s.searching);
+    let second = snapshot.rows[1].title.clone();
+    let running = || Command::new("pgrep").args(["-x", &second]).output().unwrap().status.success();
+    assert!(!running(), "{second} is already running");
+    launcher.send("key cmd+2");
+    launcher.wait_for("the launcher to close", |s| !s.visible);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !running() {
+        assert!(Instant::now() < deadline, "{second} did not open");
+        thread::sleep(Duration::from_millis(100));
+    }
+    Command::new("pkill").args(["-x", &second]).status().unwrap();
 }

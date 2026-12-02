@@ -1,6 +1,7 @@
 // Clipboard history: a background thread checks the pasteboard's change count twice a
 // second and records each new plain-text copy, newest first, in <data dir>/clipboard.json.
-// Extensions read it through `onesearch.clipboard.history()` and `forget(text)`.
+// Extensions read it through `onesearch.clipboard.history()`, `forget(text)` and `pin(text, pinned)`.
+// Setting `clipboard_history` to false in the config stops recording and hides the history.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -26,6 +27,9 @@ static FILE: Mutex<()> = Mutex::new(());
 struct Entry {
     text: String,
     at: u64,
+    /// Listed first, never moved by a new copy and never dropped by the limit.
+    #[serde(default)]
+    pinned: bool,
 }
 
 pub fn start() {
@@ -39,6 +43,9 @@ pub fn start() {
                 continue;
             }
             seen = count;
+            if !enabled() {
+                continue;
+            }
             if let Some(text) = autoreleasepool(|_| copied_text(&pasteboard)) {
                 record(text);
             }
@@ -50,8 +57,22 @@ pub fn install(lua: &Lua, clipboard: &Table) -> mlua::Result<()> {
     clipboard.set(
         "history",
         lua.create_function(|lua, ()| {
+            if !enabled() {
+                return lua.create_table().map(mlua::Value::Table);
+            }
             let _file = FILE.lock().unwrap();
-            lua.to_value(&load().map_err(mlua::Error::external)?)
+            let mut entries = load().map_err(mlua::Error::external)?;
+            entries.sort_by_key(|entry| !entry.pinned);
+            lua.to_value(&entries)
+        })?,
+    )?;
+    clipboard.set(
+        "pin",
+        lua.create_function(|_, (text, pinned): (String, bool)| {
+            update(|entries| {
+                entries.iter_mut().filter(|entry| entry.text == text).for_each(|entry| entry.pinned = pinned)
+            })
+            .map_err(mlua::Error::external)
         })?,
     )?;
     clipboard.set(
@@ -73,10 +94,17 @@ fn copied_text(pasteboard: &NSPasteboard) -> Option<String> {
 
 fn record(text: String) {
     let result = update(|entries| {
+        if entries.iter().any(|entry| entry.pinned && entry.text == text) {
+            return;
+        }
         entries.retain(|entry| entry.text != text);
         let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
-        entries.insert(0, Entry { text, at });
-        entries.truncate(LIMIT);
+        entries.insert(0, Entry { text, at, pinned: false });
+        let mut unpinned = 0;
+        entries.retain(|entry| {
+            unpinned += usize::from(!entry.pinned);
+            entry.pinned || unpinned <= LIMIT
+        });
     });
     if let Err(error) = result {
         eprintln!("1search: could not save the clipboard history: {error}");
@@ -103,6 +131,18 @@ fn save(entries: &[Entry]) -> std::io::Result<()> {
     let path = path();
     std::fs::create_dir_all(path.parent().unwrap())?;
     std::fs::write(path, serde_json::to_vec(entries)?)
+}
+
+/// `clipboard_history` in the config file, true unless it says false.
+fn enabled() -> bool {
+    let config = std::env::var_os("NATIVECAST_CONFIG_FILE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search/config.json"));
+    std::fs::read(config)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|config| config.get("clipboard_history")?.as_bool())
+        .unwrap_or(true)
 }
 
 fn path() -> PathBuf {

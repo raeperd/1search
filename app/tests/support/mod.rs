@@ -86,6 +86,13 @@ impl Launcher {
         Self::launch(&[], bundled, None, |_| {})
     }
 
+    /// Starts the way a user gets the app: every extension in the repo's `app/extensions` loaded.
+    pub fn start_with_every_bundled() -> Self {
+        Self::launch(&[], &[], None, |command| {
+            command.env("NATIVECAST_BUILTIN_DIR", Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions"));
+        })
+    }
+
     /// `configure` runs last on the app's command, so it can change the environment set here.
     pub fn start_with(opened: &[&str], configure: impl FnOnce(&mut Command)) -> Self {
         Self::launch(opened, &[], None, configure)

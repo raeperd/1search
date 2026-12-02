@@ -27,7 +27,7 @@ pub struct Config {
     /// App names shown first, in this order, on an empty search.
     pub favorites: Vec<String>,
     /// Global shortcuts that open the launcher with a search typed, from accelerator to text.
-    pub hotkeys: BTreeMap<String, String>,
+    pub hotkeys: BTreeMap<String, Hotkey>,
     /// How big the launcher window and its text are.
     pub size: Size,
     /// Reopening within this many seconds of closing keeps the last search; 0 always starts empty.
@@ -69,6 +69,15 @@ pub enum Theme {
     Dark,
     Light,
     System,
+}
+
+/// What a global shortcut in `hotkeys` does: `"clip "` shows the launcher with that search,
+/// `{ "run": "left half" }` runs that search's top row without showing it.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Hotkey {
+    Search(String),
+    Run { run: String },
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]

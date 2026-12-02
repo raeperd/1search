@@ -11,7 +11,7 @@ const QUICKLINKS: &str = r#"{ "quicklinks": [
 ] }"#;
 
 #[test]
-fn a_name_match_lists_the_quicklink() {
+fn a_word_of_the_name_lists_the_quicklink() {
     assert_eq!(rows("docs")[0], ("Rust docs".into(), "https://doc.rust-lang.org/std".into()));
 }
 

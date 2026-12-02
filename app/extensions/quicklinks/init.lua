@@ -53,16 +53,17 @@ return {
     local by_name, by_word, fallbacks = {}, {}, {}
     for _, quicklink in ipairs(quicklinks) do
       local name, link = quicklink.name, quicklink.link
-      local key = name:lower()
-      local rest = has_argument(link) and lower:sub(1, #key + 1) == key .. " " and q:sub(#key + 2) or nil
-      if rest then
-        table.insert(by_name, row(name, link, rest))
+      local key, takes_argument = name:lower(), has_argument(link)
+      -- The defaults are only offered as fallbacks.
+      if not text then
+      elseif takes_argument and lower:sub(1, #key + 1) == key .. " " then
+        table.insert(by_name, row(name, link, q:sub(#key + 2)))
       elseif key:sub(1, #lower) == lower then
         table.insert(by_name, row(name, link, ""))
       elseif (" " .. key):find(" " .. lower, 1, true) then
         table.insert(by_word, row(name, link, ""))
       end
-      if has_argument(link) then
+      if takes_argument then
         table.insert(fallbacks, row(string.format('Search %s for "%s"', name, q), link, q))
       end
     end

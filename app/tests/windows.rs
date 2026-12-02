@@ -13,7 +13,7 @@ use support::*;
 type Frame = (i64, i64, i64, i64);
 
 #[test]
-fn commands_are_listed_by_name_and_word_prefix() {
+fn commands_are_ranked_by_how_well_their_name_matches() {
     let mut launcher = Launcher::start();
     launcher.install_bundled("windows");
     let mut listed = |query: &str| -> Vec<String> {
@@ -25,6 +25,7 @@ fn commands_are_listed_by_name_and_word_prefix() {
             .collect()
     };
     assert_eq!(listed("half"), ["Left Half", "Right Half", "Top Half", "Bottom Half", "Center Half"]);
+    assert_eq!(listed("full screen"), ["Maximize", "Toggle Fullscreen"]);
     assert_eq!(listed("two thirds"), ["First Two Thirds", "Last Two Thirds", "Center Two Thirds"]);
     // Name start, then a word of the name, then a search word; at most 6.
     assert_eq!(

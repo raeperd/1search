@@ -12,7 +12,8 @@ the window's current frame to the new frame.
 
 Two or more characters are scored with `onesearch.match` against the name and the command's
 search words, as applications are ([ranking.md](ranking.md)): the whole name, then the start of
-the name, then the start of a word in it, then a search word. The best 6 are listed; equal scores
+the name, then the start of a word in it, then a search word or phrase, then the text anywhere in
+the name. The best 6 are listed; equal scores
 keep the table's order. `half` lists the four halves and Center Half; `right` lists Right Half
 first.
 
@@ -27,7 +28,7 @@ first.
 | Sizing   | Maximize, Almost Maximize, Maximize Height, Maximize Width, Reasonable Size, Center, Center Half, Center Two Thirds, Make Larger, Make Smaller |
 | Moving   | Move Left, Move Right, Move Up, Move Down, Move to Left Edge, Move to Right Edge, Move to Top Edge, Move to Bottom Edge |
 | Displays | Move to Next Display, Move to Previous Display |
-| Fullscreen | Toggle Fullscreen |
+| Full screen | Toggle Fullscreen |
 | Undo     | Restore Window |
 
 ## Sizes

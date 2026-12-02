@@ -1,5 +1,6 @@
 -- Window commands: move and resize the frontmost app's focused window on the display it is on.
--- Each layout takes the display's usable area `s` and the window `f` (frame and app) and returns the new frame.
+-- Each layout takes the display's usable area `s` and the window `f` (frame and app) and returns the
+-- new frame, or nil to leave the window where it is.
 
 local floor = math.floor
 
@@ -52,15 +53,6 @@ local function other_display(s, f, step)
   return { x = t.x + floor((f.x - s.x) * sx), y = t.y + floor((f.y - s.y) * sy), w = floor(f.w * sx), h = floor(f.h * sy) }
 end
 
-local function fullscreen()
-  for _, item in ipairs(onesearch.menu.items()) do
-    if item.path:match(" > Enter Full Screen$") or item.path:match(" > Exit Full Screen$") then
-      onesearch.menu.press(item.id)
-      return
-    end
-  end
-end
-
 local commands = {
   { "Left Half", "", function(s) return columns(s, 0, 1 / 2) end },
   { "Right Half", "", function(s) return columns(s, 1 / 2, 1) end },
@@ -101,8 +93,19 @@ local commands = {
   { "Move to Bottom Edge", "", function(s, f) return nudge(s, f, 0, s.y + s.h - f.y - f.h) end },
   { "Move to Next Display", "screen monitor", function(s, f) return other_display(s, f, 1) end },
   { "Move to Previous Display", "screen monitor", function(s, f) return other_display(s, f, -1) end },
-  -- Presses the app's own Enter/Exit Full Screen menu item; it leaves the Restore point alone.
-  { "Toggle Fullscreen", "full screen", fullscreen },
+  -- Presses the app's own Enter/Exit Full Screen menu item and returns no frame, so the Restore
+  -- point stays.
+  {
+    "Toggle Fullscreen", "full screen",
+    function()
+      for _, item in ipairs(onesearch.menu.items()) do
+        if item.path:match(" > Enter Full Screen$") or item.path:match(" > Exit Full Screen$") then
+          onesearch.menu.press(item.id)
+          return
+        end
+      end
+    end,
+  },
   {
     "Restore Window", "undo",
     function(_, f)
@@ -120,11 +123,11 @@ local function apply(layout)
   end
 end
 
--- Each command's search words as a list, for onesearch.match.
+-- Each command's search words from every word on, so a phrase such as "full screen" matches as typed.
 local words = {}
 for i, command in ipairs(commands) do
   words[i] = {}
-  for word in command[2]:gmatch("%S+") do words[i][#words[i] + 1] = word end
+  for start in command[2]:gmatch("()%S+") do words[i][#words[i] + 1] = command[2]:sub(start) end
 end
 
 return {
@@ -132,19 +135,16 @@ return {
     local text = q:match("^%s*(.-)%s*$")
     if #text < 2 then return {} end
     -- The best 6; equal scores keep the table's order.
-    local found = {}
+    local rows = {}
     for i, command in ipairs(commands) do
       local score = onesearch.match(text, command[1], words[i])
-      if score then found[#found + 1] = { score = score, order = i, command = command } end
+      if score then
+        rows[#rows + 1] = {
+          title = command[1], subtitle = "Window", score = score, order = i, run = function() apply(command[3]) end,
+        }
+      end
     end
-    table.sort(found, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-    local results = {}
-    for i = 1, math.min(6, #found) do
-      local command = found[i].command
-      results[i] = {
-        title = command[1], subtitle = "Window", score = found[i].score, run = function() apply(command[3]) end,
-      }
-    end
-    return results
+    table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
+    return { table.unpack(rows, 1, math.min(#rows, 6)) }
   end,
 }

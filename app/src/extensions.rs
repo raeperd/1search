@@ -751,6 +751,20 @@ fn install_api(
             Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default()).filter(|score| *score > 20))
         })?,
     )?;
+    // `onesearch.best(rows, n)`: the `n` rows the list would put first, for an extension that lists only
+    // its best few. `rows` are any tables with a `score`, so matches can be ranked before their rows are built.
+    api.set(
+        "best",
+        lua.create_function(|_, (rows, n): (Vec<Table>, usize)| {
+            let mut scored = rows
+                .into_iter()
+                .map(|row| Ok((row.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE), row)))
+                .collect::<mlua::Result<Vec<_>>>()?;
+            // A stable sort, so equal scores keep the order they came in, as they do in the list.
+            scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+            Ok(scored.into_iter().take(n).map(|(_, row)| row).collect::<Vec<_>>())
+        })?,
+    )?;
     lua.globals().set("onesearch", api)
 }
 

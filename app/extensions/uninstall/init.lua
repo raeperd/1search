@@ -146,15 +146,14 @@ return {
     local apps = installed()
     -- The best 8; equal scores keep the apps' order.
     local found = {}
-    for i, app in ipairs(apps) do
+    for _, app in ipairs(apps) do
       local score = onesearch.match(q, app.name)
       if score then
-        found[#found + 1] = { app = app, score = score, order = i }
+        found[#found + 1] = { app = app, score = score }
       end
     end
-    table.sort(found, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
     local rows = {}
-    for _, match in ipairs(found) do
+    for _, match in ipairs(onesearch.best(found, #found)) do
       if #rows == 8 then
         break
       end

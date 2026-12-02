@@ -205,15 +205,14 @@ return {
     end
     -- The best 6; equal scores keep the table's order.
     local rows = {}
-    for i, command in ipairs(list) do
+    for _, command in ipairs(list) do
       local score = onesearch.match(text, command[1], command.words)
       if score then
         rows[#rows + 1] = {
-          title = command[1], subtitle = "Window", score = score, order = i, run = function() apply(command[1], command[3]) end,
+          title = command[1], subtitle = "Window", score = score, run = function() apply(command[1], command[3]) end,
         }
       end
     end
-    table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-    return { table.unpack(rows, 1, math.min(#rows, 6)) }
+    return onesearch.best(rows, 6)
   end,
 }

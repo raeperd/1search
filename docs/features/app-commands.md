@@ -6,7 +6,7 @@ that starts with it. Case is ignored. Enter runs the command.
 
 | Command                | What it does                                                                     |
 | ---------------------- | -------------------------------------------------------------------------------- |
-| Open Config File       | Opens `~/.1search/config.json` in the default text editor, creating it as `{}`.  |
+| Open Config File       | Opens the config file in the default text editor, creating it as `{}`.         |
 | Open Extensions Folder | Opens `~/.1search/extensions` in Finder.                                         |
 | Open Data Folder       | Opens `~/.1search` in Finder.                                                    |
 | Export Backup          | Zips `~/.1search` to `1search-backup-<yyyy-mm-dd-HHMM>.zip` and shows it.        |

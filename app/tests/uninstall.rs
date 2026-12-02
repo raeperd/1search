@@ -32,7 +32,7 @@ fn the_fake_app_is_listed_with_its_leftovers() {
     launcher.type_text("uninstall Fake");
     let rows = launcher.listed("Uninstall Fake").rows;
     let row = rows.iter().find(|row| row.title == "Uninstall Fake").unwrap();
-    assert!(row.subtitle.starts_with("4 leftover items, "), "{row:?}");
+    assert_eq!(row.subtitle, "4 leftover items", "{row:?}");
 }
 
 #[test]

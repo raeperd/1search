@@ -3,8 +3,9 @@ local home = os.getenv("HOME")
 local home_pattern = "^" .. home:gsub("%p", "%%%0")
 
 local function find(text, limit, ctx)
-  local out = onesearch.exec("mdfind", { "-name", text, "-onlyin", home })
-  if ctx.cancelled() then
+  local out, status = onesearch.exec("mdfind", { "-name", text, "-onlyin", home })
+  -- Text Spotlight cannot parse, such as `> echo hi`, fails with a message instead of paths.
+  if ctx.cancelled() or status ~= 0 then
     return {}
   end
   local found = {}

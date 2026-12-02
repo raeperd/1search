@@ -86,16 +86,6 @@ local function claims(app, apps, folder, entry)
   return true
 end
 
-local function size(kilobytes)
-  local bytes = kilobytes * 1024
-  if bytes >= 1e9 then
-    return string.format("%.1f GB", bytes / 1e9)
-  elseif bytes >= 1e6 then
-    return string.format("%.1f MB", bytes / 1e6)
-  end
-  return string.format("%d KB", math.ceil(bytes / 1000))
-end
-
 local function row(app, apps, library)
   local found = {}
   for _, folder in ipairs(FOLDERS) do
@@ -105,16 +95,11 @@ local function row(app, apps, library)
       end
     end
   end
-  local kilobytes = 0
-  if #found > 0 then
-    for count in onesearch.exec("/usr/bin/du", { "-sk", table.unpack(found) }):gmatch("(%d+)\t[^\n]*") do
-      kilobytes = kilobytes + tonumber(count)
-    end
-  end
+  -- No sizes: `du` over a large container can take longer than the whole search may.
   local items = string.format("%d leftover item%s", #found, #found == 1 and "" or "s")
   return {
     title = "Uninstall " .. app.name,
-    subtitle = items .. ", " .. size(kilobytes),
+    subtitle = items,
     run = function()
       local paths = table.concat(found, "\n")
       if not onesearch.confirm(string.format("Move %s and %s to the Trash?\n\n%s\n%s", app.name, items, paths, app.path)) then

@@ -179,7 +179,7 @@ fn a_running_app_offers_quit_restart_and_force_quit_and_quit_ends_it() {
     }
     let mut launcher = Launcher::start();
     launcher.type_text("calcu");
-    let always = ["Show in Finder", "Copy Path", "Copy Bundle Identifier"];
+    let always = ["Show in Finder", "Copy Path", "Copy Bundle Identifier", "Add to Favorites", "Hide from Search"];
     assert_eq!(launcher.results("calcu").rows[0].actions, always);
 
     Command::new("open").arg("/System/Applications/Calculator.app").status().unwrap();
@@ -188,7 +188,16 @@ fn a_running_app_offers_quit_restart_and_force_quit_and_quit_ends_it() {
         thread::sleep(Duration::from_millis(100));
     }
     // The launcher learns of the new app on its next run loop turn, so search until it does.
-    let while_running = ["Show in Finder", "Copy Path", "Copy Bundle Identifier", "Quit", "Restart", "Force Quit"];
+    let while_running = [
+        "Show in Finder",
+        "Copy Path",
+        "Copy Bundle Identifier",
+        "Quit",
+        "Restart",
+        "Force Quit",
+        "Add to Favorites",
+        "Hide from Search",
+    ];
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut actions = Vec::new();
     for query in ["calc", "calcu"].into_iter().cycle() {
@@ -212,4 +221,65 @@ fn a_running_app_offers_quit_restart_and_force_quit_and_quit_ends_it() {
     assert!(quit, "Quit did not end Calculator");
     launcher.type_text("calcu");
     assert_eq!(launcher.results("calcu").rows[0].actions, always);
+}
+
+#[test]
+fn favorites_are_added_moved_and_removed_from_the_action_menu() {
+    let mut launcher = start_with_opened_and_config(&[], r#"{ "theme": "dark", "favorites": ["Activity Monitor"] }"#);
+    for (action, favorites) in [
+        ("Add to Favorites", ["Activity Monitor", "Calculator"].as_slice()),
+        ("Move Favorite Up", &["Calculator", "Activity Monitor"]),
+        ("Move Favorite Down", &["Activity Monitor", "Calculator"]),
+        ("Remove from Favorites", &["Activity Monitor"]),
+    ] {
+        act_on(&mut launcher, "calcu", action);
+        let config = wait_for_config(&launcher, |config| config["favorites"] == serde_json::json!(favorites));
+        assert_eq!(config["theme"], "dark", "other fields stay");
+        launcher.type_text("x");
+        launcher.results("x");
+        launcher.type_text("");
+        assert_eq!(launcher.results("").titles(), favorites, "after {action}");
+    }
+}
+
+#[test]
+fn hide_from_search_removes_the_app_from_results() {
+    let mut launcher = start_with_opened_and_config(&[], "{}");
+    act_on(&mut launcher, "calcu", "Hide from Search");
+    wait_for_config(&launcher, |config| config["hidden"] == serde_json::json!(["Calculator"]));
+    launcher.type_text("cal");
+    assert_eq!(launcher.results("cal").titles(), ["Calendar"]);
+}
+
+#[test]
+fn reset_ranking_forgets_the_app_and_shows_only_after_learning() {
+    let mut launcher = Launcher::start_with_opened(&["Calculator.app"]);
+    act_on(&mut launcher, "calcu", "Reset Ranking");
+    let usage = launcher.home.join("usage.json");
+    launcher.wait_for("the usage to be reset", |_| std::fs::read_to_string(&usage).is_ok_and(|u| u == "{}"));
+    launcher.type_text("");
+    assert!(launcher.results("").titles().is_empty());
+    launcher.type_text("calcu");
+    assert!(!launcher.results("calcu").rows[0].actions.contains(&"Reset Ranking".to_string()));
+}
+
+/// Searches `query` and runs the named action on the first row through `action <n>`.
+fn act_on(launcher: &mut Launcher, query: &str, action: &str) {
+    launcher.type_text(query);
+    let actions = launcher.results(query).rows.swap_remove(0).actions;
+    let at = actions.iter().position(|title| title == action).unwrap_or_else(|| panic!("no {action}: {actions:?}"));
+    launcher.send(&format!("action {}", at + 1));
+}
+
+fn wait_for_config(launcher: &Launcher, check: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+    let file = launcher.home.join("config.json");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let config = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(config) = config.filter(|config| check(config)) {
+            return config;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for the config");
+        thread::sleep(Duration::from_millis(50));
+    }
 }

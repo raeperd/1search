@@ -57,6 +57,25 @@ pub fn current() -> Arc<Config> {
     CURRENT.read().unwrap().clone()
 }
 
+/// Sets one field in the config file and applies it at once, without waiting for the watcher. The other fields stay as they
+/// were, in their order; only the layout is redone, as two-space indented JSON.
+pub fn set(field: &str, value: impl serde::Serialize) {
+    let path = path();
+    // A file that exists but does not parse is left alone rather than replaced by one field.
+    let mut file: serde_json::Map<String, serde_json::Value> = match std::fs::read(&path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(file) => file,
+            Err(_) => return,
+        },
+        Err(_) => serde_json::Map::new(),
+    };
+    file.insert(field.to_string(), serde_json::to_value(value).unwrap());
+    // Applied before it is saved, so whoever sees the file change sees the setting too.
+    *CURRENT.write().unwrap() = Arc::new(serde_json::from_value(file.clone().into()).unwrap_or_default());
+    _ = std::fs::create_dir_all(path.parent().unwrap());
+    _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
+}
+
 /// Calls `changed` once at start, then reloads on every change to the file and calls it
 /// again. Watches the folder, since editors often save by replacing the file.
 pub fn watch(changed: impl Fn() + Send + 'static) {

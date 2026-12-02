@@ -239,6 +239,25 @@ if score then
 end
 ```
 
+### onesearch.search(text)
+
+Replaces the launcher's search text with `text` and runs that search, keeping the launcher open.
+Call it from a row's `run` or an action's `run`; the launcher shows again after Enter hid it.
+
+```lua
+return { { title = "Search Files for " .. q, run = function() onesearch.search("file " .. q) end } }
+```
+
+### onesearch.extensions()
+
+The names of the loaded extensions, as folder or file names: `{ "calculator", "stock.lua" }`. An
+extension turned off with the config's `disabled` list is not among them.
+
+```lua
+local loaded = {}
+for _, name in ipairs(onesearch.extensions()) do loaded[name] = true end
+```
+
 ### onesearch.confirm(message)
 
 Shows a dialog and returns true when the user clicks OK. Use it before something that cannot be

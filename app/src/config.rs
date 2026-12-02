@@ -2,7 +2,8 @@
 // Loaded once into a shared value and loaded again whenever the file changes. Any module
 // reads it with `config::current()`; to add a setting, add a field to `Config` with its
 // default in `Default` and read it there. A missing file, a missing field or a file
-// that does not parse all mean the defaults.
+// that does not parse all mean the defaults. Extensions own keys `Config` does not name;
+// they read the file as written through `raw()`, which `onesearch.config` shows them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -112,26 +113,33 @@ impl Size {
 }
 
 pub fn current() -> Arc<Config> {
-    CURRENT.read().unwrap().clone()
+    CURRENT.read().unwrap().0.clone()
 }
+
+/// The file as written, with the keys `Config` does not name; empty when it is missing or not a JSON object.
+pub fn raw() -> Arc<Raw> {
+    CURRENT.read().unwrap().1.clone()
+}
+
+pub type Raw = serde_json::Map<String, serde_json::Value>;
 
 /// Sets one field in the config file and applies it at once, without waiting for the watcher. The other fields stay as they
 /// were, in their order; only the layout is redone, as two-space indented JSON.
 pub fn set(field: &str, value: impl serde::Serialize) {
     let path = path();
     // A file that exists but does not parse is left alone rather than replaced by one field.
-    let mut file: serde_json::Map<String, serde_json::Value> = match std::fs::read(&path) {
+    let mut file: Raw = match std::fs::read(&path) {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
             Ok(file) => file,
             Err(_) => return,
         },
-        Err(_) => serde_json::Map::new(),
+        Err(_) => Raw::new(),
     };
     file.insert(field.to_string(), serde_json::to_value(value).unwrap());
     // A value of the wrong type is refused, rather than saved as a file that would read as the defaults.
     let Ok(config) = serde_json::from_value(file.clone().into()) else { return };
     // Applied before it is saved, so whoever sees the file change sees the setting too.
-    *CURRENT.write().unwrap() = Arc::new(config);
+    *CURRENT.write().unwrap() = (Arc::new(config), Arc::new(file.clone()));
     _ = std::fs::create_dir_all(path.parent().unwrap());
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }
@@ -161,7 +169,7 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
                 touched |= touches(event);
             }
             if touched {
-                *CURRENT.write().unwrap() = Arc::new(load());
+                *CURRENT.write().unwrap() = load();
                 changed();
             }
         }
@@ -185,10 +193,13 @@ pub fn create() -> bool {
     true
 }
 
-static CURRENT: LazyLock<RwLock<Arc<Config>>> = LazyLock::new(|| RwLock::new(Arc::new(load())));
+static CURRENT: LazyLock<RwLock<(Arc<Config>, Arc<Raw>)>> = LazyLock::new(|| RwLock::new(load()));
 
-fn load() -> Config {
-    std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+fn load() -> (Arc<Config>, Arc<Raw>) {
+    let raw: Raw = std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    // A field of the wrong type means the defaults for `Config`; extensions still read their own keys.
+    let config = serde_json::from_value(raw.clone().into()).unwrap_or_default();
+    (Arc::new(config), Arc::new(raw))
 }
 
 pub fn path() -> PathBuf {

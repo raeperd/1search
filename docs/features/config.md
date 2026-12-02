@@ -32,7 +32,8 @@ The launcher reads these fields:
 | `drag_to_move` | `false`     | `true` lets you drag the launcher by its search bar, around the field. It then opens where you left it, kept in `position.json` next to the config file, until no display shows that spot; then it is forgotten and the launcher opens centred again. |
 | `clipboard_history` | `true` | `false` stops recording copies; see [Clipboard history](clipboard.md). |
 
-The bundled extensions read these keys from `~/.1search/config.json` on use:
+The bundled extensions read these keys from the same file, each time they use one, through
+[`onesearch.config`](extension-api.md#onesearchconfig):
 
 | Key | Default | Read by |
 | --- | --- | --- |
@@ -95,3 +96,7 @@ with `config::current().field`. `config::current()` always returns the latest
 loaded file, so a value read at the time it is used follows edits to the file.
 A module that must act when the file changes, rather than read it on use, goes
 through `config::watch`.
+
+A setting that only an extension reads needs no field: the extension reads its key with
+`onesearch.config.<key>` and supplies its own default. `config::raw()` is the file as written,
+which that table shows.

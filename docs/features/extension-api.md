@@ -233,6 +233,18 @@ The 1search data folder: `~/.1search`, or the folder named by `NATIVECAST_DATA_D
 local links = onesearch.fs.read(onesearch.dir .. "/quicklinks.json")
 ```
 
+### onesearch.config
+
+The [config file](config.md) as 1search last loaded it: `onesearch.config.<key>` is that key's
+value now, or nil when the file does not have it. 1search finds the file, loads it again when it
+changes, and treats a missing file or one that is not valid JSON as an empty one, so an
+extension only supplies the default for its own key. Values come as `onesearch.json.decode`
+gives them. The table is read-only: setting a key raises an error.
+
+```lua
+local tone = onesearch.config.skin_tone or "medium"
+```
+
 ### onesearch.fs.read(path), fs.list(dir, order), fs.write(path, text), fs.append(path, text)
 
 A leading `~` is the home folder. `read` returns the text, or nil when the file is missing.

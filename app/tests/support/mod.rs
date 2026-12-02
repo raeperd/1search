@@ -54,6 +54,8 @@ pub struct Snapshot {
     pub position: Option<[f32; 2]>,
     /// Where each heading (`heading-<section>`) and row (`row-<index>`) was last laid out: x, y, width, height.
     pub layout: std::collections::HashMap<String, [f32; 4]>,
+    /// The config file as the app last loaded it; empty when it is missing or does not parse.
+    pub config: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Deserialize, Debug, PartialEq)]
@@ -196,11 +198,13 @@ impl Launcher {
         launcher
     }
 
-    /// Replaces the config file in one step, as an editor saving it would.
+    /// Replaces the config file in one step, as an editor saving it would, and returns once the app has loaded it.
     pub fn write_config(&mut self, config: &str) {
         let staged = self.home.join("config.json.new");
         std::fs::write(&staged, config).unwrap();
         std::fs::rename(staged, self.home.join("config.json")).unwrap();
+        let written: serde_json::Map<String, serde_json::Value> = serde_json::from_str(config).unwrap_or_default();
+        self.wait_for("the config to load", |s| s.config == written);
     }
 
     /// Where `onesearch.store` keeps each extension's JSON file; `onesearch.dir` is `home`.

@@ -126,6 +126,7 @@ impl Launcher {
             .env("NATIVECAST_CONTROL", "1")
             .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
             .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))
+            .env("NATIVECAST_DATA_DIR", &home)
             .env("NATIVECAST_APP_DIRS", home.join("apps"))
             .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
             .stdin(Stdio::piped())
@@ -145,6 +146,11 @@ impl Launcher {
         let staged = self.home.join("config.json.new");
         std::fs::write(&staged, config).unwrap();
         std::fs::rename(staged, self.home.join("config.json")).unwrap();
+    }
+
+    /// Where `onesearch.store` keeps each extension's JSON file; `onesearch.dir` is `home`.
+    pub fn data(&self) -> PathBuf {
+        self.home.join("data")
     }
 
     pub fn extensions(&self) -> PathBuf {

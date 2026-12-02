@@ -77,7 +77,7 @@ return {
 | ---------- | ------------------------------------------------------------------- |
 | `title`    | Required.                                                           |
 | `subtitle` | The smaller second line.                                            |
-| `icon`     | An image file, relative to the extension's folder.                  |
+| `icon`     | An image file, relative to the extension's folder. Without it, the folder's `icon.svg`, when there is one. |
 | `run`      | A function Enter calls.                                             |
 | `url`      | A URL Enter opens.                                                  |
 | `copy`     | Text Enter copies.                                                  |

@@ -747,7 +747,11 @@ fn parse_items(
                 action: parse_action(&item, &title, seq, callbacks)?,
                 actions,
                 title,
-                icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),
+                // A row without its own icon gets the extension's `icon.svg`, when it has one.
+                icon: icon
+                    .map(|icon| dir.join(icon))
+                    .or_else(|| Some(dir.join("icon.svg")).filter(|path| path.is_file()))
+                    .map(|path| path.to_string_lossy().into_owned()),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
                 fallback,
                 section: item.get("section")?,

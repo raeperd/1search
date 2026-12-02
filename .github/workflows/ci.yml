@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
 
+# A newer push to a pull request cancels its older run; a started run on main always finishes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Builds and lints only: the e2e suite opens windows and needs a desktop session.
   build:

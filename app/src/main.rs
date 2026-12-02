@@ -29,7 +29,7 @@ use rune::{
 };
 
 use config::{Hotkey, Theme, WindowMode};
-use extensions::{Action, Engine, Row};
+use extensions::{Action, Engine, Icon, Row};
 use placement::Placement;
 use results::{Change, Entry, Results};
 
@@ -344,14 +344,14 @@ impl Launcher {
             Change::Row(index) => {
                 let row = &self.results.rows()[index];
                 if let Some(images) = &self.images {
-                    match (&row.icon, &row.action) {
-                        (Some(file), _) => {
+                    match &row.icon {
+                        Some(Icon::File(file)) => {
                             _ = self.icons.entry(file.clone()).or_insert_with(|| images.file(file, ICON, 2.))
                         }
-                        (None, Action::Open(path)) => {
+                        Some(Icon::App(path)) => {
                             _ = self.icons.entry(path.clone()).or_insert_with(|| images.app_icon(path, ICON))
                         }
-                        (None, _) => {}
+                        None => {}
                     }
                 }
             }
@@ -573,18 +573,14 @@ impl Launcher {
                     _ = std::process::Command::new("open").arg(url).spawn();
                 }
             }
-            Action::Open(path) => self.engine.open(path.clone()),
+            Action::App(verb, path) => self.engine.run_app(*verb, path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
             Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
         }
     }
 
     fn icon<'a>(&'a self, row: &'a Row) -> Option<(&'a str, &'a Image)> {
-        let path = match (&row.icon, &row.action) {
-            (Some(file), _) => file,
-            (None, Action::Open(path)) => path,
-            (None, _) => return None,
-        };
+        let (Icon::File(path) | Icon::App(path)) = row.icon.as_ref()?;
         self.icons.get(path).map(|image| (path.as_str(), image))
     }
 
@@ -642,7 +638,7 @@ impl Launcher {
                         // An extension's icon counts as soon as it is named; an application's once it is drawn.
                         let icon = self
                             .icon(row)
-                            .filter(|(_, image)| row.icon.is_some() || image.size().is_some())
+                            .filter(|(_, image)| matches!(row.icon, Some(Icon::File(_))) || image.size().is_some())
                             .map(|(path, _)| path);
                         let actions: Vec<_> = row.actions.iter().map(|action| &action.title).collect();
                         serde_json::json!({ "source": row.source, "title": row.title, "subtitle": row.subtitle, "icon": icon, "actions": actions, "score": row.score, "section": row.section })

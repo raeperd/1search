@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::config::{self, Config};
-use crate::extensions::{Action, RowAction};
+use crate::extensions::{Action, Icon, Row, RowAction};
 
 const MAX_RESULTS: usize = 8;
 // Three recent opens lift a mid-word match over an unused prefix match.
@@ -24,13 +24,13 @@ const PICK_BONUS_PER_OPEN: f64 = 25.;
 const PICK_BONUS_MAX: f64 = 50.;
 const HALF_LIFE_MS: f64 = 10. * 24. * 60. * 60. * 1000.;
 
-pub struct App {
-    pub name: String,
-    pub path: String,
+struct App {
+    name: String,
+    path: String,
     /// The alias the config gives this app's name.
     alias: Option<String>,
     /// How well the latest search matched, with the usage bonus; 0 for a suggestion.
-    pub score: f64,
+    score: f64,
     bundle: Bundle,
     /// Whether the config lists the app among its favorites.
     favorite: bool,
@@ -46,41 +46,56 @@ pub struct App {
 impl App {
     /// Show in Finder, Copy Path, Copy Bundle Identifier; Quit, Restart and Force Quit while it runs;
     /// then the favorite actions, Hide from Search, and Reset Ranking once something was learned.
-    /// Actions that only `Apps::open` can do are encoded as `<verb>:<path>` in an `Action::Open`.
-    pub fn actions(&self) -> Vec<RowAction> {
+    fn actions(&self) -> Vec<RowAction> {
         let action = |title: &str, action| RowAction { title: title.to_string(), action };
-        let mut actions = vec![
-            action("Show in Finder", Action::Open(format!("reveal:{}", self.path))),
-            action("Copy Path", Action::Copy(self.path.clone())),
-        ];
+        let run = |verb| Action::App(verb, self.path.clone());
+        let mut actions =
+            vec![action("Show in Finder", run(Verb::Reveal)), action("Copy Path", Action::Copy(self.path.clone()))];
         if let Some(id) = &self.bundle.id {
             actions.push(action("Copy Bundle Identifier", Action::Copy(id.clone())));
         }
         if running_app(&self.path).is_some() {
-            for (title, verb) in [("Quit", "quit"), ("Restart", "restart"), ("Force Quit", "force-quit")] {
-                actions.push(action(title, Action::Open(format!("{verb}:{}", self.path))));
+            for (title, verb) in [("Quit", Verb::Quit), ("Restart", Verb::Restart), ("Force Quit", Verb::ForceQuit)] {
+                actions.push(action(title, run(verb)));
             }
         }
-        let more: &[(&str, &str)] = match self.favorite {
-            false => &[("Add to Favorites", "favorite")],
+        let more: &[(&str, Verb)] = match self.favorite {
+            false => &[("Add to Favorites", Verb::Favorite)],
             true => &[
-                ("Remove from Favorites", "unfavorite"),
-                ("Move Favorite Up", "favorite-up"),
-                ("Move Favorite Down", "favorite-down"),
+                ("Remove from Favorites", Verb::Unfavorite),
+                ("Move Favorite Up", Verb::FavoriteUp),
+                ("Move Favorite Down", Verb::FavoriteDown),
             ],
         };
-        let reset: &[(&str, &str)] = if self.learned { &[("Reset Ranking", "reset")] } else { &[] };
-        for (title, verb) in more.iter().chain(&[("Hide from Search", "hide")]).chain(reset) {
-            actions.push(action(title, Action::Open(format!("{verb}:{}", self.path))));
+        let reset: &[(&str, Verb)] = if self.learned { &[("Reset Ranking", Verb::Reset)] } else { &[] };
+        for (title, verb) in more.iter().chain(&[("Hide from Search", Verb::Hide)]).chain(reset) {
+            actions.push(action(title, run(*verb)));
         }
         actions
     }
 
     /// The path, after the alias when there is one and the version when another copy has the same name.
-    pub fn subtitle(&self) -> String {
+    fn subtitle(&self) -> String {
         let version = self.bundle.version.as_ref().filter(|_| self.duplicate);
         self.alias.iter().chain(version).chain([&self.path]).map(String::as_str).collect::<Vec<_>>().join(" · ")
     }
+}
+
+/// What an `Action::App` has `Apps::run` do with its app.
+#[derive(Clone, Copy)]
+pub enum Verb {
+    /// Opens the app and counts the open.
+    Open,
+    Reveal,
+    Quit,
+    Restart,
+    ForceQuit,
+    Favorite,
+    Unfavorite,
+    FavoriteUp,
+    FavoriteDown,
+    Hide,
+    Reset,
 }
 
 /// What an app's `Info.plist` says about it, as of the bundle's modification time.
@@ -153,14 +168,36 @@ impl Apps {
         }
     }
 
+    /// The rows for `text`: its best matches, or with no text the favorites and the suggestions.
     /// `seq` orders searches, whose threads may finish out of order.
-    pub fn search(&self, seq: u64, query: &str) -> Vec<App> {
+    pub fn search(&self, seq: u64, text: &str) -> Vec<Row> {
         let mut state = self.state.lock().unwrap();
+        let config = config::current();
+        let apps = if text.is_empty() { self.suggested(&config, &state) } else { self.matched(&config, &state, text) };
+        if seq >= state.seq {
+            (state.query, state.seq) = (text.to_lowercase(), seq);
+        }
+        apps.into_iter()
+            .map(|app| Row {
+                section: Some(if app.favorite { "Favorites" } else { "Suggestions" }.to_string()),
+                source: "apps".to_string(),
+                subtitle: app.subtitle(),
+                action: Action::App(Verb::Open, app.path.clone()),
+                actions: app.actions(),
+                icon: Some(Icon::App(app.path)),
+                title: app.name,
+                score: app.score,
+                fallback: false,
+            })
+            .collect()
+    }
+
+    fn matched(&self, config: &Config, state: &State, query: &str) -> Vec<App> {
         let needle = query.to_lowercase();
         let picked: Vec<&HashMap<String, Usage>> =
             state.picks.iter().filter(|(text, _)| text.starts_with(&needle)).map(|(_, picks)| picks).collect();
         let mut ranked: Vec<(f64, App)> = self
-            .list(&config::current(), &state)
+            .list(config, state)
             .into_iter()
             .filter_map(|app| {
                 let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
@@ -172,21 +209,13 @@ impl Apps {
         ranked.sort_by(|(a_score, a), (b_score, b)| {
             b_score.total_cmp(a_score).then(a.name.len().cmp(&b.name.len())).then(a.name.cmp(&b.name))
         });
-        if seq >= state.seq {
-            (state.query, state.seq) = (needle, seq);
-        }
         ranked.into_iter().take(MAX_RESULTS).map(|(score, app)| App { score, ..app }).collect()
     }
 
-    pub fn suggested(&self, seq: u64) -> Vec<App> {
-        let mut state = self.state.lock().unwrap();
-        if seq >= state.seq {
-            (state.query, state.seq) = (String::new(), seq);
-        }
-        let config = config::current();
+    fn suggested(&self, config: &Config, state: &State) -> Vec<App> {
         let favorites = &config.favorites;
         let (mut favored, rest): (Vec<App>, Vec<App>) = self
-            .list(&config, &state)
+            .list(config, state)
             .into_iter()
             .filter(|app| app.favorite || state.usage.contains_key(&app.path) || app.new)
             .partition(|app| app.favorite);
@@ -202,13 +231,16 @@ impl Apps {
         favored
     }
 
-    /// Opens the app at `target` and counts the open, or does one of the actions `App::actions` encodes.
-    pub fn open(&self, target: &str) {
-        match target.split_once(':') {
-            Some(("reveal", path)) => _ = std::process::Command::new("open").args(["-R", path]).status(),
-            Some(("quit", path)) => _ = running_app(path).map(|app| app.terminate()),
-            Some(("force-quit", path)) => _ = running_app(path).map(|app| app.forceTerminate()),
-            Some(("restart", path)) => {
+    pub fn run(&self, verb: Verb, path: &str) {
+        match verb {
+            Verb::Open => {
+                _ = std::process::Command::new("open").arg(path).status();
+                self.record_open(path);
+            }
+            Verb::Reveal => _ = std::process::Command::new("open").args(["-R", path]).status(),
+            Verb::Quit => _ = running_app(path).map(|app| app.terminate()),
+            Verb::ForceQuit => _ = running_app(path).map(|app| app.forceTerminate()),
+            Verb::Restart => {
                 let Some(app) = running_app(path).filter(|app| app.terminate()) else { return };
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
                 while !app.isTerminated() && std::time::Instant::now() < deadline {
@@ -218,29 +250,33 @@ impl Apps {
                     _ = std::process::Command::new("open").arg(path).status();
                 }
             }
-            Some(("favorite", path)) => {
+            Verb::Favorite => {
                 let mut favorites = config::current().favorites.clone();
                 favorites.push(app_name(Path::new(path)));
                 config::set("favorites", favorites);
             }
-            Some(("unfavorite", path)) => {
+            Verb::Unfavorite => {
                 let mut favorites = config::current().favorites.clone();
                 favorites.retain(|name| *name != app_name(Path::new(path)));
                 config::set("favorites", favorites);
             }
-            Some((verb @ ("favorite-up" | "favorite-down"), path)) => {
+            Verb::FavoriteUp | Verb::FavoriteDown => {
                 let mut favorites = config::current().favorites.clone();
                 let Some(at) = favorites.iter().position(|name| *name == app_name(Path::new(path))) else { return };
-                let to = if verb == "favorite-up" { at.saturating_sub(1) } else { (at + 1).min(favorites.len() - 1) };
+                let to = if matches!(verb, Verb::FavoriteUp) {
+                    at.saturating_sub(1)
+                } else {
+                    (at + 1).min(favorites.len() - 1)
+                };
                 favorites.swap(at, to);
                 config::set("favorites", favorites);
             }
-            Some(("hide", path)) => {
+            Verb::Hide => {
                 let mut hidden = config::current().hidden.clone();
                 hidden.push(app_name(Path::new(path)));
                 config::set("hidden", hidden);
             }
-            Some(("reset", path)) => {
+            Verb::Reset => {
                 let mut state = self.state.lock().unwrap();
                 state.usage.remove(path);
                 for picks in state.picks.values_mut() {
@@ -249,10 +285,6 @@ impl Apps {
                 state.picks.retain(|_, picks| !picks.is_empty());
                 _ = std::fs::write(&self.picks_file, serde_json::to_vec(&state.picks).unwrap());
                 _ = std::fs::write(&self.usage_file, serde_json::to_vec(&state.usage).unwrap());
-            }
-            _ => {
-                _ = std::process::Command::new("open").arg(target).status();
-                self.record_open(target);
             }
         }
     }

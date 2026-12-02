@@ -4,7 +4,7 @@
 // default in `Default` and read it there. A missing file, a missing field or a file
 // that does not parse all mean the defaults.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, RwLock, mpsc};
 use std::time::Duration;
@@ -21,7 +21,7 @@ pub struct Config {
     /// Folders or single `.app` bundles searched for apps, besides the default ones; `~/` is the home folder.
     pub app_dirs: Vec<String>,
     /// A short alias per app name, such as `{"Visual Studio Code": "vs"}`.
-    pub aliases: HashMap<String, String>,
+    pub aliases: BTreeMap<String, String>,
     /// App names that never appear in results.
     pub hidden: Vec<String>,
     /// App names shown first, in this order, on an empty search.
@@ -45,7 +45,7 @@ impl Default for Config {
             hotkey: "ctrl+alt+space".to_string(),
             theme: Theme::Dark,
             app_dirs: Vec::new(),
-            aliases: HashMap::new(),
+            aliases: BTreeMap::new(),
             hidden: Vec::new(),
             favorites: Vec::new(),
             hotkeys: BTreeMap::new(),

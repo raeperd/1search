@@ -27,11 +27,12 @@ return {
   keyword = "stock",                         -- optional: `stock 삼성` runs only this extension
   query = function(q) end,                   -- optional: return a new query for every extension
   search = function(q, ctx)                  -- returns results; ctx.cancelled() turns true on the next keystroke
-    return { { title = "...", subtitle = "...", url = "...", copy = "...", icon = "icon.svg" } }
+    return { { title = "...", subtitle = "...", url = "...", copy = "...", icon = "icon.svg",
+               run = function() end } }      -- optional: Enter calls it, with 30 seconds to finish
   end,
 }
 ```
 
-Enter opens `url`, or copies `copy`, or the title. `icon` is an image file relative to the extension. Extensions can call `onesearch.http.get(url)` (returns body and status), `onesearch.json.decode`, `onesearch.url.encode`, and `onesearch.sleep(ms)` (false when cancelled). Loading, a search, and a query hook each get 5 seconds. See `examples/extensions/stock`: copy the folder to `~/.1search/extensions/` and type `stock 삼성`.
+Enter calls `run`, or opens `url`, or copies `copy`, or the title. `icon` is an image file relative to the extension. Extensions can call `onesearch.http.get(url)` (returns body and status), `onesearch.json.decode`, `onesearch.url.encode`, and `onesearch.sleep(ms)` (false when cancelled), `onesearch.exec(program, { args })` (runs the program without a shell; returns stdout, exit status and stderr), and `onesearch.open(target)` (a file, an application or a URL, as `open` does). Loading, a search, and a query hook each get 5 seconds. Extensions in `app/extensions/` ship inside the app and load from its `Resources/extensions` folder; a user extension with the same file name replaces one. See `examples/extensions/stock`: copy the folder to `~/.1search/extensions/` and type `stock 삼성`.
 
 `scripts/verify-hotkey-focus.sh` covers the checks the test suite cannot reach: the real shortcut and Korean IME typing. Run it on an unlocked screen.

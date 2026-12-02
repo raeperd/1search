@@ -224,6 +224,7 @@ impl Launcher {
             Action::Url(url) => _ = tx.open_url(url),
             Action::Open(path) => self.engine.open(path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
+            Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
         }
         self.hide();
     }

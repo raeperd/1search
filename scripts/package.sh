@@ -7,6 +7,9 @@ app=dist/1search.app
 rm -rf "$app" dist/1search.dmg
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp app/target/release/1search "$app/Contents/MacOS/"
+if [ -d app/extensions ]; then
+  cp -R app/extensions "$app/Contents/Resources/extensions"
+fi
 iconset=$(mktemp -d)/icon.iconset
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do

@@ -11,11 +11,16 @@ use support::*;
 
 #[test]
 fn enter_on_a_listed_window_brings_its_app_to_the_front() {
-    let running = ["TextEdit", "Calculator"]
-        .map(|app| (app, Command::new("pgrep").args(["-x", app]).status().unwrap().success()));
     let name = format!("quokka{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{name}.txt"));
     std::fs::write(&file, "switcher").unwrap();
+    // Ends the apps this test launched, and removes the file, also when an assertion fails, so a
+    // failure here does not leave Calculator running for the next test file.
+    let _cleanup = Cleanup {
+        running: ["TextEdit", "Calculator"]
+            .map(|app| (app, Command::new("pgrep").args(["-x", app]).status().unwrap().success())),
+        file: file.clone(),
+    };
     open(&["-a", "TextEdit", file.to_str().unwrap()]);
     wait_until("TextEdit to be frontmost", || front_app().contains("TextEdit.app"));
     open(&["-a", "Calculator"]);
@@ -28,14 +33,23 @@ fn enter_on_a_listed_window_brings_its_app_to_the_front() {
     assert_eq!(row.subtitle, "Window · TextEdit");
     launcher.send("enter");
     wait_until("TextEdit to be frontmost", || front_app().contains("TextEdit.app"));
+}
 
-    // AppleScript would wait on an Automation prompt, so apps this test launched are ended instead.
-    for (app, was_running) in running {
-        if !was_running {
-            _ = Command::new("pkill").args(["-x", app]).status();
+struct Cleanup {
+    running: [(&'static str, bool); 2],
+    file: std::path::PathBuf,
+}
+
+// AppleScript would wait on an Automation prompt, so apps this test launched are ended instead.
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        for (app, was_running) in self.running {
+            if !was_running {
+                _ = Command::new("pkill").args(["-x", app]).status();
+            }
         }
+        _ = std::fs::remove_file(&self.file);
     }
-    _ = std::fs::remove_file(file);
 }
 
 fn open(args: &[&str]) {

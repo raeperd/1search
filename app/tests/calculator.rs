@@ -6,7 +6,7 @@ mod support;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use support::*;
 
@@ -29,18 +29,12 @@ fn calculator_rows(snapshot: &Snapshot) -> Vec<(&str, &str)> {
 
 #[test]
 fn arithmetic_shows_the_result_and_enter_copies_it() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = launcher_with_calculator();
     launcher.type_text("(3 + 4)*2");
     assert_eq!(calculator_rows(&launcher.listed("14")), [("14", "(3 + 4) × 2")]);
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while clipboard() != "14" && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "14");
+    wait_until("14 to be copied", || clipboard() == "14");
 }
 
 #[test]
@@ -187,7 +181,7 @@ fn copy_selected(launcher: &mut Launcher, expected: &str) {
 
 #[test]
 fn copied_answers_are_listed_by_calc_newest_first() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = Launcher::start();
     launcher.install_bundled("calculator");
     for (query, answer) in [("2+2", "4"), ("3*3", "9")] {
@@ -199,13 +193,7 @@ fn copied_answers_are_listed_by_calc_newest_first() {
     assert_eq!(calculator_rows(&launcher.results("calc")), [("9", "3 × 3"), ("4", "2 + 2")]);
     set_clipboard("something else");
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while clipboard() != "9" && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "9");
+    wait_until("9 to be copied", || clipboard() == "9");
 }
 
 #[test]

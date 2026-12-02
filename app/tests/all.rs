@@ -54,7 +54,7 @@ fn settings_and_system_rows_are_listed() {
 #[test]
 fn a_keyword_lists_only_its_extension_rows() {
     let mut launcher = Launcher::start_with_every_bundled();
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     set_clipboard("all.rs clipboard entry");
     // The recorder saves a copy to clipboard.json within a moment.
     wait_until("the copy to be recorded", || {
@@ -68,7 +68,6 @@ fn a_keyword_lists_only_its_extension_rows() {
         assert!(!snapshot.rows.is_empty(), "{query}: no rows");
         assert!(snapshot.rows.iter().all(|row| row.source == source), "{query}: {snapshot:?}");
     }
-    set_clipboard(&saved);
 }
 
 #[test]

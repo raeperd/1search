@@ -36,7 +36,7 @@ fn a_name_match_is_listed_with_the_first_line() {
 
 #[test]
 fn copy_to_clipboard_copies_the_body_with_the_clipboard_filled_in() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     set_clipboard("the old clip");
     let mut launcher =
         launcher_with_snippets(&[("reply.md", "---\nname: \"Quick Reply\"\n---\nYou said: {clipboard} {unknown}")]);
@@ -46,12 +46,11 @@ fn copy_to_clipboard_copies_the_body_with_the_clipboard_filled_in() {
     launcher.send("action 1");
     let expected = "You said: the old clip {unknown}";
     wait_until("the body to be copied", || clipboard() == expected);
-    set_clipboard(&saved);
 }
 
 #[test]
 fn text_after_the_name_fills_the_argument_and_enter_pastes_it() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = launcher_with_snippets(&[("sig.txt", "Thanks {argument name=\"who\"}!{cursor}")]);
     let window = TestWindow::open(&launcher.home, "snippets-paste");
     launcher.send("toggle");
@@ -62,19 +61,17 @@ fn text_after_the_name_fills_the_argument_and_enter_pastes_it() {
     assert_eq!(snippet_rows(&snapshot), [("sig", "Thanks Alice!{cursor}")]);
     launcher.send("enter");
     wait_until("the body to be pasted", || window.text() == "Thanks Alice!");
-    set_clipboard(&saved);
 }
 
 #[test]
 fn a_snippet_includes_another_ones_body() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher =
         launcher_with_snippets(&[("Signature.txt", "Best regards"), ("Reply.txt", "Got it.\n{snippet:Signature}")]);
     launcher.type_text("reply");
     launcher.listed("Reply");
     launcher.send("action 1");
     wait_until("the body to be copied", || clipboard() == "Got it.\nBest regards");
-    set_clipboard(&saved);
 }
 
 #[test]

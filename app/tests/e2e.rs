@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use support::*;
 
@@ -217,7 +217,7 @@ fn korean_composition_searches_and_commits() {
 
 #[test]
 fn arrow_selection_and_enter_copy_the_selected_result() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = Launcher::start();
     launcher.install(
         "copy.lua",
@@ -230,13 +230,7 @@ fn arrow_selection_and_enter_copy_the_selected_result() {
     launcher.listed("second eleven");
     launcher.send("next");
     launcher.send("enter");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while clipboard() != "second copied" && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(100));
-    }
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "second copied");
+    wait_until("the second row to be copied", || clipboard() == "second copied");
 }
 
 #[test]

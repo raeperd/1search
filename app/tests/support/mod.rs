@@ -255,6 +255,21 @@ pub fn set_clipboard(text: &str) {
     copy.wait().unwrap();
 }
 
+/// The clipboard as a test found it, put back when dropped, even when the test fails.
+pub struct SavedClipboard(pub String);
+
+impl SavedClipboard {
+    pub fn save() -> Self {
+        Self(clipboard())
+    }
+}
+
+impl Drop for SavedClipboard {
+    fn drop(&mut self) {
+        set_clipboard(&self.0);
+    }
+}
+
 /// Polls `check` until it holds, failing the test after ten seconds.
 pub fn wait_until(what: &str, check: impl Fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);

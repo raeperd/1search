@@ -34,6 +34,16 @@ pub struct ListedWindow {
     pub pid: i32,
 }
 
+pub struct MenuItem {
+    /// The menu titles down to the item, joined with ` > `.
+    pub path: String,
+    pub shortcut: Option<String>,
+    pub element: MenuElement,
+}
+
+/// A menu item as an Accessibility element, opaque outside this module.
+pub struct MenuElement(CFRetained<CFType>);
+
 pub struct Window {
     pub app: String,
     pub title: String,
@@ -128,6 +138,24 @@ pub fn define(word: &str) -> Option<String> {
     Some(unsafe { CFRetained::from_raw(definition) }.to_string())
 }
 
+/// The frontmost app's menu bar commands: enabled leaf items, without the Apple menu.
+pub fn menu_items() -> Vec<MenuItem> {
+    let pid =
+        autoreleasepool(|_| NSWorkspace::sharedWorkspace().frontmostApplication().map(|app| app.processIdentifier()));
+    let Some(bar) = pid.and_then(app_element).and_then(|app| attribute(&app, "AXMenuBar")) else { return Vec::new() };
+    let mut items = Vec::new();
+    // The first menu bar item is the Apple menu.
+    for top in elements(&bar, "AXChildren").into_iter().skip(1) {
+        collect_menu(&top, &title(&top), &mut items);
+    }
+    items
+}
+
+/// Clicks a menu item from `menu_items`; true when the app took the click.
+pub fn press_menu(item: &MenuElement) -> bool {
+    unsafe { AXUIElementPerformAction(&item.0, &CFString::from_str("AXPress")) == 0 }
+}
+
 /// Moves and resizes the focused window of the frontmost app; true when the window took both.
 pub fn set_frame(frame: Frame) -> bool {
     let Some((_, window)) = front_window() else {
@@ -201,19 +229,60 @@ fn on_screen() -> Vec<(u32, i32)> {
 
 /// The app's windows as Accessibility elements, with their window ids.
 fn windows_of(pid: i32) -> Vec<(u32, CFRetained<CFType>)> {
-    let Some(windows) = app_element(pid)
-        .and_then(|app| attribute(&app, "AXWindows"))
-        .and_then(|windows| windows.downcast::<CFArray>().ok())
-    else {
+    let Some(app) = app_element(pid) else { return Vec::new() };
+    elements(&app, "AXWindows")
+        .into_iter()
+        .filter_map(|window| {
+            let mut id = 0;
+            (unsafe { _AXUIElementGetWindow(&window, &mut id) } == 0).then_some((id, window))
+        })
+        .collect()
+}
+
+/// Adds the enabled leaf items under `item`, a menu bar item or a menu item, to `items`.
+fn collect_menu(item: &CFType, path: &str, items: &mut Vec<MenuItem>) {
+    // A menu item's child, when it has one, is its submenu.
+    for menu in elements(item, "AXChildren") {
+        for child in elements(&menu, "AXChildren") {
+            let name = title(&child);
+            let enabled = attribute(&child, "AXEnabled")
+                .and_then(|enabled| enabled.downcast::<CFBoolean>().ok())
+                .is_some_and(|enabled| enabled.as_bool());
+            // Separators have no title.
+            if name.is_empty() || !enabled {
+                continue;
+            }
+            let path = format!("{path} > {name}");
+            if elements(&child, "AXChildren").is_empty() {
+                items.push(MenuItem { shortcut: shortcut(&child), path, element: MenuElement(child) });
+            } else {
+                collect_menu(&child, &path, items);
+            }
+        }
+    }
+}
+
+/// A menu item's key equivalent as the menus show it, such as `⇧⌘E`.
+fn shortcut(item: &CFType) -> Option<String> {
+    let key = attribute(item, "AXMenuItemCmdChar")?.downcast::<CFString>().ok()?.to_string();
+    let modifiers = attribute(item, "AXMenuItemCmdModifiers")
+        .and_then(|modifiers| modifiers.downcast::<CFNumber>().ok())
+        .and_then(|modifiers| modifiers.as_i64())
+        .unwrap_or(0);
+    // Accessibility's bits: 1 Shift, 2 Option, 4 Control, 8 no Command.
+    let symbols = [(4, '⌃', true), (2, '⌥', true), (1, '⇧', true), (8, '⌘', false)];
+    let held: String =
+        symbols.iter().filter(|(bit, _, set)| (modifiers & bit != 0) == *set).map(|(_, symbol, _)| symbol).collect();
+    (!key.is_empty()).then(|| held + &key)
+}
+
+/// The elements in an array attribute, such as `AXChildren`.
+fn elements(element: &CFType, name: &str) -> Vec<CFRetained<CFType>> {
+    let Some(array) = attribute(element, name).and_then(|array| array.downcast::<CFArray>().ok()) else {
         return Vec::new();
     };
-    (0..windows.count())
-        .filter_map(|index| {
-            let window = unsafe { &*windows.value_at_index(index).cast::<CFType>() };
-            let mut id = 0;
-            (unsafe { _AXUIElementGetWindow(window, &mut id) } == 0)
-                .then(|| (id, unsafe { CFRetained::retain(NonNull::from(window)) }))
-        })
+    (0..array.count())
+        .map(|index| unsafe { CFRetained::retain(NonNull::from(&*array.value_at_index(index).cast::<CFType>())) })
         .collect()
 }
 

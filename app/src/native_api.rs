@@ -1,14 +1,16 @@
 // The Lua side of the macOS calls in `mac.rs`: `onesearch.window`, `onesearch.paste`,
-// `onesearch.dictionary` and `onesearch.mac`.
+// `onesearch.dictionary`, `onesearch.menu` and `onesearch.mac`.
 
 use std::sync::OnceLock;
 
-use mlua::{Lua, Table};
+use mlua::{Lua, Table, UserData, UserDataRef};
 use smol::channel::Sender;
 
 use crate::Event;
 
-use crate::mac::{self, Frame};
+use crate::mac::{self, Frame, MenuElement};
+
+impl UserData for MenuElement {}
 
 /// Set once the engine starts, so `paste` can ask the UI to hide the launcher.
 pub static EVENTS: OnceLock<Sender<Event>> = OnceLock::new();
@@ -65,6 +67,25 @@ pub fn install(lua: &Lua, api: &Table) -> mlua::Result<()> {
             Ok(())
         })?,
     )?;
+    let menu = lua.create_table()?;
+    menu.set(
+        "items",
+        lua.create_function(|lua, ()| {
+            mac::menu_items()
+                .into_iter()
+                .map(|item| {
+                    let table = lua.create_table()?;
+                    table.set("path", item.path)?;
+                    table.set("shortcut", item.shortcut)?;
+                    table.set("id", lua.create_userdata(item.element)?)?;
+                    Ok(table)
+                })
+                .collect::<mlua::Result<Vec<_>>>()
+        })?,
+    )?;
+    menu.set("press", lua.create_function(|_, item: UserDataRef<MenuElement>| Ok(mac::press_menu(&item)))?)?;
+    api.set("menu", menu)?;
+
     let dictionary = lua.create_table()?;
     dictionary.set("define", lua.create_function(|_, word: String| Ok(mac::define(&word)))?)?;
     api.set("dictionary", dictionary)?;

@@ -119,7 +119,7 @@ fn stored_rates_are_used_when_the_fetch_fails() {
 
 /// The output of a shell command, with runs of spaces collapsed, for answers `date` can check.
 fn sh(command: &str) -> String {
-    let output = std::process::Command::new("/bin/sh").args(["-c", command]).output().unwrap();
+    let output = std::process::Command::new("/bin/sh").env("LC_ALL", "C").args(["-c", command]).output().unwrap();
     String::from_utf8(output.stdout).unwrap().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -137,6 +137,7 @@ fn dates_are_shifted_and_counted() {
     launcher.install_bundled("calculator");
     let in_three_weeks = sh("date -v+3w '+%A, %e %B %Y'");
     assert_eq!(answer(&mut launcher, "today + 3 weeks"), (in_three_weeks, "today + 3 weeks".to_string()));
+    assert_eq!(answer(&mut launcher, "2026-01-31 + 1 month - 2 days").0, "Thursday, 26 February 2026");
     let (days, _) = answer(&mut launcher, "days between 2026-01-01 and 2026-03-01");
     assert_eq!(days, "59 days");
     // Christmas this year, or next year once it has passed.

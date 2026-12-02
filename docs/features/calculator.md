@@ -3,7 +3,7 @@
 Type a calculation and the answer shows as a row: the title is the result and the subtitle is the
 expression, tidied up. Enter copies the result. There is no keyword. Text that is not a
 calculation, such as `calendar` or `1password`, shows no calculator row, and neither does a lone
-number or constant like `42` or `pi`. A lone 9- or 10-digit number is read as Unix time.
+number or constant like `42` or `pi`, except a 9- or 10-digit number, which is read as Unix time.
 
 The extension ships in `app/extensions/calculator`. It parses the text itself; nothing you type is
 run as Lua.
@@ -66,13 +66,14 @@ Dates use the Mac's time zone. A date can be `today`, `tomorrow`, `yesterday`, `
 | You type                                   | You get                       |
 | ------------------------------------------ | ----------------------------- |
 | `today + 3 weeks`                          | Wednesday, 23 December 2026   |
-| `2026-01-31 + 1 month - 2 days`            | Shifts by day, week, month or year |
+| `2026-01-31 + 1 month - 2 days`            | Thursday, 26 February 2026    |
 | `days until 25 dec`                        | 23 days                       |
 | `days between 2026-01-01 and 2026-03-01`   | 59 days                       |
 | `1767225600`                               | The date and time it stands for |
 | `unix now`                                 | The current Unix time         |
 
-A date without a year in `days until` is the next one: after 25 December, `days until 25 dec`
+Shifts are in days, weeks, months or years. Adding months keeps the day of the month, or takes
+the month's last day when it is shorter. A date without a year in `days until` is the next one: after 25 December, `days until 25 dec`
 counts to next year's.
 
 ## Time zones

@@ -14,12 +14,14 @@ local function today()
   return noon(now.year, now.month, now.day)
 end
 
--- Moves a date by whole days, weeks, months or years.
+-- Moves a date by whole days, weeks, months or years. A month or year keeps the day when the
+-- target month has it and takes the month's last day otherwise: 31 January + 1 month is 28 February.
 local function shift(date, amount, unit)
   local t = os.date("*t", date)
-  if unit == "week" then unit, amount = "day", amount * 7 end
-  t[unit] = t[unit] + amount
-  return noon(t.year, t.month, t.day)
+  if unit == "day" or unit == "week" then return noon(t.year, t.month, t.day + amount * (unit == "week" and 7 or 1)) end
+  local month = t.month + amount * (unit == "year" and 12 or 1)
+  local last = os.date("*t", noon(t.year, month + 1, 0)).day
+  return noon(t.year, month, math.min(t.day, last))
 end
 
 -- A date and whether the text names its year, or nil: `today`, `2026-03-01`, `25 dec`, `dec 25 2027`.

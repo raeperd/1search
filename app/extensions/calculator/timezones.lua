@@ -1,6 +1,7 @@
 -- Clock times in other places: `time in tokyo`, `3pm seoul in new york`. Cities map to system time
 -- zones, and the system's `date` does the conversion, so daylight-saving time is applied.
--- Abbreviations are fixed offsets: `est` is always UTC-5, even in summer.
+-- Abbreviations other than `ist` (India, which has no daylight saving) are fixed offsets: `est` is
+-- always UTC-5, even in summer.
 
 local zones = {
   tokyo = "Asia/Tokyo", osaka = "Asia/Tokyo", seoul = "Asia/Seoul", busan = "Asia/Seoul",
@@ -64,9 +65,15 @@ return function(text)
     local time, rest = clock(zones[name], {})
     return time, "Time in " .. place(name) .. " · " .. rest
   end
-  local typed, h, m, half, from, to = q:match("^((%d%d?):?(%d*)%s*([ap]?m?))%s+(.-)%s+in%s+(.+)$")
-  if not (h and zones[from] and zones[to] and (half == "" or half == "am" or half == "pm")) then return nil end
-  h, m = tonumber(h) % (half == "" and 24 or 12) + (half == "pm" and 12 or 0), tonumber(m) or 0
+  local typed, from, to = q:match("^(%d[%d:]*%s*%a*)%s+(.-)%s+in%s+(.+)$")
+  if not (typed and zones[from] and zones[to]) then return nil end
+  local h, m, half = typed:match("^(%d%d?):(%d%d)%s*(%a*)$")
+  if not h then h, half = typed:match("^(%d%d?)%s*(%a*)$") end
+  h, m = tonumber(h), tonumber(m or 0)
+  if not (h and m < 60 and (half == "" and h < 24 or (half == "am" or half == "pm") and h >= 1 and h <= 12)) then
+    return nil
+  end
+  h = half == "" and h or h % 12 + (half == "pm" and 12 or 0)
   local epoch = date(zones[from], { "-j", "-f", "%H:%M:%S", string.format("%02d:%02d:00", h, m), "+%s" })
   local time, rest = clock(zones[to], { "-r", epoch })
   return time, typed .. " " .. place(from) .. " in " .. place(to) .. " · " .. rest

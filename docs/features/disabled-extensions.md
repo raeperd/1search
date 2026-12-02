@@ -10,8 +10,8 @@ extension that is off does nothing: it is not loaded, never runs a search and ho
 ```
 
 Each name is the extension's folder or file name, as the status line shows it after `Loaded`: a
-folder such as `calculator`, or a file such as `stock.lua`. A disabled bundled extension stays off
-even when a user extension with the same name exists, since the name is the same.
+folder such as `calculator`, or a file such as `stock.lua`. A user extension that replaces a bundled
+one has the same name, so the name turns off both.
 
 Saving the config applies the list at once. An extension added to the list is unloaded and the
 status line shows `Disabled <name>`; one taken off the list loads again and shows `Loaded <name>`.

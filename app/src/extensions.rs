@@ -52,6 +52,14 @@ pub struct Row {
     pub fallback: bool,
 }
 
+/// A loaded extension, as `snapshot` lists it.
+#[derive(serde::Serialize)]
+pub struct Loaded {
+    pub name: String,
+    /// Ships with the app, rather than a user extension.
+    pub bundled: bool,
+}
+
 pub struct RowAction {
     pub title: String,
     pub action: Action,
@@ -109,6 +117,8 @@ impl Engine {
             events,
         });
         let watcher_engine = engine.clone();
+        // Taken before the first loads, so a change saved while they run is applied after them.
+        let disabled = crate::config::current().disabled.clone();
         thread::spawn(move || {
             let mut names: Vec<String> = [Some(&watcher_engine.dir), watcher_engine.bundled.as_ref()]
                 .into_iter()
@@ -124,7 +134,7 @@ impl Engine {
                 watcher_engine.reload(&name);
             }
             watcher_engine.status("Ready".to_string());
-            watcher_engine.watch();
+            watcher_engine.watch(disabled);
         });
         engine
     }
@@ -180,9 +190,9 @@ impl Engine {
         });
     }
 
-    /// The loaded extensions' names, each with whether it ships with the app.
-    pub fn loaded(&self) -> Vec<(String, bool)> {
-        self.extensions.lock().unwrap().iter().map(|(name, ext)| (name.clone(), ext.bundled)).collect()
+    pub fn loaded(&self) -> Vec<Loaded> {
+        let extensions = self.extensions.lock().unwrap();
+        extensions.iter().map(|(name, ext)| Loaded { name: name.clone(), bundled: ext.bundled }).collect()
     }
 
     pub fn open(self: &Arc<Self>, path: String) {
@@ -203,7 +213,7 @@ impl Engine {
     }
 
     /// Reloads run one at a time on this thread, so a slow load cannot finish after a later removal.
-    fn watch(&self) {
+    fn watch(&self, disabled: Vec<String>) {
         let (changes, paths) = mpsc::channel();
         let config_changes = changes.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -218,7 +228,7 @@ impl Engine {
             return self.status(format!("Error in extensions: {error}"));
         }
         // An extension added to or taken off the config's `disabled` list reloads like a changed file.
-        let disabled = Mutex::new(crate::config::current().disabled.clone());
+        let disabled = Mutex::new(disabled);
         let dir = self.dir.clone();
         crate::config::watch(move || {
             let now = crate::config::current().disabled.clone();

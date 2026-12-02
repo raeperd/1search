@@ -90,7 +90,7 @@ end
 
 return {
   search = function(q)
-    q = q:lower():match("^%s*(.-)%s*$")
+    q = q:lower()
     if #q < 2 then
       return {}
     end

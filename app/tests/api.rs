@@ -276,6 +276,11 @@ fn search_is_told_whether_its_keyword_was_typed() {
     // The keyword is looked for in the query the hooks rewrote.
     launcher.type_text("pb");
     assert_eq!(launcher.results("pb").titles(), ["[aliased] true"]);
+    // The text arrives without the spaces around it, with the keyword or without.
+    launcher.type_text("probe   it  ");
+    assert_eq!(launcher.results("probe   it  ").titles(), ["[it] true"]);
+    launcher.type_text("  probes it ");
+    assert_eq!(launcher.results("  probes it ").titles(), ["[probes it] false"]);
 }
 
 #[test]

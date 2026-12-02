@@ -158,6 +158,7 @@ impl Engine {
             }
             let (first, rest) = query.split_once(' ').unwrap_or((&query, ""));
             let keyword = extensions.iter().any(|(_, ext)| ext.keyword.as_deref() == Some(first)).then_some(first);
+            // The `q` an extension's `search` gets: without its keyword, and without spaces at either end.
             let text = if keyword.is_some() { rest.trim() } else { query.trim() };
             let (rows, results) = mpsc::channel();
             // Applications answer first, so they come before extension rows of the same score.

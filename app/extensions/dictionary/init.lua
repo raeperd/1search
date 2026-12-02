@@ -3,8 +3,7 @@
 return {
   keyword = "define",
 
-  search = function(q, ctx)
-    local word = q:match("^%s*(.-)%s*$")
+  search = function(word, ctx)
     -- The app also runs keyword extensions on plain searches; a word is looked up only for `define`.
     if not ctx.keyword or word == "" then
       return {}

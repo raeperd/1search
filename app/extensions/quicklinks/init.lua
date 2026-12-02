@@ -192,7 +192,6 @@ return {
   fallback = true,
 
   search = function(q, ctx)
-    q = q:match("^%s*(.-)%s*$")
     if ctx.keyword then
       return manage(q)
     elseif q == "" then

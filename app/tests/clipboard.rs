@@ -44,6 +44,8 @@ fn enter_pastes_the_entry_into_the_app_in_front() {
     copy(&launcher, "1search clip first\nsecond line");
     copy(&launcher, "1search clip second");
     launcher.send("toggle");
+    // The empty search that showing starts must finish first; its query hook would reset `clip`.
+    launcher.results("");
     launcher.type_text("clip clip first");
     let results = launcher.results("clip clip first");
     assert_eq!(results.titles(), ["1search clip first"]);
@@ -97,6 +99,8 @@ fn paste_as_plain_text_trims_and_normalises_line_endings() {
     let window = TestWindow::open(&launcher.home);
     copy(&launcher, "  1search plain\r\nline two \n");
     launcher.send("toggle");
+    // The empty search that showing starts must finish first; its query hook would reset `clip`.
+    launcher.results("");
     launcher.type_text("clip 1search plain");
     launcher.results("clip 1search plain");
     launcher.send("action 2");
@@ -188,12 +192,16 @@ fn files_paste_back_as_files_or_as_their_paths() {
     copy(&launcher, "1search clip text");
     let window = TestWindow::open(&launcher.home);
     launcher.send("toggle");
+    // The empty search that showing starts must finish first; its query hook would reset `clip`.
+    launcher.results("");
     launcher.type_text("clip file");
     launcher.results("clip file");
     launcher.send("action 2");
     let paths = format!("{a}\n{b}");
     wait_until("the paths to be pasted", || window.text() == paths);
     launcher.send("toggle");
+    // The empty search that showing starts must finish first; its query hook would reset `clip`.
+    launcher.results("");
     launcher.type_text("clip file");
     launcher.results("clip file");
     launcher.send("enter");
@@ -219,6 +227,8 @@ fn a_copied_image_is_listed_with_its_size_and_pastes_back() {
     // Cmd+V goes to this window, not to whatever app the user has in front.
     let _window = TestWindow::open(&launcher.home);
     launcher.send("toggle");
+    // The empty search that showing starts must finish first; its query hook would reset `clip`.
+    launcher.results("");
     launcher.type_text("clip image");
     let results = launcher.results("clip image");
     assert_eq!(results.titles(), ["Image 3×2"]);
@@ -244,6 +254,32 @@ fn deleting_an_image_entry_deletes_its_file() {
     launcher.results("clip image");
     launcher.send("action 4");
     wait_until("the image file to be deleted", || !Path::new(&image).exists());
+}
+
+#[test]
+fn a_copied_colour_shows_its_other_notations_and_a_swatch() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    copy(&launcher, "#FF5733");
+    copy(&launcher, "#0f0");
+    copy(&launcher, "rgb(0, 128, 255)");
+    copy(&launcher, "hsl(210, 100%, 50%)");
+    set_clipboard(&saved);
+    launcher.type_text("clip");
+    let results = launcher.results("clip");
+    let subtitles: Vec<&str> = results.rows.iter().map(|row| row.subtitle.split_once(" · ").unwrap().1).collect();
+    assert_eq!(
+        subtitles,
+        [
+            "#0080FF · rgb(0, 128, 255)",
+            "#0080FF · hsl(210, 100%, 50%)",
+            "rgb(0, 255, 0) · hsl(120, 100%, 50%)",
+            "rgb(255, 87, 51) · hsl(11, 100%, 60%)",
+        ]
+    );
+    let swatch = results.rows[3].icon.clone().unwrap();
+    assert!(swatch.starts_with(&launcher.home.display().to_string()), "{swatch}");
+    assert!(std::fs::read_to_string(swatch).unwrap().contains(r##"fill="#FF5733""##));
 }
 
 #[test]

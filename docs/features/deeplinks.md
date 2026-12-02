@@ -12,7 +12,8 @@ open "onesearch://search?text=calc"
 `onesearch://search?text=<text>` shows the launcher with `<text>` typed and
 searched, the same as typing it. Encode the text as in any URL query: `%20` or
 `+` for a space, `%XX` for other characters. A keyword and a space, such as
-`text=clip+`, opens that extension's list. Other links are ignored.
+`text=clip+`, opens that extension's list. `onesearch://settings` opens the
+[settings window](config.md#settings-window). Other links are ignored.
 
 The scheme is declared in the app bundle's `Info.plist` (`CFBundleURLTypes`,
 written by `scripts/package.sh`), so links work for the packaged

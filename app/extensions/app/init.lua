@@ -52,6 +52,7 @@ local commands = {
     local decoded, release = pcall(onesearch.json.decode, ok and status == 200 and body or "")
     onesearch.open(decoded and release.html_url or repo .. "/releases")
   end },
+  { title = "1search Settings", run = function() onesearch.open("onesearch://settings") end },
   { title = "About 1search", run = function() onesearch.open(repo) end },
 }
 

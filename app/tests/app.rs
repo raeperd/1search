@@ -40,6 +40,17 @@ fn import_backup_restores_only_when_confirmed() {
     }
 }
 
+#[test]
+fn settings_opens_the_settings_window() {
+    let (mut launcher, _) = start("yes");
+    launcher.type_text("settings");
+    assert_eq!(launcher.results("settings").titles(), ["1search Settings"]);
+    launcher.type_text("1search settings");
+    assert_eq!(launcher.results("1search settings").titles(), ["1search Settings"]);
+    launcher.send("enter");
+    launcher.wait_for("the settings window", |s| s.settings_open);
+}
+
 /// A launcher whose confirm dialogs answer `answer`, with backups going to a fresh folder.
 fn start(answer: &str) -> (Launcher, PathBuf) {
     let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", answer));

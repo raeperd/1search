@@ -42,6 +42,9 @@ pub enum Event {
     Hide,
     /// `onesearch.search`: show the launcher with this text searched.
     Search(String),
+    /// `onesearch.open` with a `onesearch://` link, handled here rather than by whichever copy
+    /// of the app macOS would pick.
+    Link(String),
 }
 
 struct Launcher {
@@ -253,8 +256,11 @@ impl Launcher {
     }
 
     /// What a `onesearch://search?text=…` link does: show the launcher with that text searched.
-    /// Other links do nothing.
+    /// `onesearch://settings` opens the settings window. Other links do nothing.
     fn open_url(&mut self, url: &str) {
+        if url == "onesearch://settings" {
+            return self.open_settings();
+        }
         let Some(query) = url.strip_prefix("onesearch://search?") else { return };
         if let Some(text) = query.split('&').find_map(|pair| pair.strip_prefix("text=")) {
             self.show_search(&percent_decode(text));
@@ -317,6 +323,7 @@ impl Launcher {
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::Hide => self.hide(),
             Event::Search(text) => self.show_search(&text),
+            Event::Link(url) => self.open_url(&url),
             Event::SearchError(..) | Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
         }
     }

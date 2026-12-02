@@ -535,6 +535,12 @@ fn install_api(
     api.set(
         "open",
         lua.create_function(|_, target: String| {
+            if target.starts_with("onesearch://") {
+                if let Some(events) = crate::native_api::EVENTS.get() {
+                    _ = events.send_blocking(Event::Link(target));
+                }
+                return Ok(());
+            }
             let status = std::process::Command::new("open").arg(&target).status().map_err(mlua::Error::external)?;
             if !status.success() {
                 return Err(mlua::Error::runtime(format!("could not open {target}")));

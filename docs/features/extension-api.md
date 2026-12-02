@@ -178,7 +178,8 @@ if status ~= 0 then error(err) end
 
 ### onesearch.open(target)
 
-Opens a file, an application or a URL, as the `open` command does.
+Opens a file, an application or a URL, as the `open` command does. A `onesearch://` link goes to
+the running launcher itself, as a [deeplink](deeplinks.md) would.
 
 ```lua
 onesearch.open("/System/Applications/Calculator.app")

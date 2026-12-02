@@ -1,5 +1,5 @@
 -- `clip <text>` lists the clipboard history, pinned entries first, then newest first;
--- Enter pastes the entry into the app in front: text as text, files as files.
+-- Enter pastes the entry into the app in front: text as text, files as files, an image as an image.
 
 -- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
 local keyword = "clip"
@@ -29,28 +29,33 @@ return {
       return {}
     end
     q = q:lower()
-    -- `clip text …` or `clip file …` lists only that kind.
+    -- `clip text …`, `clip file …` or `clip image …` lists only that kind.
     local word, rest = q:match("^(%a+)$"), ""
     if not word then
       word, rest = q:match("^(%a+)%s+(.*)$")
     end
-    local kind = (word == "text" or word == "file") and word or nil
+    local kind = (word == "text" or word == "file" or word == "image") and word or nil
     if kind then
       q = rest
     end
     local rows = {}
     for _, entry in ipairs(onesearch.clipboard.history()) do
-      if (not kind or entry.kind == kind) and entry.text:lower():find(q, 1, true) then
-        local lines = select(2, entry.text:gsub("\n", "")) + 1
-        local first = entry.text:match("[^\n]*")
-        local title, subtitle = first, lines .. (lines == 1 and " line" or " lines")
-        if entry.kind == "file" then
-          title = lines == 1 and first:match("[^/]+$") or lines .. " files"
-          subtitle = first:match("^(.*)/[^/]+$")
-        end
+      local lines = select(2, entry.text:gsub("\n", "")) + 1
+      local first = entry.text:match("[^\n]*")
+      -- An image is searched by its title, not by the path of its file.
+      local title, subtitle, searched = first, lines .. (lines == 1 and " line" or " lines"), entry.text
+      if entry.kind == "file" then
+        title = lines == 1 and first:match("[^/]+$") or lines .. " files"
+        subtitle = first:match("^(.*)/[^/]+$")
+      elseif entry.kind == "image" then
+        title = "Image " .. entry.size.width .. "×" .. entry.size.height
+        subtitle, searched = "", title
+      end
+      if (not kind or entry.kind == kind) and searched:lower():find(q, 1, true) then
         rows[#rows + 1] = {
           title = title,
-          subtitle = (entry.pinned and "Pinned · " or "") .. age(entry.at) .. " · " .. subtitle,
+          subtitle = (entry.pinned and "Pinned · " or "") .. age(entry.at) .. (subtitle ~= "" and " · " .. subtitle or ""),
+          icon = entry.kind == "image" and entry.text or nil,
           run = function()
             onesearch.clipboard.paste(entry)
           end,
@@ -64,7 +69,12 @@ return {
             {
               title = "Paste as Plain Text",
               run = function()
-                onesearch.paste(entry.text:gsub("\r\n?", "\n"):match("^%s*(.-)%s*$"))
+                if entry.kind == "image" then
+                  -- An image has no text, so it pastes as an image.
+                  onesearch.clipboard.paste(entry)
+                else
+                  onesearch.paste(entry.text:gsub("\r\n?", "\n"):match("^%s*(.-)%s*$"))
+                end
               end,
             },
             {

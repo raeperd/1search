@@ -1,0 +1,112 @@
+// The bundled System Actions extension. Run with scripts/test-e2e.sh system.
+// Runs only harmless actions on this Mac: setting the volume, and declining a confirmed one.
+
+mod support;
+
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use support::*;
+
+#[test]
+fn lock_lists_lock_screen() {
+    assert_eq!(actions("lock"), ["Lock Screen"]);
+}
+
+#[test]
+fn vol_lists_the_volume_actions() {
+    assert_eq!(
+        actions("vol"),
+        [
+            "Toggle Mute",
+            "Turn Volume Up",
+            "Turn Volume Down",
+            "Set Volume to 0%",
+            "Set Volume to 25%",
+            "Set Volume to 50%"
+        ]
+    );
+}
+
+#[test]
+fn set_volume_changes_the_output_volume() {
+    let original = output_volume();
+    let target = if original == 25 { 50 } else { 25 };
+    let _restore = RestoreVolume(original);
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("system");
+    let query = format!("set volume to {target}");
+    launcher.type_text(&query);
+    assert_eq!(launcher.results(&query).titles(), [format!("Set Volume to {target}%")]);
+    launcher.send("enter");
+    wait_until(&format!("the volume to reach {target}"), || output_volume() == target);
+}
+
+#[test]
+fn declining_empty_trash_leaves_the_trash_alone() {
+    let mut launcher = Launcher::start_with(&[], |command| {
+        command.env("NATIVECAST_CONFIRM", "no");
+    });
+    // Prove the harness declines before running a real confirmed action.
+    let declined = launcher.home.join("declined");
+    launcher.install(
+        "probe.lua",
+        &format!(
+            r#"return {{ search = function() return {{ {{ title = "probe", run = function()
+                if not onesearch.confirm("probe?") then onesearch.exec("/usr/bin/touch", {{ "{}" }}) end
+            end }} }} end }}"#,
+            declined.display()
+        ),
+    );
+    launcher.type_text("probe");
+    launcher.listed("probe");
+    launcher.send("enter");
+    wait_until("the probe to be declined", || declined.exists());
+    launcher.uninstall("probe.lua");
+
+    let marker = std::path::Path::new(&std::env::var("HOME").unwrap()).join(".Trash/1search-system-test");
+    std::fs::write(&marker, "").unwrap();
+    launcher.install_bundled("system");
+    let after = launcher.snapshot().status_events;
+    launcher.send("toggle");
+    launcher.type_text("empty trash");
+    assert_eq!(launcher.results("empty trash").titles(), ["Empty Trash"]);
+    launcher.send("enter");
+    std::thread::sleep(Duration::from_secs(1));
+    let kept = marker.exists();
+    _ = std::fs::remove_file(&marker);
+    assert!(kept, "Empty Trash ran although the user declined");
+    assert_eq!(launcher.snapshot().status_events, after, "running the action reported a status");
+}
+
+/// The titles of the System Action rows for `query`.
+fn actions(query: &str) -> Vec<String> {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("system");
+    launcher.type_text(query);
+    let rows = launcher.results(query).rows;
+    assert!(rows.iter().all(|row| row.subtitle == "System Action"), "{rows:?}");
+    rows.into_iter().map(|row| row.title).collect()
+}
+
+fn output_volume() -> u32 {
+    let out =
+        Command::new("/usr/bin/osascript").args(["-e", "output volume of (get volume settings)"]).output().unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().parse().unwrap()
+}
+
+fn wait_until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+struct RestoreVolume(u32);
+
+impl Drop for RestoreVolume {
+    fn drop(&mut self) {
+        _ = Command::new("/usr/bin/osascript").arg("-e").arg(format!("set volume output volume {}", self.0)).status();
+    }
+}

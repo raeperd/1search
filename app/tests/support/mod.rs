@@ -129,7 +129,6 @@ impl Launcher {
             .env("NATIVECAST_DATA_DIR", &home)
             .env("NATIVECAST_APP_DIRS", home.join("apps"))
             .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
-            .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

@@ -39,6 +39,9 @@ pub struct Row {
     pub title: String,
     pub subtitle: String,
     pub icon: Option<String>,
+    /// The titles of the row's extra actions.
+    #[serde(default)]
+    pub actions: Vec<String>,
 }
 
 impl Snapshot {

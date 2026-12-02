@@ -121,3 +121,71 @@ fn confirm_answers_from_the_environment() {
         launcher.listed(expected);
     }
 }
+
+#[test]
+fn fs_writes_and_appends() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "notes.lua",
+        r#"return { search = function(q)
+            local path = onesearch.dir .. "/notes/today.txt"
+            onesearch.fs.write(path, "first ")
+            onesearch.fs.append(path, q)
+            return { { title = onesearch.fs.read(path) } }
+        end }"#,
+    );
+    launcher.type_text("second");
+    launcher.listed("first second");
+    assert_eq!(std::fs::read_to_string(launcher.home.join("notes/today.txt")).unwrap(), "first second");
+}
+
+#[test]
+fn fallback_rows_come_after_every_other_row() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "aa.lua",
+        r#"return { fallback = true, search = function(q) return { { title = "search the web for " .. q } } end }"#,
+    );
+    launcher.install(
+        "zz.lua",
+        r#"return { search = function(q) onesearch.sleep(300) return { { title = "slow " .. q } } end }"#,
+    );
+    launcher.type_text("x");
+    assert_eq!(launcher.results("x").titles(), vec!["slow x", "search the web for x"]);
+}
+
+#[test]
+fn action_performs_the_selected_rows_nth_action() {
+    let mut launcher = Launcher::start();
+    let marker = launcher.home.join("shown");
+    launcher.install(
+        "file.lua",
+        &format!(
+            r#"return {{ keyword = "file", search = function(q)
+                return {{ {{ title = "file " .. q, actions = {{
+                    {{ title = "Show in Finder", run = function() onesearch.exec("/usr/bin/touch", {{ "{}" }}) end }},
+                    {{ title = "Copy Path", copy = "/tmp/" .. q }},
+                }} }} }}
+            end }}"#,
+            marker.display()
+        ),
+    );
+    launcher.send("toggle");
+    launcher.type_text("file a");
+    let snapshot = launcher.listed("file a");
+    assert_eq!(snapshot.rows[0].actions, vec!["Show in Finder", "Copy Path"]);
+    launcher.send("action 2");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+    assert_eq!(clipboard(), "/tmp/a");
+
+    launcher.send("toggle");
+    launcher.type_text("file b");
+    launcher.listed("file b");
+    launcher.send("action 1");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !marker.exists() {
+        assert!(std::time::Instant::now() < deadline, "the action did not run");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}

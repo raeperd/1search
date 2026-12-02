@@ -40,8 +40,15 @@ pub struct Row {
     pub title: String,
     pub subtitle: String,
     pub action: Action,
+    /// More things to do with the row besides `action`.
+    pub actions: Vec<RowAction>,
     /// An image file the extension named; application rows draw the app icon instead.
     pub icon: Option<String>,
+}
+
+pub struct RowAction {
+    pub title: String,
+    pub action: Action,
 }
 
 #[derive(Clone)]
@@ -49,6 +56,15 @@ struct Extension {
     jobs: mpsc::Sender<Job>,
     keyword: Option<String>,
     has_query_hook: bool,
+    /// Runs for every search without a keyword, and its rows come after everyone else's.
+    fallback: bool,
+}
+
+/// What a loaded extension declared in the table it returned.
+struct Declared {
+    keyword: Option<String>,
+    has_query_hook: bool,
+    fallback: bool,
 }
 
 enum Job {
@@ -134,21 +150,24 @@ impl Engine {
                         title: app.name,
                         subtitle: app.path.clone(),
                         action: Action::Open(app.path),
+                        actions: Vec::new(),
                         icon: None,
                     });
                 }
             }
+            let (fallback_rows, fallback_results) = mpsc::channel();
             for (_, extension) in &extensions {
                 let runs = match keyword {
                     Some(keyword) => extension.keyword.as_deref() == Some(keyword),
                     None => !text.is_empty(),
                 };
                 if runs {
-                    _ = extension.jobs.send(Job::Search { seq, query: text.to_string(), rows: rows.clone() });
+                    let rows = if extension.fallback { fallback_rows.clone() } else { rows.clone() };
+                    _ = extension.jobs.send(Job::Search { seq, query: text.to_string(), rows });
                 }
             }
-            drop(rows);
-            for row in results {
+            drop((rows, fallback_rows));
+            for row in results.into_iter().chain(fallback_results) {
                 _ = engine.events.send_blocking(Event::Row(seq, row));
             }
             _ = engine.events.send_blocking(Event::SearchDone(seq));
@@ -223,8 +242,9 @@ impl Engine {
         let thread_name = name.to_string();
         thread::spawn(move || run(&thread_name, &entry, current, events, loaded, queue));
         match load_result.recv() {
-            Ok(Ok((keyword, has_query_hook))) => {
-                self.extensions.lock().unwrap().insert(name.to_string(), Extension { jobs, keyword, has_query_hook });
+            Ok(Ok(Declared { keyword, has_query_hook, fallback })) => {
+                let extension = Extension { jobs, keyword, has_query_hook, fallback };
+                self.extensions.lock().unwrap().insert(name.to_string(), extension);
                 self.status(format!("Loaded {name} in {} ms", started.elapsed().as_millis()));
             }
             Ok(Err(message)) => {
@@ -260,7 +280,7 @@ fn run(
     entry: &Path,
     current: Arc<AtomicU64>,
     events: Sender<Event>,
-    loaded: mpsc::Sender<Result<(Option<String>, bool), String>>,
+    loaded: mpsc::Sender<Result<Declared, String>>,
     queue: mpsc::Receiver<Job>,
 ) {
     let lua = Lua::new();
@@ -286,14 +306,15 @@ fn run(
         let search: Option<Function> = module.get("search")?;
         let query: Option<Function> = module.get("query")?;
         let keyword: Option<String> = module.get("keyword")?;
+        let fallback: Option<bool> = module.get("fallback")?;
         if search.is_none() && query.is_none() {
             return Err(mlua::Error::runtime("the returned table has neither `search` nor `query`"));
         }
-        Ok((search, query, keyword))
+        Ok((search, query, keyword, fallback.unwrap_or(false)))
     });
     let (search, query_hook) = match module {
-        Ok((search, query, keyword)) => {
-            _ = loaded.send(Ok((keyword, query.is_some())));
+        Ok((search, query, keyword, fallback)) => {
+            _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some(), fallback }));
             (search, query)
         }
         Err(error) => {
@@ -483,6 +504,8 @@ fn install_api(
         }
     };
     let read_expand = expand.clone();
+    let write_expand = expand.clone();
+    let append_expand = expand.clone();
     fs.set(
         "read",
         lua.create_function(move |_, path: String| match std::fs::read_to_string(read_expand(path)) {
@@ -499,6 +522,29 @@ fn install_api(
                 .unwrap_or_default();
             names.sort();
             Ok(names)
+        })?,
+    )?;
+    fs.set(
+        "write",
+        lua.create_function(move |_, (path, text): (String, String)| {
+            let path = write_expand(path);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(mlua::Error::external)?;
+            }
+            std::fs::write(path, text).map_err(mlua::Error::external)
+        })?,
+    )?;
+    fs.set(
+        "append",
+        lua.create_function(move |_, (path, text): (String, String)| {
+            use std::io::Write;
+            let path = append_expand(path);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(mlua::Error::external)?;
+            }
+            let mut file =
+                std::fs::OpenOptions::new().create(true).append(true).open(path).map_err(mlua::Error::external)?;
+            file.write_all(text.as_bytes()).map_err(mlua::Error::external)
         })?,
     )?;
     api.set("fs", fs)?;
@@ -593,26 +639,34 @@ fn parse_items(
         .map(|item| {
             let item = item?;
             let title: String = item.get("title")?;
-            let url: Option<String> = item.get("url")?;
-            let copy: Option<String> = item.get("copy")?;
             let icon: Option<String> = item.get("icon")?;
-            let run: Option<Function> = item.get("run")?;
+            let mut actions = Vec::new();
+            for extra in item.get::<Option<Vec<Table>>>("actions")?.unwrap_or_default() {
+                let title: String = extra.get("title")?;
+                actions.push(RowAction { action: parse_action(&extra, &title, seq, callbacks)?, title });
+            }
             Ok(Row {
                 source: name.to_string(),
                 subtitle: item.get::<Option<String>>("subtitle")?.unwrap_or_default(),
-                action: match (run, url) {
-                    (Some(run), _) => {
-                        callbacks.push(run);
-                        Action::Run { seq, index: callbacks.len() - 1 }
-                    }
-                    (None, Some(url)) => Action::Url(url),
-                    (None, None) => Action::Copy(copy.unwrap_or_else(|| title.clone())),
-                },
+                action: parse_action(&item, &title, seq, callbacks)?,
+                actions,
                 title,
                 icon: icon.map(|icon| dir.join(icon).to_string_lossy().into_owned()),
             })
         })
         .collect()
+}
+
+/// The first of `run`, `url` and `copy` the table has; with none, copying the title.
+fn parse_action(item: &Table, title: &str, seq: u64, callbacks: &mut Vec<Function>) -> mlua::Result<Action> {
+    if let Some(run) = item.get::<Option<Function>>("run")? {
+        callbacks.push(run);
+        return Ok(Action::Run { seq, index: callbacks.len() - 1 });
+    }
+    if let Some(url) = item.get::<Option<String>>("url")? {
+        return Ok(Action::Url(url));
+    }
+    Ok(Action::Copy(item.get::<Option<String>>("copy")?.unwrap_or_else(|| title.to_string())))
 }
 
 fn percent_encode(text: &str) -> String {

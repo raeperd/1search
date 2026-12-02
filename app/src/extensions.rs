@@ -648,6 +648,24 @@ fn install_api(
 
     let root = std::env::var_os("NATIVECAST_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".1search"));
     api.set("dir", root.to_string_lossy())?;
+    // Each read looks the key up in the config as it is now, so an extension never holds a stale copy.
+    let config = lua.create_table()?;
+    let config_meta = lua.create_table()?;
+    config_meta.set(
+        "__index",
+        lua.create_function(|lua, (_, key): (Table, String)| match crate::config::raw().get(&key) {
+            Some(value) => lua.to_value(value),
+            None => Ok(Value::Nil),
+        })?,
+    )?;
+    config_meta.set(
+        "__newindex",
+        lua.create_function(|_, ()| -> mlua::Result<()> {
+            Err(mlua::Error::runtime("onesearch.config is read-only"))
+        })?,
+    )?;
+    config.set_metatable(Some(config_meta))?;
+    api.set("config", config)?;
     let file = root.join("data").join(format!("{}.json", name.strip_suffix(".lua").unwrap_or(name)));
     // A file that cannot be read is an error, so `set` never writes over it.
     let load = |file: &Path| -> mlua::Result<serde_json::Map<String, serde_json::Value>> {

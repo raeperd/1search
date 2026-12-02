@@ -95,3 +95,7 @@ with `config::current().field`. `config::current()` always returns the latest
 loaded file, so a value read at the time it is used follows edits to the file.
 A module that must act when the file changes, rather than read it on use, goes
 through `config::watch`.
+
+A setting that only an extension reads needs no field: the extension reads its key with
+`onesearch.config.<key>` and supplies its own default. `config::raw()` is the file as written,
+which that table shows.

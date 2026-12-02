@@ -277,3 +277,28 @@ fn search_is_told_whether_its_keyword_was_typed() {
     launcher.type_text("pb");
     assert_eq!(launcher.results("pb").titles(), ["[aliased] true"]);
 }
+
+#[test]
+fn config_is_the_config_file_as_it_is_now() {
+    let mut launcher = Launcher::start_with_config(r#"{ "greeting": "hello" }"#);
+    launcher.install(
+        "greet.lua",
+        r#"return { search = function(q)
+            local wrote = pcall(function() onesearch.config.greeting = "mine" end)
+            return { { title = q .. " " .. (onesearch.config.greeting or "default") .. (wrote and " written" or "") } }
+        end }"#,
+    );
+    launcher.type_text("a");
+    launcher.listed("a hello");
+    launcher.write_config(r#"{ "greeting": "hi" }"#);
+    launcher.type_text("b");
+    launcher.listed("b hi");
+    // The settings window's path: the app writes the file itself.
+    launcher.send("set greeting hey");
+    launcher.type_text("c");
+    launcher.listed("c hey");
+    // A file that does not parse reads as an empty one: the extension's own default, not an error.
+    launcher.write_config("{ not json");
+    launcher.type_text("d");
+    launcher.listed("d default");
+}

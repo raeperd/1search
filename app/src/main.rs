@@ -671,6 +671,7 @@ impl Launcher {
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                     "extensions": self.engine.loaded(),
                     "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),
+                    "config": *config::raw(),
                 });
                 println!("{snapshot}");
             }

@@ -6,6 +6,7 @@ mod clipboard_history;
 mod config;
 mod expander;
 mod extensions;
+mod login;
 mod mac;
 mod native_api;
 mod settings;
@@ -77,6 +78,8 @@ struct Launcher {
     /// The config's search hotkeys as last applied, and the ones that registered.
     search_hotkeys: BTreeMap<String, Hotkey>,
     registered_searches: Vec<(String, ShortcutId)>,
+    /// The `launch_at_login` setting as last applied.
+    launch_at_login: Option<bool>,
     /// A `run` hotkey's search in the background, and the rows it found so far.
     running: Option<(u64, Vec<Row>)>,
     /// Whether the last frame drew the dark palette.
@@ -127,6 +130,7 @@ fn main() {
             hotkey: None,
             search_hotkeys: BTreeMap::new(),
             registered_searches: Vec::new(),
+            launch_at_login: None,
             running: None,
             dark: Cell::new(true),
             scale: 1.,
@@ -207,6 +211,11 @@ impl Launcher {
     /// the palette is read on every frame.
     fn apply_config(&mut self) {
         let config = config::current();
+        // At start, too, so a LaunchAgent left from turning it off while 1search was not running goes.
+        if self.launch_at_login != Some(config.launch_at_login) {
+            self.launch_at_login = Some(config.launch_at_login);
+            login::set(config.launch_at_login);
+        }
         if config.menu_bar != self.tray.is_some() {
             // Dropping the tray removes the item.
             self.tray = if config.menu_bar { tray(self.me.clone()) } else { None };

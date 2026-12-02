@@ -161,6 +161,7 @@ impl Launcher {
         let mut command = Command::new(env!("CARGO_BIN_EXE_1search"));
         command
             .env("NATIVECAST_CONFIG_FILE", home.join("config.json"))
+            .env("NATIVECAST_LAUNCH_AGENTS_DIR", home.join("LaunchAgents"))
             .env("NATIVECAST_CONTROL", "1")
             .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
             .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))

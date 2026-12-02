@@ -36,6 +36,8 @@ pub enum Event {
     SearchDone(u64),
     /// `onesearch.paste` hides the launcher before it sends Cmd+V.
     Hide,
+    /// `onesearch.search`: show the launcher with this text searched.
+    Search(String),
 }
 
 struct Launcher {
@@ -295,6 +297,7 @@ impl Launcher {
             }
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::Hide => self.hide(),
+            Event::Search(text) => self.show_search(&text),
             Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
         }
     }

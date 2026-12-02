@@ -93,7 +93,7 @@ pub struct Engine {
     dir: PathBuf,
     /// Extensions that ship with the app; a user extension with the same name replaces one.
     bundled: Option<PathBuf>,
-    extensions: Mutex<BTreeMap<String, Extension>>,
+    extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
     /// The seq of the latest search; anything older is cancelled.
     current: Arc<AtomicU64>,
     events: Sender<Event>,
@@ -114,7 +114,7 @@ impl Engine {
             apps: Apps::from_env(&home),
             dir,
             bundled,
-            extensions: Mutex::new(BTreeMap::new()),
+            extensions: Arc::default(),
             current: Arc::new(AtomicU64::new(0)),
             events,
         });
@@ -286,7 +286,8 @@ impl Engine {
         let current = self.current.clone();
         let events = self.events.clone();
         let thread_name = name.to_string();
-        thread::spawn(move || run(&thread_name, &entry, current, events, loaded, queue));
+        let extensions = self.extensions.clone();
+        thread::spawn(move || run(&thread_name, &entry, current, events, loaded, queue, extensions));
         match load_result.recv() {
             Ok(Ok(Declared { keyword, has_query_hook })) => {
                 let extension = Extension { jobs, keyword, has_query_hook, bundled };
@@ -328,6 +329,7 @@ fn run(
     events: Sender<Event>,
     loaded: mpsc::Sender<Result<Declared, String>>,
     queue: mpsc::Receiver<Job>,
+    extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
 ) {
     let lua = Lua::new();
     let call: Rc<Cell<Option<Call>>> = Rc::new(Cell::new(None));
@@ -344,7 +346,7 @@ fn run(
     })
     .expect("lua hook");
     let dir = entry.parent().unwrap().to_path_buf();
-    let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone()).and_then(|()| {
+    let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone(), extensions).and_then(|()| {
         call.set(Some(Call::new(None, TIMEOUT)));
         let source = std::fs::read_to_string(entry)?;
         let module: Table = lua.load(source).set_name(format!("@{}", entry.display())).eval()?;
@@ -431,6 +433,7 @@ fn install_api(
     dir: &Path,
     call: Rc<Cell<Option<Call>>>,
     is_cancelled: impl Fn(&Call) -> bool + Clone + 'static,
+    extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
 ) -> mlua::Result<()> {
     let package: Table = lua.globals().get("package")?;
     let path: String = package.get("path")?;
@@ -671,6 +674,19 @@ fn install_api(
         })?,
     )?;
     crate::native_api::install(lua, &api)?;
+    api.set(
+        "extensions",
+        lua.create_function(move |_, ()| Ok(extensions.lock().unwrap().keys().cloned().collect::<Vec<_>>()))?,
+    )?;
+    api.set(
+        "search",
+        lua.create_function(|_, text: String| {
+            if let Some(events) = crate::native_api::EVENTS.get() {
+                _ = events.send_blocking(Event::Search(text));
+            }
+            Ok(())
+        })?,
+    )?;
     api.set(
         "match",
         lua.create_function(|_, (query, name, words): (String, String, Option<Vec<String>>)| {

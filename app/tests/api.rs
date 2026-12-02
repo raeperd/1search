@@ -284,6 +284,25 @@ fn search_is_told_whether_its_keyword_was_typed() {
 }
 
 #[test]
+fn placeholders_fill_typed_arguments_and_leave_an_unknown_token() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "fill.lua",
+        r#"return { search = function(q)
+            local link = '{argument name="Owner"}/{argument name="Repo" | raw}/{argument name="Page"}'
+                .. '/{argument default="x y"}/{date format="yyyy"}/{nope}'
+            local text, missing = onesearch.placeholders.fill(link, { arguments = q, encode = true })
+            local names = table.concat(onesearch.placeholders.arguments(link), ",")
+            return { { title = text, subtitle = names .. " " .. table.concat(missing, ",") } }
+        end }"#,
+    );
+    launcher.type_text("a/b c/d");
+    let year = String::from_utf8(std::process::Command::new("date").arg("+%Y").output().unwrap().stdout).unwrap();
+    let snapshot = launcher.listed(&format!("a%2Fb/c/d//x%20y/{}/{{nope}}", year.trim()));
+    assert_eq!(snapshot.rows[0].subtitle, "Owner,Repo,Page, Page");
+}
+
+#[test]
 fn config_is_the_config_file_as_it_is_now() {
     let mut launcher = Launcher::start_with_config(r#"{ "greeting": "hello" }"#);
     launcher.install(

@@ -12,6 +12,7 @@ mod matcher;
 mod native_api;
 mod notes;
 mod notes_window;
+mod placeholders;
 mod placement;
 mod results;
 mod settings;

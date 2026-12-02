@@ -726,6 +726,7 @@ fn install_api(
         })?,
     )?;
     crate::native_api::install(lua, &api)?;
+    crate::placeholders::install(lua, &api)?;
     crate::snippets::install(lua, &api)?;
     api.set(
         "extensions",
@@ -815,7 +816,7 @@ fn parse_action(item: &Table, title: &str, seq: u64, callbacks: &mut Vec<Functio
     Ok(Action::Copy(item.get::<Option<String>>("copy")?.unwrap_or_else(|| title.to_string())))
 }
 
-fn percent_encode(text: &str) -> String {
+pub fn percent_encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),

@@ -434,7 +434,7 @@ impl Launcher {
         self.input.focused = true;
         self.scale = config.size.scale();
         self.visible = true;
-        self.placed = Placement::open(&config);
+        self.placed = Placement::choose(&config);
         self.expanded = config.window_mode == WindowMode::Expanded || !self.input.text.is_empty();
         self.place();
         self.me.show();
@@ -663,7 +663,7 @@ impl Launcher {
                     "menuBar": self.tray.is_some(),
                     "expanded": self.expanded,
                     "layout": self.layout,
-                    "position": self.placed.as_ref().map(Placement::position),
+                    "position": self.placed.as_ref().map(Placement::top_left),
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "welcome": settings::WELCOME.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },

@@ -13,20 +13,19 @@ use crate::config::Config;
 /// The height of a compact launcher, just its search field.
 const COMPACT_HEIGHT: f32 = 54.;
 
-/// The display the launcher opened on and its frame there.
+/// The display the launcher opens on and its frame there.
 pub struct Placement {
     display: DisplayId,
     /// The display's top-left, in global points.
     origin: [f32; 2],
     /// The full launcher from the display's top-left: x, y, width, height.
     frame: [f32; 4],
-    /// The height of the compact launcher.
-    compact: f32,
+    compact_height: f32,
 }
 
 impl Placement {
-    /// Where the launcher opens: where a drag left it, or else the middle of the display the pointer is on.
-    pub fn open(config: &Config) -> Option<Placement> {
+    /// Chooses where the launcher opens: where a drag left it, or else the middle of the display the pointer is on.
+    pub fn choose(config: &Config) -> Option<Placement> {
         // AppKit's own centring sits higher. Rune does not say where the pointer is, so find its display here.
         let (x, y) = pointer();
         let displays = rune::displays();
@@ -37,12 +36,9 @@ impl Placement {
             })
         };
         // A dragged launcher opens where it was left, unless no display shows that spot any more.
-        let saved = config
-            .drag_to_move
-            .then(|| serde_json::from_slice(&std::fs::read(file()).ok()?).ok())
-            .flatten()
-            .map(|Position { x, y }| (x, y));
-        let at_saved = saved.and_then(|(x, y)| Some((showing(x, y)?, (x, y))));
+        let saved: Option<Position> =
+            config.drag_to_move.then(|| serde_json::from_slice(&std::fs::read(file()).ok()?).ok()).flatten();
+        let at_saved = saved.as_ref().and_then(|at| Some((showing(at.x, at.y)?, at)));
         if saved.is_some() && at_saved.is_none() {
             _ = std::fs::remove_file(file());
         }
@@ -52,14 +48,14 @@ impl Placement {
         let scale = config.size.scale();
         let (w, h) = (640. * scale, 420. * scale);
         let (x, y) = match at_saved {
-            Some((_, (x, y))) => (x - left, y - top),
+            Some((_, at)) => (at.x - left, at.y - top),
             None => ((width - w) / 2., (height - h) / 2.),
         };
         Some(Placement {
             display: display.id.clone()?,
             origin: [left, top],
             frame: [x, y, w, h],
-            compact: COMPACT_HEIGHT * scale,
+            compact_height: COMPACT_HEIGHT * scale,
         })
     }
 
@@ -67,32 +63,32 @@ impl Placement {
     /// one, so growing keeps the field in place.
     pub fn target(&self, expanded: bool) -> (DisplayTarget, OverlayPlacement) {
         let [x, y, width, height] = self.frame;
-        let height = if expanded { height } else { self.compact };
+        let height = if expanded { height } else { self.compact_height };
         (DisplayTarget::Id(self.display.clone()), OverlayPlacement::Rect { x, y, width, height })
     }
 
     /// Moves the frame to where a drag left the launcher, so placing it again keeps it there.
     pub fn follow(&mut self) {
-        if let Some((x, y)) = self.dragged() {
+        if let Some(Position { x, y }) = self.dragged() {
             (self.frame[0], self.frame[1]) = (x - self.origin[0], y - self.origin[1]);
         }
     }
 
-    /// Keeps where a drag left the launcher, for the next `open`.
+    /// Keeps where a drag left the launcher, for the next `choose`.
     pub fn remember(&self) {
-        if let Some((x, y)) = self.dragged() {
-            _ = std::fs::write(file(), serde_json::to_vec(&Position { x, y }).unwrap());
+        if let Some(now) = self.dragged() {
+            _ = std::fs::write(file(), serde_json::to_vec(&now).unwrap());
         }
     }
 
     /// The top-left the launcher opened at or was last placed at, in global points.
-    pub fn position(&self) -> [f32; 2] {
+    pub fn top_left(&self) -> [f32; 2] {
         [self.origin[0] + self.frame[0], self.origin[1] + self.frame[1]]
     }
 
     /// Where the launcher is now, in global points, when `drag_to_move` is on and it was dragged
     /// away from where it was placed.
-    fn dragged(&self) -> Option<(f32, f32)> {
+    fn dragged(&self) -> Option<Position> {
         let main_thread = MainThreadMarker::new()?;
         let window = NSApplication::sharedApplication(main_thread)
             .windows()
@@ -101,10 +97,12 @@ impl Placement {
         // AppKit counts up from the bottom of the primary display, the first screen.
         let primary = NSScreen::screens(main_thread).firstObject()?.frame();
         let frame = window.frame();
-        let now = (frame.origin.x as f32, (primary.size.height - frame.origin.y - frame.size.height) as f32);
-        let moved =
-            (now.0 - self.origin[0] - self.frame[0]).abs() > 1. || (now.1 - self.origin[1] - self.frame[1]).abs() > 1.;
-        (moved && crate::config::current().drag_to_move).then_some(now)
+        let now =
+            Position { x: frame.origin.x as f32, y: (primary.size.height - frame.origin.y - frame.size.height) as f32 };
+        (crate::config::current().drag_to_move
+            && ((now.x - self.origin[0] - self.frame[0]).abs() > 1.
+                || (now.y - self.origin[1] - self.frame[1]).abs() > 1.))
+            .then_some(now)
     }
 }
 

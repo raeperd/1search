@@ -50,6 +50,8 @@ pub struct Snapshot {
     pub extensions: Vec<Extension>,
     /// Whether the list shows; false while a compact launcher is just its search field.
     pub expanded: bool,
+    /// The launcher's top-left in global points, as it last opened.
+    pub position: Option<[f32; 2]>,
 }
 
 #[derive(Deserialize, Debug, PartialEq)]

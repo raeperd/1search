@@ -10,6 +10,7 @@ mod login;
 mod mac;
 mod native_api;
 mod notes_window;
+mod position;
 mod settings;
 
 use std::cell::Cell;
@@ -88,8 +89,8 @@ struct Launcher {
     dark: Cell<bool>,
     /// Whether the list shows; a compact launcher hides it until there is text or Down.
     expanded: bool,
-    /// The display and full frame (x, y, width, height) the launcher last opened at.
-    placed: Option<(DisplayId, [f32; 4])>,
+    /// The display the launcher last opened on, its top-left, and the full frame on it (x, y, width, height).
+    placed: Option<(DisplayId, [f32; 2], [f32; 4])>,
     /// The config's `size` as of the last show, so the window and its text scale together.
     scale: f32,
 }
@@ -205,7 +206,15 @@ fn tray(me: AppHandle<Launcher>) -> Option<Tray> {
     let spec =
         TraySpec::new("dev.1search.app", "1search", TrayIcon::rgba(1, 1, vec![0; 4])).tooltip("1search").menu(menu);
     let tray = Tray::new(spec, move |event| match event {
-        TrayEvent::Menu(id) if id == "quit" => me.quit(),
+        TrayEvent::Menu(id) if id == "quit" => {
+            // A drag made while the launcher shows is kept on hiding, and so on quitting too.
+            me.update(|launcher, _| {
+                if let Some(now) = launcher.dragged() {
+                    position::save(now);
+                }
+            });
+            me.quit();
+        }
         TrayEvent::Menu(id) => me.update(move |launcher, tx| launcher.menu_item(&id, tx)),
         _ => me.update(|launcher, _| launcher.toggle()),
     });
@@ -459,14 +468,27 @@ impl Launcher {
         // Rune does not say where the pointer is, so find its display here.
         let (x, y) = pointer();
         let displays = rune::displays();
-        let under_pointer = displays.iter().find(|display| {
-            let [left, top, width, height] = display.native_bounds();
-            (left..left + width).contains(&x) && (top..top + height).contains(&y)
-        });
-        self.placed = under_pointer.or_else(|| displays.iter().find(|display| display.primary)).and_then(|display| {
-            let [_, _, width, height] = display.native_bounds().map(|bound| bound as f32);
+        let showing = |x: f32, y: f32| {
+            displays.iter().find(move |display| {
+                let [left, top, width, height] = display.native_bounds().map(|bound| bound as f32);
+                (left..left + width).contains(&x) && (top..top + height).contains(&y)
+            })
+        };
+        // A dragged launcher opens where it was left, unless no display shows that spot any more.
+        let saved = config.drag_to_move.then(position::load).flatten();
+        let at_saved = saved.and_then(|(x, y)| Some((showing(x, y)?, (x, y))));
+        if saved.is_some() && at_saved.is_none() {
+            position::forget();
+        }
+        let display = at_saved.map(|(display, _)| display).or_else(|| showing(x as f32, y as f32));
+        self.placed = display.or_else(|| displays.iter().find(|display| display.primary)).and_then(|display| {
+            let [left, top, width, height] = display.native_bounds().map(|bound| bound as f32);
             let (w, h) = (640. * self.scale, 420. * self.scale);
-            Some((display.id.clone()?, [(width - w) / 2., (height - h) / 2., w, h]))
+            let (x, y) = match at_saved {
+                Some((_, (x, y))) => (x - left, y - top),
+                None => ((width - w) / 2., (height - h) / 2.),
+            };
+            Some((display.id.clone()?, [left, top], [x, y, w, h]))
         });
         // A compact launcher is the top of the full one, so growing keeps the field in place.
         self.expanded = config.window_mode == WindowMode::Expanded || !self.input.text.is_empty();
@@ -475,16 +497,27 @@ impl Launcher {
         self.me.focus();
     }
 
-    /// Grows a compact launcher to the full list.
+    /// Grows a compact launcher to the full list, from where it was dragged to if it was.
     fn expand(&mut self) {
         if !self.expanded {
             self.expanded = true;
+            if let (Some(now), Some((_, [left, top], [x, y, ..]))) = (self.dragged(), &mut self.placed) {
+                (*x, *y) = (now.0 - *left, now.1 - *top);
+            }
             self.place();
         }
     }
 
+    /// Where the launcher is now, in global points, when `drag_to_move` is on and it was dragged
+    /// away from where it opened.
+    fn dragged(&self) -> Option<(f32, f32)> {
+        let (_, [left, top], [x, y, ..]) = self.placed.as_ref()?;
+        let now = position::current().filter(|_| config::current().drag_to_move)?;
+        ((now.0 - left - x).abs() > 1. || (now.1 - top - y).abs() > 1.).then_some(now)
+    }
+
     fn place(&self) {
-        if let Some((id, [x, y, width, height])) = &self.placed {
+        if let Some((id, _, [x, y, width, height])) = &self.placed {
             let height = if self.expanded { *height } else { COMPACT_HEIGHT * self.scale };
             let rect = OverlayPlacement::Rect { x: *x, y: *y, width: *width, height };
             self.me.place(DisplayTarget::Id(id.clone()), rect);
@@ -492,6 +525,10 @@ impl Launcher {
     }
 
     fn hide(&mut self) {
+        // A launcher dragged away from where it opened keeps its new place for the next show.
+        if let Some(now) = self.dragged() {
+            position::save(now);
+        }
         self.menu = None;
         self.hidden_at = Some(Instant::now());
         self.visible = false;
@@ -706,6 +743,7 @@ impl Launcher {
                     "scale": self.scale,
                     "menuBar": self.tray.is_some(),
                     "expanded": self.expanded,
+                    "position": self.placed.as_ref().map(|(_, [left, top], [x, y, ..])| [left + x, top + y]),
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "welcome": settings::WELCOME.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },
@@ -892,13 +930,15 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         status = status.child(text("⌘K Actions").font(small).color(muted));
     }
     let window = col().w_full().h_full().fill(background).border(1., border).radius(12.);
-    if !launcher.expanded {
-        return window.child(row().w_full().px(16.).py(12.).child(field));
+    // With `drag_to_move`, pressing the bar around the field moves the window; the field keeps its presses.
+    let mut bar = row().w_full().px(16.).py(12.);
+    if config::current().drag_to_move {
+        bar = bar.window_drag();
     }
-    window
-        .child(row().w_full().px(16.).py(12.).border_sides([0., 0., 1., 0.], line).child(field))
-        .child(body)
-        .child(status)
+    if !launcher.expanded {
+        return window.child(bar.child(field));
+    }
+    window.child(bar.border_sides([0., 0., 1., 0.], line).child(field)).child(body).child(status)
 }
 
 fn result_row(launcher: &Launcher, index: usize) -> El {

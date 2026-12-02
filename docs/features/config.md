@@ -22,6 +22,7 @@ missing file, a missing field, or a file that is not valid JSON means the defaul
 | `disabled` | `[]`           | Extensions that are not loaded; see [Turning extensions off](disabled-extensions.md). |
 | `window_mode` | `"expanded"`  | `"compact"` opens the launcher as just its search field, growing to the full list once there is text or you press Down. |
 | `launch_at_login` | `false`  | `true` writes a LaunchAgent, `~/Library/LaunchAgents/dev.1search.app.plist`, that starts this copy of 1search at login; `false` removes it. Nothing is loaded now, so it takes effect at the next login. The file is brought in line at every start too. |
+| `drag_to_move` | `false`     | `true` lets you drag the launcher by its search bar, around the field. It then opens where you left it, kept in `position.json` next to the config file, until no display shows that spot; then it is forgotten and the launcher opens centred again. |
 
 Changes apply as soon as the file is saved, without a restart: the launcher
 registers the new hotkey and releases the old one, and the next frame draws the

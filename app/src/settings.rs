@@ -294,6 +294,7 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                     }
                 }),
         ))
+        .child(setting("Drag to move", switch("drag_to_move", config.drag_to_move)))
         .child(setting("Show in menu bar", switch("menu_bar", config.menu_bar)))
         .child(setting("Expand snippets", switch("snippet_expansion", config.snippet_expansion)))
     };

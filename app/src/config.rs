@@ -42,6 +42,8 @@ pub struct Config {
     pub window_mode: WindowMode,
     /// Whether macOS starts 1search when the user logs in.
     pub launch_at_login: bool,
+    /// Whether dragging the search bar moves the launcher, which then opens where it was left.
+    pub drag_to_move: bool,
 }
 
 impl Default for Config {
@@ -62,6 +64,7 @@ impl Default for Config {
             disabled: Vec::new(),
             window_mode: WindowMode::Expanded,
             launch_at_login: false,
+            drag_to_move: false,
         }
     }
 }
@@ -188,7 +191,7 @@ fn load() -> Config {
     std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
 }
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     std::env::var_os("NATIVECAST_CONFIG_FILE")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search/config.json"))

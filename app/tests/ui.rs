@@ -366,3 +366,29 @@ fn a_test_without_a_config_file_gets_no_welcome() {
     assert!(!launcher.snapshot().settings_open);
     assert!(!launcher.home.join("config.json").exists());
 }
+
+#[test]
+fn a_dragged_launcher_opens_where_it_was_left() {
+    let mut launcher = Launcher::start_with_config(r#"{ "drag_to_move": true }"#);
+    std::fs::write(launcher.home.join("position.json"), r#"{ "x": 100, "y": 120 }"#).unwrap();
+    launcher.send("toggle");
+    let snapshot = launcher.wait_for("the launcher to show", |s| s.visible);
+    assert_eq!(snapshot.position, Some([100., 120.]));
+    // Hiding where it opened is not a drag, so the saved place stays as it was.
+    launcher.send("toggle");
+    launcher.wait_for("the launcher to hide", |s| !s.visible);
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(launcher.home.join("position.json")).unwrap()).unwrap();
+    assert_eq!(saved, serde_json::json!({ "x": 100, "y": 120 }));
+}
+
+#[test]
+fn a_position_no_display_shows_is_forgotten() {
+    let mut launcher = Launcher::start_with_config(r#"{ "drag_to_move": true }"#);
+    let file = launcher.home.join("position.json");
+    std::fs::write(&file, r#"{ "x": -99999, "y": -99999 }"#).unwrap();
+    launcher.send("toggle");
+    let snapshot = launcher.wait_for("the launcher to show", |s| s.visible);
+    assert_ne!(snapshot.position, Some([-99999., -99999.]));
+    assert!(!file.exists());
+}

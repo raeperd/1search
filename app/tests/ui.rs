@@ -13,16 +13,17 @@ use support::*;
 fn without_a_config_file_the_defaults_apply() {
     let mut launcher = Launcher::start();
     launcher.send("toggle");
-    let snapshot = launcher.wait_for("the launcher to show", |s| s.visible);
+    // The hotkey registers once the app's loop runs, a moment after start.
+    let snapshot = launcher.wait_for("the launcher to show with a hotkey", |s| s.visible && s.hotkey.is_some());
     assert_eq!(snapshot.theme, "dark");
-    assert_eq!(snapshot.hotkey.as_deref(), Some("ctrl+alt+space"), "{snapshot:?}");
+    assert_eq!(snapshot.hotkey.as_deref(), Some("ctrl+alt+space"));
 }
 
 #[test]
 fn the_config_file_sets_theme_and_hotkey_and_changes_apply_while_running() {
     let mut launcher = Launcher::start_with_config(r#"{ "theme": "light", "hotkey": "ctrl+alt+shift+space" }"#);
     launcher.send("toggle");
-    let snapshot = launcher.wait_for("the light theme", |s| s.visible && s.theme == "light");
+    let snapshot = launcher.wait_for("the light theme", |s| s.visible && s.theme == "light" && s.hotkey.is_some());
     assert_eq!(snapshot.hotkey.as_deref(), Some("ctrl+alt+shift+space"));
 
     launcher.write_config(r#"{ "theme": "dark" }"#);

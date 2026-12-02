@@ -1,18 +1,24 @@
-// The macOS calls behind `onesearch.window` and `onesearch.mac`. Coordinates are
-// points with the origin at the top-left of the primary display, as the
-// Accessibility API uses; AppKit's bottom-left screen frames are flipped to match.
+// The macOS calls behind `onesearch.window`, `onesearch.paste`, `onesearch.dictionary`
+// and `onesearch.mac`. Coordinates are points with the origin at the top-left of the
+// primary display, as the Accessibility API uses; AppKit's bottom-left screen frames
+// are flipped to match.
 
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use objc2::rc::Retained;
-use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSScreen, NSWorkspace};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
+    NSWorkspace,
+};
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGSize,
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRange, CFRetained, CFString, CFType, CGPoint, CGSize,
 };
 use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
-use objc2_foundation::NSRect;
+use objc2_foundation::{NSRect, NSString};
 
 pub struct Frame {
     pub x: f64,
@@ -82,6 +88,39 @@ pub fn focus(id: u32) -> bool {
         unsafe { AXUIElementSetAttributeValue(&app, &CFString::from_str("AXFrontmost"), CFBoolean::new(true)) == 0 };
     let raised = unsafe { AXUIElementPerformAction(&window, &CFString::from_str("AXRaise")) == 0 };
     frontmost && raised
+}
+
+/// Puts `text` on the clipboard, waits for the launcher to give up the keyboard, then
+/// sends Cmd+V. Hiding the launcher is the caller's job, because only the UI can.
+pub fn paste(text: &str) {
+    // The Lua thread lives long and has no pool of its own.
+    autoreleasepool(|_| {
+        let pasteboard = NSPasteboard::generalPasteboard();
+        pasteboard.clearContents();
+        pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+    });
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).keyWindow().is_some())
+        && Instant::now() < deadline
+    {
+        thread::sleep(Duration::from_millis(10));
+    }
+    for down in [true, false] {
+        // Key code 9 is V on an ANSI keyboard.
+        let Some(event) = NonNull::new(unsafe { CGEventCreateKeyboardEvent(ptr::null(), 9, down) }) else { return };
+        let event = unsafe { CFRetained::from_raw(event) };
+        unsafe {
+            CGEventSetFlags(&event, COMMAND);
+            CGEventPost(HID_EVENT_TAP, &event);
+        }
+    }
+}
+
+/// The macOS Dictionary definition of `word`, or None when it has none.
+pub fn define(word: &str) -> Option<String> {
+    let range = CFRange { location: 0, length: word.encode_utf16().count() as isize };
+    let definition = NonNull::new(unsafe { DCSCopyTextDefinition(ptr::null(), &CFString::from_str(word), range) })?;
+    Some(unsafe { CFRetained::from_raw(definition) }.to_string())
 }
 
 /// Moves and resizes the focused window of the frontmost app; true when the window took both.
@@ -207,8 +246,22 @@ fn set<T>(element: &CFType, name: &str, kind: u32, value: &T) -> bool {
     unsafe { AXUIElementSetAttributeValue(element, &CFString::from_str(name), &value) == 0 }
 }
 
+const COMMAND: u64 = 1 << 20;
+const HID_EVENT_TAP: u32 = 0;
 const AX_POINT: u32 = 1;
 const AX_SIZE: u32 = 2;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut CFType;
+    fn CGEventSetFlags(event: &CFType, flags: u64);
+    fn CGEventPost(tap: u32, event: &CFType);
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn DCSCopyTextDefinition(dictionary: *const c_void, text: &CFString, range: CFRange) -> *mut CFString;
+}
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {

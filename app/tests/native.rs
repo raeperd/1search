@@ -36,6 +36,13 @@ function run(argv) {
   window.title = argv[0];
   const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0, 0, 400, 300));
   window.contentView = text;
+  // Cmd+V reaches the text view through a Paste menu item.
+  const edit = $.NSMenu.alloc.initWithTitle('Edit');
+  edit.addItemWithTitleActionKeyEquivalent('Paste', 'paste:', 'v');
+  const item = $.NSMenuItem.new;
+  item.submenu = edit;
+  app.mainMenu = $.NSMenu.new;
+  app.mainMenu.addItem(item);
   window.makeKeyAndOrderFront(null);
   window.makeFirstResponder(text);
   app.activateIgnoringOtherApps(true);
@@ -122,4 +129,34 @@ fn list_shows_both_windows_and_focus_brings_the_back_one_to_front() {
         "front to back, then focus"
     );
     wait_until("the back window's app to be in front", || front_pid() == back_pid);
+}
+
+#[test]
+fn paste_types_the_text_into_the_frontmost_window() {
+    let mut launcher = Launcher::start();
+    let window = TestWindow::open(&launcher.home, "native-paste");
+    run(&mut launcher, r#"onesearch.paste("pasted by 1search") write("done")"#);
+    let read = format!(
+        r#"tell application "System Events" to get value of text area 1 of window "native-paste" of (first process whose unix id is {})"#,
+        window.0.id()
+    );
+    wait_until("the text to arrive", || {
+        let output = Command::new("osascript").args(["-e", &read]).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim() == "pasted by 1search"
+    });
+}
+
+#[test]
+fn define_finds_a_common_word_and_not_a_made_up_one() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "define.lua",
+        r#"return { search = function(q)
+            local found = onesearch.dictionary.define("apple")
+            local missing = onesearch.dictionary.define("qzxvbnmwk")
+            return { { title = tostring(found ~= nil and found:lower():find("fruit") ~= nil) .. " " .. tostring(missing) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("true nil");
 }

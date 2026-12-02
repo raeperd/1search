@@ -30,6 +30,8 @@ pub enum Event {
     SearchStarted(u64),
     Row(u64, Row),
     SearchDone(u64),
+    /// `onesearch.paste` hides the launcher before it sends Cmd+V.
+    Hide,
 }
 
 struct Launcher {
@@ -226,6 +228,7 @@ impl Launcher {
                 self.rows.insert(index, row);
             }
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
+            Event::Hide => self.hide(),
             Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_) => {}
         }
     }

@@ -161,6 +161,56 @@ fn with_history_off_nothing_is_recorded_or_listed() {
 }
 
 #[test]
+fn copied_files_are_listed_by_name_and_folder() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    let (a, b) = make_files(&launcher);
+    copy_files(&launcher, &[&a]);
+    copy_files(&launcher, &[&a, &b]);
+    copy(&launcher, "1search clip text");
+    launcher.type_text("clip file");
+    let files = launcher.results("clip file");
+    launcher.type_text("clip text 1search");
+    let texts = launcher.results("clip text 1search");
+    set_clipboard(&saved);
+    assert_eq!(files.titles(), ["2 files", "a.txt"]);
+    let folder = launcher.home.join("files").display().to_string();
+    assert!(files.rows.iter().all(|row| row.subtitle.ends_with(&folder)), "{files:?}");
+    assert_eq!(texts.titles(), ["1search clip text"]);
+}
+
+#[test]
+fn files_paste_back_as_files_or_as_their_paths() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    let (a, b) = make_files(&launcher);
+    copy_files(&launcher, &[&a, &b]);
+    copy(&launcher, "1search clip text");
+    let window = TestWindow::open(&launcher.home);
+    launcher.send("toggle");
+    launcher.type_text("clip file");
+    launcher.results("clip file");
+    launcher.send("action 2");
+    let paths = format!("{a}\n{b}");
+    wait_until("the paths to be pasted", || window.text() == paths);
+    launcher.send("toggle");
+    launcher.type_text("clip file");
+    launcher.results("clip file");
+    launcher.send("enter");
+    let script = r#"ObjC.import("AppKit");
+        $.NSPasteboard.generalPasteboard.pasteboardItems.js.map(item => ObjC.unwrap(item.stringForType("public.file-url"))).join(" ")"#;
+    let urls = || {
+        let output = Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+    wait_until("the files to be on the clipboard", || {
+        let urls = urls();
+        urls.starts_with("file://") && urls.contains("/a.txt file://") && urls.ends_with("/b.txt")
+    });
+    set_clipboard(&saved);
+}
+
+#[test]
 fn a_concealed_copy_is_not_recorded() {
     let saved = clipboard();
     let mut launcher = with_clipboard();
@@ -199,6 +249,34 @@ fn with_clipboard() -> Launcher {
 fn copy(launcher: &Launcher, text: &str) {
     set_clipboard(text);
     wait_until(&format!("{text:?} to be recorded"), || newest(launcher).as_deref() == Some(text));
+}
+
+/// Two files in the test's folder, as `files/a.txt` and `files/b.txt`.
+fn make_files(launcher: &Launcher) -> (String, String) {
+    let dir = launcher.home.join("files");
+    std::fs::create_dir_all(&dir).unwrap();
+    let paths = ["a.txt", "b.txt"].map(|name| {
+        std::fs::write(dir.join(name), name).unwrap();
+        dir.join(name).display().to_string()
+    });
+    (paths[0].clone(), paths[1].clone())
+}
+
+/// Copies files as Finder does, one file URL per pasteboard item, and waits for the recorder.
+fn copy_files(launcher: &Launcher, paths: &[&str]) {
+    let script = r#"ObjC.import("AppKit");
+        function run(paths) {
+            const board = $.NSPasteboard.generalPasteboard;
+            board.clearContents;
+            board.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path))));
+            // A pasteboard can lose all but the first item once the app that wrote it quits.
+            delay(1);
+        }"#;
+    let status =
+        Command::new("osascript").args(["-l", "JavaScript", "-e", script]).args(paths).output().unwrap().status;
+    assert!(status.success());
+    let text = paths.join("\n");
+    wait_until(&format!("{text:?} to be recorded"), || newest(launcher).as_deref() == Some(text.as_str()));
 }
 
 fn newest(launcher: &Launcher) -> Option<String> {

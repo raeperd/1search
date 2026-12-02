@@ -1,5 +1,5 @@
 -- `clip <text>` lists the clipboard history, pinned entries first, then newest first;
--- Enter pastes the entry into the app in front.
+-- Enter pastes the entry into the app in front: text as text, files as files.
 
 -- The app also runs keyword extensions on plain searches, so remember whether the keyword was typed.
 local keyword = "clip"
@@ -29,20 +29,38 @@ return {
       return {}
     end
     q = q:lower()
+    -- `clip text …` or `clip file …` lists only that kind.
+    local word, rest = q:match("^(%a+)$"), ""
+    if not word then
+      word, rest = q:match("^(%a+)%s+(.*)$")
+    end
+    local kind = (word == "text" or word == "file") and word or nil
+    if kind then
+      q = rest
+    end
     local rows = {}
     for _, entry in ipairs(onesearch.clipboard.history()) do
-      if entry.text:lower():find(q, 1, true) then
-        local _, breaks = entry.text:gsub("\n", "")
-        local lines = breaks + 1
-        local subtitle = age(entry.at) .. " · " .. lines .. (lines == 1 and " line" or " lines")
+      if (not kind or entry.kind == kind) and entry.text:lower():find(q, 1, true) then
+        local lines = select(2, entry.text:gsub("\n", "")) + 1
+        local first = entry.text:match("[^\n]*")
+        local title, subtitle = first, lines .. (lines == 1 and " line" or " lines")
+        if entry.kind == "file" then
+          title = lines == 1 and first:match("[^/]+$") or lines .. " files"
+          subtitle = first:match("^(.*)/[^/]+$")
+        end
         rows[#rows + 1] = {
-          title = entry.text:match("[^\n]*"),
-          subtitle = (entry.pinned and "Pinned · " or "") .. subtitle,
+          title = title,
+          subtitle = (entry.pinned and "Pinned · " or "") .. age(entry.at) .. " · " .. subtitle,
           run = function()
-            onesearch.paste(entry.text)
+            onesearch.clipboard.paste(entry)
           end,
           actions = {
-            { title = "Copy to Clipboard", copy = entry.text },
+            {
+              title = "Copy to Clipboard",
+              run = function()
+                onesearch.clipboard.copy(entry)
+              end,
+            },
             {
               title = "Paste as Plain Text",
               run = function()

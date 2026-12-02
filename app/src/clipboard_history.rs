@@ -1,21 +1,27 @@
 // Clipboard history: a background thread checks the pasteboard's change count twice a
-// second and records each new plain-text copy, newest first, in <data dir>/clipboard.json.
-// Extensions read it through `onesearch.clipboard.history()`, `forget(text)` and `pin(text, pinned)`.
+// second and records each new copy of plain text or of files, newest first, in
+// <data dir>/clipboard.json.
+// Extensions read it through `onesearch.clipboard.history()`, `forget(text)`, `pin(text, pinned)`,
+// and put an entry from `history()` back with `copy(entry)` or `paste(entry)`.
 // Setting `clipboard_history` to false in the config stops recording and hides the history.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mlua::{Lua, LuaSerdeExt, Table};
 use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypeString};
+use objc2_foundation::{NSArray, NSString, NSURL};
 use serde::{Deserialize, Serialize};
 
 const POLL: Duration = Duration::from_millis(500);
 const LIMIT: usize = 200;
 const LONGEST: usize = 32_000;
+/// The most files one copy records.
+const MOST_FILES: usize = 32;
 /// Types that password managers and other apps add to a copy that should not be kept.
 const PRIVATE: [&str; 2] = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
 
@@ -25,11 +31,22 @@ static FILE: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize)]
 struct Entry {
+    /// The text, or the files' paths one per line. `forget` and `pin` name an entry by it.
     text: String,
+    #[serde(default)]
+    kind: Kind,
     at: u64,
     /// Listed first, never moved by a new copy and never dropped by the limit.
     #[serde(default)]
     pinned: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    #[default]
+    Text,
+    File,
 }
 
 pub fn start() {
@@ -46,8 +63,8 @@ pub fn start() {
             if !enabled() {
                 continue;
             }
-            if let Some(text) = autoreleasepool(|_| copied_text(&pasteboard)) {
-                record(text);
+            if let Some((text, kind)) = autoreleasepool(|_| copied(&pasteboard)) {
+                record(text, kind);
             }
         }
     });
@@ -80,26 +97,84 @@ pub fn install(lua: &Lua, clipboard: &Table) -> mlua::Result<()> {
         lua.create_function(|_, text: String| {
             update(|entries| entries.retain(|entry| entry.text != text)).map_err(mlua::Error::external)
         })?,
+    )?;
+    clipboard.set(
+        "copy",
+        lua.create_function(|lua, entry: mlua::Value| {
+            put(lua.from_value(entry)?);
+            Ok(())
+        })?,
+    )?;
+    clipboard.set(
+        "paste",
+        lua.create_function(|lua, entry: mlua::Value| {
+            let entry = lua.from_value(entry)?;
+            if let Some(events) = crate::native_api::EVENTS.get() {
+                _ = events.send_blocking(crate::Event::Hide);
+            }
+            put(entry);
+            // Cmd+V goes to the app in front only once the launcher has given up the keyboard.
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).keyWindow().is_some())
+                && Instant::now() < deadline
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            // Key code 9 is V; 1 << 20 is the Command key.
+            crate::mac::press(9, 1 << 20);
+            Ok(())
+        })?,
     )
 }
 
-fn copied_text(pasteboard: &NSPasteboard) -> Option<String> {
+/// Puts an entry from `history()` on the pasteboard: files as file references, text as text.
+fn put(Entry { text, kind, .. }: Entry) {
+    autoreleasepool(|_| {
+        let pasteboard = NSPasteboard::generalPasteboard();
+        pasteboard.clearContents();
+        if kind == Kind::File {
+            let urls: Vec<_> = text
+                .lines()
+                .map(|path| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(path))))
+                .collect();
+            pasteboard.writeObjects(&NSArray::from_retained_slice(&urls));
+        } else {
+            pasteboard.setString_forType(&NSString::from_str(&text), unsafe { NSPasteboardTypeString });
+        }
+    });
+}
+
+fn copied(pasteboard: &NSPasteboard) -> Option<(String, Kind)> {
     let types = pasteboard.types()?;
     if types.iter().any(|kind| PRIVATE.iter().any(|private| kind.to_string() == *private)) {
         return None;
     }
+    // Finder puts each copied file on an item of its own, as a file URL.
+    let paths: Vec<String> = pasteboard
+        .pasteboardItems()?
+        .iter()
+        .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
+        .filter_map(|url| Some(NSURL::URLWithString(&url)?.path()?.to_string()))
+        .take(MOST_FILES)
+        .collect();
+    if !paths.is_empty() {
+        return Some((paths.join("\n"), Kind::File));
+    }
     let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString })?.to_string();
-    (!text.is_empty() && text.chars().count() <= LONGEST).then_some(text)
+    (!text.is_empty() && text.chars().count() <= LONGEST).then_some((text, Kind::Text))
 }
 
-fn record(text: String) {
+fn record(text: String, kind: Kind) {
     let result = update(|entries| {
-        if entries.iter().any(|entry| entry.pinned && entry.text == text) {
+        let known = entries.iter().position(|entry| entry.text == text);
+        // Pasting a file entry as plain text copies its paths as text; that stays the file entry.
+        let kind = known.map_or(kind, |index| if kind == Kind::File { kind } else { entries[index].kind });
+        if known.is_some_and(|index| entries[index].pinned) {
             return;
         }
         entries.retain(|entry| entry.text != text);
         let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
-        entries.insert(0, Entry { text, at, pinned: false });
+        entries.insert(0, Entry { text, kind, at, pinned: false });
         let mut unpinned = 0;
         entries.retain(|entry| {
             unpinned += usize::from(!entry.pinned);

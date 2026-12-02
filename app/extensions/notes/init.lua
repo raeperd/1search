@@ -1,0 +1,87 @@
+-- Notes: Markdown files in <onesearch.dir>/notes, opened in the default editor.
+local dir = onesearch.dir .. "/notes"
+
+local function path(name)
+  return dir .. "/" .. name .. ".md"
+end
+
+-- Every note, newest first: `ls -t` sorts by modification time, which fs.list does not report.
+local function notes()
+  local found = {}
+  for file in onesearch.exec("/bin/ls", { "-t", dir }):gmatch("[^\n]+") do
+    local name = file:match("^(.+)%.md$")
+    if name then
+      local body = onesearch.fs.read(path(name)) or ""
+      found[#found + 1] = { name = name, body = body, first = body:match("([^\n]*%S[^\n]*)") or "" }
+    end
+  end
+  return found
+end
+
+local function row(note)
+  return {
+    title = note.name,
+    subtitle = note.first:match("^%s*(.-)%s*$"),
+    run = function()
+      onesearch.open(path(note.name))
+    end,
+  }
+end
+
+-- The search hook gets the text without the keyword, so the query hook notes whether it was typed.
+local keyword = false
+
+return {
+  keyword = "note",
+  query = function(q)
+    keyword = q == "note" or q:match("^note ") ~= nil
+    return q
+  end,
+  search = function(q)
+    if not keyword then
+      -- In an ordinary search, a few notes whose name starts with the text.
+      if utf8.len(q) < 3 then
+        return {}
+      end
+      local rows, needle = {}, q:lower()
+      for _, note in ipairs(notes()) do
+        if #rows < 3 and note.name:lower():sub(1, #needle) == needle then
+          rows[#rows + 1] = row(note)
+        end
+      end
+      return rows
+    end
+    local line = q:match("^%+%s+(.+)$")
+    if line then
+      return {
+        {
+          title = "Add to today's note",
+          subtitle = "- " .. line,
+          run = function()
+            onesearch.fs.append(path(os.date("%Y-%m-%d")), "- " .. line .. "\n")
+          end,
+        },
+      }
+    end
+    local needle, rows, exists = q:lower(), {}, false
+    for _, note in ipairs(notes()) do
+      if note.name:lower():find(needle, 1, true) or note.body:lower():find(needle, 1, true) then
+        rows[#rows + 1] = row(note)
+      end
+      exists = exists or note.name:lower() == needle
+    end
+    -- Creating a note that already exists would overwrite it; macOS file names ignore case.
+    if q ~= "" and not exists then
+      local file = path(q)
+      rows[#rows + 1] = {
+        title = 'Create note "' .. q .. '"',
+        subtitle = "Note",
+        run = function()
+          onesearch.fs.write(file, "# " .. q .. "\n")
+          onesearch.open(file)
+        end,
+      }
+    end
+    return rows
+  end,
+}

@@ -211,6 +211,42 @@ fn files_paste_back_as_files_or_as_their_paths() {
 }
 
 #[test]
+fn a_copied_image_is_listed_with_its_size_and_pastes_back() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    let image = copy_image(&launcher);
+    copy(&launcher, "1search clip text");
+    // Cmd+V goes to this window, not to whatever app the user has in front.
+    let _window = TestWindow::open(&launcher.home);
+    launcher.send("toggle");
+    launcher.type_text("clip image");
+    let results = launcher.results("clip image");
+    assert_eq!(results.titles(), ["Image 3×2"]);
+    assert_eq!(results.rows[0].icon.as_deref(), Some(image.as_str()));
+    assert_eq!(std::fs::read(&image).unwrap(), RED_PNG);
+    launcher.send("enter");
+    let script = r#"ObjC.import("AppKit");
+        $.NSPasteboard.generalPasteboard.dataForType($.NSPasteboardTypePNG).length"#;
+    wait_until("the image to be on the clipboard", || {
+        let output = Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim() == RED_PNG.len().to_string()
+    });
+    set_clipboard(&saved);
+}
+
+#[test]
+fn deleting_an_image_entry_deletes_its_file() {
+    let saved = clipboard();
+    let mut launcher = with_clipboard();
+    let image = copy_image(&launcher);
+    set_clipboard(&saved);
+    launcher.type_text("clip image");
+    launcher.results("clip image");
+    launcher.send("action 4");
+    wait_until("the image file to be deleted", || !Path::new(&image).exists());
+}
+
+#[test]
 fn a_concealed_copy_is_not_recorded() {
     let saved = clipboard();
     let mut launcher = with_clipboard();
@@ -260,6 +296,35 @@ fn make_files(launcher: &Launcher) -> (String, String) {
         dir.join(name).display().to_string()
     });
     (paths[0].clone(), paths[1].clone())
+}
+
+/// A 3×2 red PNG.
+const RED_PNG: [u8; 73] = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0, 18, 22, 241,
+    77, 0, 0, 0, 16, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 65, 12, 112, 22, 0, 65, 210, 5, 251, 135, 240,
+    185, 72, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+/// Copies `RED_PNG` as PNG data and waits for the recorder; returns the file it saved it as.
+fn copy_image(launcher: &Launcher) -> String {
+    let source = launcher.home.join("red.png");
+    std::fs::write(&source, RED_PNG).unwrap();
+    let script = r#"ObjC.import("AppKit");
+        function run([path]) {
+            const board = $.NSPasteboard.generalPasteboard;
+            board.clearContents;
+            board.setDataForType($.NSData.dataWithContentsOfFile(path), $.NSPasteboardTypePNG);
+            // Stays until the recorder has read the copy, as in `copy_files`.
+            delay(1);
+        }"#;
+    let status =
+        Command::new("osascript").args(["-l", "JavaScript", "-e", script]).arg(&source).output().unwrap().status;
+    assert!(status.success());
+    let saved = launcher.home.join("clipboard");
+    wait_until("the image to be recorded", || {
+        newest(launcher).is_some_and(|text| text.starts_with(&saved.display().to_string()))
+    });
+    newest(launcher).unwrap()
 }
 
 /// Copies files as Finder does, one file URL per pasteboard item, and waits for the recorder.

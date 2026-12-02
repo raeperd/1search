@@ -43,3 +43,23 @@ followed by a space opens that extension's list, so this gives an extension's
 command its own shortcut. Pressing it again while the launcher still shows that
 same text hides it. Changes to the map apply as soon as the file is saved. The
 `hotkey <accelerator>` control command runs the same handler as the shortcut.
+
+## Double-tapping a modifier
+
+The launcher hotkey can be a double tap of one modifier key on its own. To set one, put one of
+these in the `hotkey` field of the [config file](config.md):
+
+```json
+{ "hotkey": "double:cmd" }
+```
+
+The other choices are `"double:option"`, `"double:control"` and `"double:shift"`. Either the left
+or the right key works.
+
+A tap means pressing that modifier with no other key, and letting go within 250 ms. Two taps make
+a double tap when the second one starts within 300 ms after the first one ends. A double tap shows
+the launcher, or hides it if it is already open. Holding the key, clicking, or pressing another key or
+another modifier between the taps, cancels the taps counted so far.
+
+1search watches modifier keys through the same listen-only event tap that
+[snippet expansion](snippets-expansion.md) uses. That tap needs Input Monitoring permission.

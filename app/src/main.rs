@@ -18,16 +18,18 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use rune::{
-    Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key, KeyEvent,
-    MacWindowOptions, Mods, OverlayPlacement, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle,
-    Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text,
+    Align, App, AppHandle, AppSpec, Color, Cx, DisplayId, DisplayTarget, El, GrowthSpec, Image, ImageCache, Ime, Key,
+    KeyEvent, MacWindowOptions, Mods, OverlayPlacement, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit,
+    TextStyle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text,
     text_input,
 };
 
-use config::Theme;
+use config::{Theme, WindowMode};
 use extensions::{Action, Engine, Row, RowAction};
 
 const ICON: f32 = 28.;
+/// The height of a compact launcher, just its search field.
+const COMPACT_HEIGHT: f32 = 54.;
 
 pub enum Event {
     Status(String),
@@ -74,6 +76,10 @@ struct Launcher {
     registered_searches: Vec<(String, ShortcutId)>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
+    /// Whether the list shows; a compact launcher hides it until there is text or Down.
+    expanded: bool,
+    /// The display and full frame (x, y, width, height) the launcher last opened at.
+    placed: Option<(DisplayId, [f32; 4])>,
     /// The config's `size` as of the last show, so the window and its text scale together.
     scale: f32,
 }
@@ -117,6 +123,8 @@ fn main() {
             registered_searches: Vec::new(),
             dark: Cell::new(true),
             scale: 1.,
+            expanded: true,
+            placed: None,
         };
         let reload = me.clone();
         config::watch(move || {
@@ -335,6 +343,9 @@ impl Launcher {
     }
 
     fn search(&mut self, query: String) {
+        if !query.is_empty() {
+            self.expand();
+        }
         self.seq += 1;
         self.searching = true;
         self.menu = None;
@@ -364,18 +375,37 @@ impl Launcher {
         // The middle of the display the pointer is on; AppKit's own centring sits higher.
         // Rune does not say where the pointer is, so find its display here.
         let (x, y) = pointer();
-        let under_pointer = rune::displays().into_iter().find_map(|display| {
+        let displays = rune::displays();
+        let under_pointer = displays.iter().find(|display| {
             let [left, top, width, height] = display.native_bounds();
-            let inside = (left..left + width).contains(&x) && (top..top + height).contains(&y);
-            Some((display.id.filter(|_| inside)?, width as f32, height as f32))
+            (left..left + width).contains(&x) && (top..top + height).contains(&y)
         });
-        if let Some((id, width, height)) = under_pointer {
+        self.placed = under_pointer.or_else(|| displays.iter().find(|display| display.primary)).and_then(|display| {
+            let [_, _, width, height] = display.native_bounds().map(|bound| bound as f32);
             let (w, h) = (640. * self.scale, 420. * self.scale);
-            let rect = OverlayPlacement::Rect { x: (width - w) / 2., y: (height - h) / 2., width: w, height: h };
-            self.me.place(DisplayTarget::Id(id), rect);
-        }
+            Some((display.id.clone()?, [(width - w) / 2., (height - h) / 2., w, h]))
+        });
+        // A compact launcher is the top of the full one, so growing keeps the field in place.
+        self.expanded = config.window_mode == WindowMode::Expanded || !self.input.text.is_empty();
+        self.place();
         self.me.show();
         self.me.focus();
+    }
+
+    /// Grows a compact launcher to the full list.
+    fn expand(&mut self) {
+        if !self.expanded {
+            self.expanded = true;
+            self.place();
+        }
+    }
+
+    fn place(&self) {
+        if let Some((id, [x, y, width, height])) = &self.placed {
+            let height = if self.expanded { *height } else { COMPACT_HEIGHT * self.scale };
+            let rect = OverlayPlacement::Rect { x: *x, y: *y, width: *width, height };
+            self.me.place(DisplayTarget::Id(id.clone()), rect);
+        }
     }
 
     fn hide(&mut self) {
@@ -424,6 +454,7 @@ impl Launcher {
             return true;
         }
         if event.key == Key::Down || ctrl("n") {
+            self.expand();
             if self.selected + 1 < self.rows.len() {
                 self.select(self.selected + 1, tx);
             }
@@ -434,7 +465,7 @@ impl Launcher {
         } else if event.key == Key::Enter && event.mods.cmd {
             self.perform(Some(1), tx);
         } else if event.is_command('k') {
-            if self.selected_actions().is_some() {
+            if self.expanded && self.selected_actions().is_some() {
                 self.menu = Some(0);
             }
         } else if event.is_command(',') {
@@ -484,7 +515,8 @@ impl Launcher {
 
     /// Does the selected row's action, or with `extra` its n-th extra action counting from 1, then hides.
     fn perform(&mut self, extra: Option<usize>, tx: &mut Tx) {
-        let Some(row) = self.rows.get(self.selected) else { return };
+        // A compact launcher shows no rows, so it has none to act on.
+        let Some(row) = self.rows.get(self.selected).filter(|_| self.expanded) else { return };
         let action = match extra {
             None => &row.action,
             Some(n) => match n.checked_sub(1).and_then(|index| row.actions.get(index)) {
@@ -573,6 +605,7 @@ impl Launcher {
                     "actionsHint": self.selected_actions().is_some(),
                     "scale": self.scale,
                     "menuBar": self.tray.is_some(),
+                    "expanded": self.expanded,
                     "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
@@ -741,12 +774,11 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     if actions.is_some() {
         status = status.child(text("⌘K Actions").font(small).color(muted));
     }
-    col()
-        .w_full()
-        .h_full()
-        .fill(background)
-        .border(1., border)
-        .radius(12.)
+    let window = col().w_full().h_full().fill(background).border(1., border).radius(12.);
+    if !launcher.expanded {
+        return window.child(row().w_full().px(16.).py(12.).child(field));
+    }
+    window
         .child(row().w_full().px(16.).py(12.).border_sides([0., 0., 1., 0.], line).child(field))
         .child(body)
         .child(status)

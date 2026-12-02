@@ -38,6 +38,8 @@ pub struct Config {
     pub menu_bar: bool,
     /// Extensions, bundled or user, that are not loaded, by folder or file name: `calculator`, `stock.lua`.
     pub disabled: Vec<String>,
+    /// Whether the launcher opens with its list, or as just the search field until there is text.
+    pub window_mode: WindowMode,
 }
 
 impl Default for Config {
@@ -56,6 +58,7 @@ impl Default for Config {
             snippet_expansion: false,
             menu_bar: true,
             disabled: Vec::new(),
+            window_mode: WindowMode::Expanded,
         }
     }
 }
@@ -66,6 +69,13 @@ pub enum Theme {
     Dark,
     Light,
     System,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowMode {
+    Expanded,
+    Compact,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]

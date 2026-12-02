@@ -5,7 +5,7 @@ local keyword = "snip"
 local by_keyword = false
 
 -- Reads every snippet as { name, body }. A leading `---` block is front matter; its `name:` wins.
-local function load()
+local function read_snippets()
   local dir = onesearch.dir .. "/snippets"
   local snippets = {}
   for _, file in ipairs(onesearch.fs.list(dir)) do
@@ -65,9 +65,9 @@ return {
   end,
   search = function(q)
     local text = q:lower()
-    if not by_keyword and #text < 2 then return {} end
+    if not by_keyword and utf8.len(text) < 2 then return {} end
     local tiers = { {}, {}, {} }
-    for _, snippet in ipairs(load()) do
+    for _, snippet in ipairs(read_snippets()) do
       local rank = text == "" and 1 or name_rank(snippet.name, text)
       if not rank and by_keyword and snippet.body:lower():find(text, 1, true) then rank = 3 end
       if rank then table.insert(tiers[rank], row(snippet)) end

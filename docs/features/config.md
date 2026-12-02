@@ -36,18 +36,19 @@ Hotkeys are written as modifiers and a key joined by `+`, such as
 
 Command-, and the menu bar's Settings… open a window with the settings above as
 controls: a text field for the hotkey (saved on Return), a choice for the theme
-and size, a choice for the window mode, a number field for `keep_query_seconds` and
-switches for `menu_bar` and `snippet_expansion`.
-Each change is written to the file at once and applies through the same reload
-as an edit by hand. Below them, each list setting (`favorites`, `hidden`,
-`app_dirs`, `aliases` and `hotkeys`) shows its entries with a Remove button and
-an add row; a map such as `aliases` takes a key and a value. Open Config File
-opens the file itself in the default text editor. The `settings` control command
-opens the window, and `set <field> <value>` changes a field through the same
-path the controls use, with the value as JSON or a plain string (`set theme
-light`, `set menu_bar false`). `add <field> <entry>` and `remove <field>
-<entry>` do what a list's add row and Remove button do; a map's value follows
-the key after a tab.
+and size, a choice for the window mode, a number field for `keep_query_seconds`
+and switches for `menu_bar` and `snippet_expansion`. Each change is written to
+the file at once and applies through the same reload as an edit by hand. Below
+them, each list setting (`favorites`, `hidden`, `app_dirs`, `aliases`, `hotkeys`
+and `disabled`) shows its entries with a Remove button and an add row; a map
+such as `aliases` takes a key and a value. Then every extension, loaded or
+turned off, has a switch that takes its name off or puts it on `disabled`. Open
+Config File opens the file itself in the default text editor. The `settings`
+control command opens the window, and `set <field> <value>` changes a field
+through the same path the controls use, with the value as JSON or a plain string
+(`set theme light`, `set menu_bar false`). `add <field> <entry>` and `remove
+<field> <entry>` do what a list's add row and Remove button do; a map's value
+follows the key after a tab.
 
 ## Adding a setting
 

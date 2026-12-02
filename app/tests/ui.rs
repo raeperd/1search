@@ -274,3 +274,18 @@ fn an_expanded_launcher_always_shows_its_list() {
     launcher.send("toggle");
     launcher.wait_for("the full launcher", |s| s.visible && s.expanded);
 }
+
+#[test]
+fn an_extension_switch_turns_the_extension_off_and_on() {
+    let mut launcher = Launcher::start_with_bundled(&[("echo.lua", &echo("echo"))]);
+    let file = launcher.home.join("config.json");
+    let loaded = |s: &Snapshot| s.extensions.iter().any(|extension| extension.name == "echo.lua");
+    launcher.wait_for("the extension to load", loaded);
+    launcher.send("settings");
+    launcher.send("add disabled echo.lua");
+    launcher.wait_for("the extension to unload", |s| !loaded(s));
+    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(config["disabled"], serde_json::json!(["echo.lua"]));
+    launcher.send("remove disabled echo.lua");
+    launcher.wait_for("the extension to load again", loaded);
+}

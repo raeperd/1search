@@ -70,6 +70,15 @@ end repeat]]), true },
   } },
 }
 
+-- Each action's extra words from every word on, so a phrase such as "dark mode" matches as typed.
+local extra = {}
+for i, action in ipairs(actions) do
+  extra[i] = {}
+  for start in action[2]:gmatch("()%S+") do
+    extra[i][#extra[i] + 1] = action[2]:sub(start)
+  end
+end
+
 local function result(action, score, order)
   local name, _, command, ask = table.unpack(action)
   return {
@@ -98,11 +107,7 @@ return {
     -- The best 6; equal scores keep the list's order.
     local rows = {}
     for i, action in ipairs(actions) do
-      local words = {}
-      for word in action[2]:gmatch("%S+") do
-        words[#words + 1] = word
-      end
-      local score = onesearch.match(q, action[1], words)
+      local score = onesearch.match(q, action[1], extra[i])
       if score then
         rows[#rows + 1] = result(action, score, i)
       end

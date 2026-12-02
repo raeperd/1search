@@ -111,3 +111,8 @@ impl Drop for RestoreVolume {
         _ = Command::new("/usr/bin/osascript").arg("-e").arg(format!("set volume output volume {}", self.0)).status();
     }
 }
+
+#[test]
+fn a_phrase_of_the_extra_words_finds_the_action() {
+    assert_eq!(actions("dark mode"), ["Toggle System Appearance"]);
+}

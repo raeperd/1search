@@ -17,10 +17,20 @@ fn commands_are_listed_by_name_and_word_prefix() {
     launcher.install_bundled("windows");
     launcher.type_text("half");
     let rows = launcher.results("half").rows;
-    let titles: Vec<_> = rows.iter().filter(|row| row.source == "windows").map(|row| (row.title.as_str(), row.subtitle.as_str())).collect();
+    let titles: Vec<_> = rows
+        .iter()
+        .filter(|row| row.source == "windows")
+        .map(|row| (row.title.as_str(), row.subtitle.as_str()))
+        .collect();
     assert_eq!(
         titles,
-        [("Left Half", "Window"), ("Right Half", "Window"), ("Top Half", "Window"), ("Bottom Half", "Window"), ("Center Half", "Window")]
+        [
+            ("Left Half", "Window"),
+            ("Right Half", "Window"),
+            ("Top Half", "Window"),
+            ("Bottom Half", "Window"),
+            ("Center Half", "Window")
+        ]
     );
 }
 
@@ -48,7 +58,10 @@ fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
     run(&mut launcher, "restore window", "Restore Window");
     wait_until("the original frame", || frame(&title) == Some(original));
 
-    osascript(&format!(r#"tell application "TextEdit" to close (every document whose path is "{}") saving no"#, file.display()));
+    osascript(&format!(
+        r#"tell application "TextEdit" to close (every document whose path is "{}") saving no"#,
+        file.display()
+    ));
     _ = std::fs::remove_file(&file);
 }
 
@@ -100,5 +113,6 @@ fn osascript(script: &str) -> String {
 }
 
 fn osascript_js(script: &str) -> String {
-    String::from_utf8(Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap().stdout).unwrap()
+    String::from_utf8(Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap().stdout)
+        .unwrap()
 }

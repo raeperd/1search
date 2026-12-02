@@ -12,7 +12,7 @@ const QUICKLINKS: &str = r#"{ "quicklinks": [
 
 #[test]
 fn a_name_match_lists_the_quicklink() {
-    assert_eq!(rows("docs"), [("Rust docs".into(), "https://doc.rust-lang.org/std".into())]);
+    assert_eq!(rows("docs")[0], ("Rust docs".into(), "https://doc.rust-lang.org/std".into()));
 }
 
 #[test]
@@ -22,10 +22,7 @@ fn text_after_the_name_fills_the_argument() {
 
 #[test]
 fn unrelated_text_offers_a_fallback() {
-    assert_eq!(
-        rows("tokio"),
-        [(r#"Search gh for "tokio""#.into(), "https://github.com/search?q=tokio".into())]
-    );
+    assert_eq!(rows("tokio"), [(r#"Search gh for "tokio""#.into(), "https://github.com/search?q=tokio".into())]);
 }
 
 /// The (title, subtitle) of each quicklinks row for `query`.

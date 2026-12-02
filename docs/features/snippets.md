@@ -38,7 +38,8 @@ Any other `{token}` stays in the text as written, so a typo is easy to spot.
 
 Type the snippet's name, a space and the values: `sig Alice` fills the first argument of the
 snippet named `sig` with `Alice`. Each word fills the next argument and the last argument takes
-the rest of the text. Repeats of one `name` share a value; each bare `{argument}` is its own.
+the remaining words, joined by single spaces. Repeats of one `name` share a value; each bare
+`{argument}` is its own.
 
 While an argument has no value the title shows its name, such as `sig who…`, so you see what to
 type next. An argument left without a value is pasted as nothing.

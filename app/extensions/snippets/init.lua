@@ -97,7 +97,7 @@ return {
     for i, snippet in ipairs(read_snippets()) do
       -- The name, a space and more text fills the snippet's arguments.
       local prefix = snippet.name:lower() .. " "
-      if text:sub(1, #prefix) == prefix and snippet.body:find("{argument[ }]") then
+      if text:sub(1, #prefix) == prefix and #select(2, fill_arguments(snippet.body, {})) > 0 then
         results[#results + 1] = row(snippet, q:sub(#prefix + 1), 100, i)
       else
         -- With the keyword, text in the body also finds a snippet, below every name match.

@@ -98,6 +98,11 @@ fn a_bundle_identifier_is_not_taken_for_a_web_address() {
     let mut launcher = Launcher::start_with_every_bundled();
     launcher.type_text("apple.Calculator");
     let snapshot = launcher.results("apple.Calculator");
+    assert_eq!(
+        (snapshot.rows[0].source.as_str(), snapshot.rows[0].title.as_str()),
+        ("apps", "Calculator"),
+        "{snapshot:?}"
+    );
     assert!(snapshot.rows.iter().all(|row| row.source != "browser"), "{snapshot:?}");
 }
 

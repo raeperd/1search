@@ -30,6 +30,17 @@ without a hotkey until the file is fixed; the menu bar item still opens it.
 Hotkeys are written as modifiers and a key joined by `+`, such as
 `cmd+shift+space` or `ctrl+alt+k`.
 
+## Settings window
+
+Command-, and the menu bar's Settings… open a window with the settings above as
+controls: a text field for the hotkey (saved on Return), a choice for the theme
+and size, a number field for `keep_query_seconds` and a switch for `menu_bar`.
+Each change is written to the file at once and applies through the same reload
+as an edit by hand. Open Config File opens the file itself in the default text
+editor. The `settings` control command opens the window, and `set <field>
+<value>` changes a field through the same path the controls use, with the value
+as JSON or a plain string (`set theme light`, `set menu_bar false`).
+
 ## Adding a setting
 
 Settings live in `app/src/config.rs` as fields of the `Config` struct. To add

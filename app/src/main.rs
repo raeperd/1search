@@ -8,11 +8,13 @@ mod expander;
 mod extensions;
 mod mac;
 mod native_api;
+mod settings;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::io::BufRead;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use rune::{
@@ -38,6 +40,7 @@ pub enum Event {
 
 struct Launcher {
     me: AppHandle<Launcher>,
+    settings: AppHandle<settings::Settings>,
     engine: Arc<Engine>,
     input: TextEdit,
     /// The text of the latest search, with the text an input method is still composing.
@@ -79,10 +82,13 @@ fn main() {
         };
         let app = App::new(spec).windowless();
         let me = app.handle();
+        let settings_window = settings::app();
+        let settings = settings_window.handle();
         clipboard_history::start();
         let engine = Engine::start(events);
         let state = Launcher {
             me: me.clone(),
+            settings: settings.clone(),
             engine,
             input: TextEdit::new(""),
             query: String::new(),
@@ -106,7 +112,10 @@ fn main() {
             scale: 1.,
         };
         let reload = me.clone();
-        config::watch(move || reload.update(|launcher, _| launcher.apply_config()));
+        config::watch(move || {
+            reload.update(|launcher, _| launcher.apply_config());
+            settings.update(|settings, _| settings.sync());
+        });
         expander::start();
         let from_engine = me.clone();
         std::thread::spawn(move || {
@@ -129,7 +138,10 @@ fn main() {
         // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
         let panel =
             WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
-        vec![WindowSpec::from_app("launcher", app).configured_options(panel)]
+        vec![
+            WindowSpec::from_app("launcher", app).configured_options(panel).into(),
+            WindowSpec::from_app("settings", settings_window.init(settings::Settings::new)).into(),
+        ] as Vec<rune::AnyWindowSpec>
     });
 }
 
@@ -346,13 +358,17 @@ impl Launcher {
         match id {
             "open" if !self.visible => self.show(),
             "clipboard" => self.show_search("clip "),
-            "settings" => {
-                config::edit();
-                self.hide();
-            }
+            "settings" => self.open_settings(),
             "updates" => _ = tx.open_url("https://github.com/raeperd/1search/releases"),
             _ => {}
         }
+    }
+
+    fn open_settings(&mut self) {
+        settings::OPEN.store(true, Ordering::SeqCst);
+        self.settings.update(|settings, _| settings.reset());
+        self.settings.open();
+        self.hide();
     }
 
     /// The search field's keys. The `key` control command feeds this too.
@@ -390,8 +406,7 @@ impl Launcher {
                 self.menu = Some(0);
             }
         } else if event.is_command(',') {
-            config::edit();
-            self.hide();
+            self.open_settings();
         } else if let Some(digit) = match event.key {
             Key::Command(c) if self.input.text.is_empty() => c.to_digit(10).filter(|&d| d > 0),
             _ => None,
@@ -459,6 +474,13 @@ impl Launcher {
             "enter" => self.open_selected(tx),
             "action" => self.perform(Some(argument.parse().unwrap_or(0)), tx),
             "toggle" => self.toggle(),
+            "settings" => self.open_settings(),
+            "set" => {
+                // The value is JSON, or else a plain string: `set theme light`, `set menu_bar false`.
+                let (field, value) = argument.split_once(' ').unwrap_or((argument, ""));
+                let json = serde_json::from_str(value).unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
+                config::set(field, json);
+            }
             "key" => _ = self.on_key(&key_event(argument), tx),
             "open" => self.open_url(argument),
             "menubar" => self.menu_item(argument, tx),
@@ -495,6 +517,7 @@ impl Launcher {
                     "actionsHint": self.selected_actions().is_some(),
                     "scale": self.scale,
                     "menuBar": self.tray.is_some(),
+                    "settingsOpen": settings::OPEN.load(Ordering::SeqCst),
                     "theme": if self.dark.get() { "dark" } else { "light" },
                     "hotkey": self.hotkey.as_ref().map(|(hotkey, _)| hotkey),
                     "hotkeys": self.registered_searches.iter().map(|(accelerator, _)| accelerator).collect::<Vec<_>>(),

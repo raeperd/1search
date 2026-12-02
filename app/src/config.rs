@@ -100,8 +100,10 @@ pub fn set(field: &str, value: impl serde::Serialize) {
         Err(_) => serde_json::Map::new(),
     };
     file.insert(field.to_string(), serde_json::to_value(value).unwrap());
+    // A value of the wrong type is refused, rather than saved as a file that would read as the defaults.
+    let Ok(config) = serde_json::from_value(file.clone().into()) else { return };
     // Applied before it is saved, so whoever sees the file change sees the setting too.
-    *CURRENT.write().unwrap() = Arc::new(serde_json::from_value(file.clone().into()).unwrap_or_default());
+    *CURRENT.write().unwrap() = Arc::new(config);
     _ = std::fs::create_dir_all(path.parent().unwrap());
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }

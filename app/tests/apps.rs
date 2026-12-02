@@ -169,3 +169,47 @@ fn start_with_opened_and_config(opened: &[&str], config: &str) -> Launcher {
         std::fs::write(file, config).unwrap();
     })
 }
+
+#[test]
+fn a_running_app_offers_quit_restart_and_force_quit_and_quit_ends_it() {
+    let running = || Command::new("pgrep").args(["-x", "Calculator"]).output().unwrap().status.success();
+    if running() {
+        eprintln!("skipped: Calculator was already running, and this test quits only an app it started");
+        return;
+    }
+    let mut launcher = Launcher::start();
+    launcher.type_text("calcu");
+    let always = ["Show in Finder", "Copy Path", "Copy Bundle Identifier"];
+    assert_eq!(launcher.results("calcu").rows[0].actions, always);
+
+    Command::new("open").arg("/System/Applications/Calculator.app").status().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !running() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(100));
+    }
+    // The launcher learns of the new app on its next run loop turn, so search until it does.
+    let while_running = ["Show in Finder", "Copy Path", "Copy Bundle Identifier", "Quit", "Restart", "Force Quit"];
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut actions = Vec::new();
+    for query in ["calc", "calcu"].into_iter().cycle() {
+        launcher.type_text(query);
+        actions = launcher.results(query).rows.swap_remove(0).actions;
+        if actions == while_running || Instant::now() > deadline {
+            break;
+        }
+    }
+
+    launcher.send("action 4");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while running() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(100));
+    }
+    let quit = !running();
+    if !quit {
+        Command::new("pkill").args(["-x", "Calculator"]).status().unwrap();
+    }
+    assert_eq!(actions, while_running);
+    assert!(quit, "Quit did not end Calculator");
+    launcher.type_text("calcu");
+    assert_eq!(launcher.results("calcu").rows[0].actions, always);
+}

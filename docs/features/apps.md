@@ -33,6 +33,20 @@ Two kinds of memory lift an app above an equal match. Both fade with a half-life
 - **Opens.** Every open adds a small lift for any search. Usage counts live in `~/.1search/usage.json`.
 - **Picks.** Opening an app after typing some text teaches that text. Picking WhatsApp after typing `wha` lifts it for `w`, `wh` and `wha`, more than one plain open does, and not for unrelated text. Opening from an empty search teaches nothing. Picks live in `~/.1search/picks.json`, keyed by the lowercased text.
 
+## Actions on an app
+
+Every application row has these actions besides opening the app:
+
+- **Show in Finder** reveals the bundle.
+- **Copy Path** copies the bundle's path.
+- **Copy Bundle Identifier** copies its `CFBundleIdentifier`, for bundles that have one.
+
+While the app runs, three more:
+
+- **Quit** asks the app to quit, as from its menu.
+- **Restart** quits it, waits up to five seconds, and opens it again. An app that does not quit in time is not reopened.
+- **Force Quit** ends it at once.
+
 ## Settings
 
 Four fields in `~/.1search/config.json` shape the app results. Changes apply from the next search.

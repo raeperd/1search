@@ -289,3 +289,43 @@ fn an_extension_switch_turns_the_extension_off_and_on() {
     launcher.send("remove disabled echo.lua");
     launcher.wait_for("the extension to load again", loaded);
 }
+
+#[test]
+fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
+    let mut launcher = Launcher::start_with_config(
+        r#"{ "hotkeys": { "ctrl+alt+shift+7": { "run": "zz go" }, "ctrl+alt+shift+6": { "run": "nothing matches" } } }"#,
+    );
+    let marker = launcher.home.join("ran");
+    launcher.install(
+        "zz.lua",
+        &format!(
+            r#"return {{ keyword = "zz", search = function(q)
+                return {{ {{ title = "zz " .. q, run = function() onesearch.exec("/usr/bin/touch", {{ "{}" }}) end }} }}
+            end }}"#,
+            marker.display()
+        ),
+    );
+    launcher.wait_for("the hotkeys to register", |s| s.hotkeys.len() == 2);
+    launcher.send("hotkey ctrl+alt+shift+6");
+    launcher.send("hotkey ctrl+alt+shift+7");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !marker.exists() {
+        assert!(Instant::now() < deadline, "the row's run callback did not run");
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!launcher.snapshot().visible);
+}
+
+#[test]
+fn the_settings_window_adds_a_run_hotkey() {
+    let mut launcher = Launcher::start();
+    launcher.send("add hotkeys ctrl+alt+shift+5\trun: left half");
+    launcher.send("add hotkeys ctrl+alt+shift+4\tclip ");
+    launcher.wait_for("the hotkeys to register", |s| s.hotkeys.len() == 2);
+    let config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
+    assert_eq!(
+        config["hotkeys"],
+        serde_json::json!({ "ctrl+alt+shift+5": { "run": "left half" }, "ctrl+alt+shift+4": "clip " })
+    );
+}

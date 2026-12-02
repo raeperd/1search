@@ -24,7 +24,7 @@ use rune::{
     text_input,
 };
 
-use config::{Theme, WindowMode};
+use config::{Hotkey, Theme, WindowMode};
 use extensions::{Action, Engine, Row, RowAction};
 
 const ICON: f32 = 28.;
@@ -75,8 +75,10 @@ struct Launcher {
     /// The registered global shortcut, as the config names it.
     hotkey: Option<(String, ShortcutId)>,
     /// The config's search hotkeys as last applied, and the ones that registered.
-    search_hotkeys: BTreeMap<String, String>,
+    search_hotkeys: BTreeMap<String, Hotkey>,
     registered_searches: Vec<(String, ShortcutId)>,
+    /// A `run` hotkey's search in the background, and the rows it found so far.
+    running: Option<(u64, Vec<Row>)>,
     /// Whether the last frame drew the dark palette.
     dark: Cell<bool>,
     /// Whether the list shows; a compact launcher hides it until there is text or Down.
@@ -125,6 +127,7 @@ fn main() {
             hotkey: None,
             search_hotkeys: BTreeMap::new(),
             registered_searches: Vec::new(),
+            running: None,
             dark: Cell::new(true),
             scale: 1.,
             expanded: true,
@@ -229,9 +232,9 @@ impl Launcher {
             for (_, id) in std::mem::take(&mut self.registered_searches) {
                 _ = self.me.unregister_shortcut(id);
             }
-            for (accelerator, text) in &config.hotkeys {
-                let search = text.clone();
-                match self.register(accelerator, move |launcher, _| launcher.search_for(&search)) {
+            for (accelerator, hotkey) in &config.hotkeys {
+                let hotkey = hotkey.clone();
+                match self.register(accelerator, move |launcher, _| launcher.press(&hotkey)) {
                     Ok(id) => self.registered_searches.push((accelerator.clone(), id)),
                     Err(error) => self.config_error(accelerator, error),
                 }
@@ -251,6 +254,20 @@ impl Launcher {
     fn config_error(&mut self, accelerator: &str, error: String) {
         self.status = format!("Error in config: hotkey {accelerator:?}: {error}");
         self.status_events += 1;
+    }
+
+    /// What a hotkey from `hotkeys` does; the `hotkey` control command feeds this too.
+    fn press(&mut self, hotkey: &Hotkey) {
+        match hotkey {
+            Hotkey::Search(text) => self.search_for(text),
+            // Searched in the background, without showing the launcher; `on_event` performs the
+            // top row once the search is done.
+            Hotkey::Run { run } => {
+                self.seq += 1;
+                self.running = Some((self.seq, Vec::new()));
+                self.engine.search(self.seq, run.clone());
+            }
+        }
     }
 
     /// What a search hotkey does: show the launcher with `text` searched, or hide it when it
@@ -283,6 +300,33 @@ impl Launcher {
     }
 
     fn on_event(&mut self, event: Event, tx: &mut Tx) {
+        if let Some((seq, rows)) = &mut self.running {
+            match event {
+                Event::Row(row_seq, row) if row_seq == *seq => {
+                    insert_ranked(rows, row);
+                    return;
+                }
+                Event::SearchDone(done) if done == *seq => {
+                    let rows = std::mem::take(rows);
+                    self.running = None;
+                    // A newer search cancelled this one, so its rows may be partial; a fallback is
+                    // no result. Otherwise the top row, as Enter would.
+                    if let Some(top) = rows.iter().find(|row| !row.fallback).filter(|_| done == self.seq) {
+                        self.act(top, &top.action, tx);
+                    }
+                    // This search cancelled the launcher's own, and extensions now run only its rows'
+                    // callbacks: an open launcher searches again, a hidden one forgets its kept search.
+                    if self.visible {
+                        self.search(self.typed());
+                    } else {
+                        self.hidden_at = None;
+                    }
+                    return;
+                }
+                Event::SearchStarted(started) | Event::SearchError(started, _) if started == *seq => return,
+                _ => {}
+            }
+        }
         match event {
             Event::Status(message) => {
                 self.status = message;
@@ -311,21 +355,11 @@ impl Launcher {
                         (None, _) => {}
                     }
                 }
-                // Rows without a section come first, then each section in the order it first appears; within
-                // either, after every row that ranks as high, so equal scores keep their arrival order.
-                let rank = |r: &Row| (!r.fallback, r.score);
-                let same = |r: &Row| r.section == row.section;
-                let start = match row.section {
-                    Some(_) => self.rows.iter().position(same).unwrap_or(self.rows.len()),
-                    None => 0,
-                };
-                let end = start + self.rows[start..].iter().take_while(|r| same(r)).count();
-                let index = start + self.rows[start..end].partition_point(|r| rank(r) >= rank(&row));
+                let index = insert_ranked(&mut self.rows, row);
                 // The top row stays selected until the user moves or opens its menu; then their row stays chosen.
                 if (self.selected > 0 || self.menu.is_some()) && index <= self.selected {
                     self.selected += 1;
                 }
-                self.rows.insert(index, row);
             }
             Event::SearchDone(seq) if seq == self.seq => self.searching = false,
             Event::Hide => self.hide(),
@@ -538,13 +572,17 @@ impl Launcher {
                 None => return,
             },
         };
+        self.act(row, action, tx);
+        self.hide();
+    }
+
+    fn act(&self, row: &Row, action: &Action, tx: &mut Tx) {
         match action {
             Action::Url(url) => _ = tx.open_url(url),
             Action::Open(path) => self.engine.open(path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
             Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
         }
-        self.hide();
     }
 
     fn icon<'a>(&'a self, row: &'a Row) -> Option<(&'a str, &'a Image)> {
@@ -587,8 +625,8 @@ impl Launcher {
             "open" => self.open_url(argument),
             "menubar" => self.menu_item(argument, tx),
             "hotkey" => {
-                if let Some(text) = config::current().hotkeys.get(argument) {
-                    self.search_for(text);
+                if let Some(hotkey) = config::current().hotkeys.get(argument) {
+                    self.press(hotkey);
                 }
             }
             "snapshot" => {
@@ -660,6 +698,22 @@ fn pointer() -> (f64, f64) {
         CFRelease(event);
         (x, y)
     }
+}
+
+/// Inserts a row where the launcher lists it and returns its index. Rows without a section come
+/// first, then each section in the order it first appears; within either, after every row that
+/// ranks as high, so equal scores keep their arrival order.
+fn insert_ranked(rows: &mut Vec<Row>, row: Row) -> usize {
+    let rank = |r: &Row| (!r.fallback, r.score);
+    let same = |r: &Row| r.section == row.section;
+    let start = match row.section {
+        Some(_) => rows.iter().position(same).unwrap_or(rows.len()),
+        None => 0,
+    };
+    let end = start + rows[start..].iter().take_while(|r| same(r)).count();
+    let index = start + rows[start..end].partition_point(|r| rank(r) >= rank(&row));
+    rows.insert(index, row);
+    index
 }
 
 /// Decodes a link's query value: `%XX` escapes and `+` for a space.

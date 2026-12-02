@@ -31,7 +31,7 @@ const LISTS: [List; 6] = [
     ("hidden", "Hidden apps", None),
     ("app_dirs", "More app folders", None),
     ("aliases", "Aliases", Some(("App name", "Alias"))),
-    ("hotkeys", "Search hotkeys", Some(("Shortcut", "Search text"))),
+    ("hotkeys", "Hotkeys", Some(("Shortcut", "Search text, or run: search"))),
     ("disabled", "Turned-off extensions", None),
 ];
 
@@ -141,7 +141,13 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                 items.iter().map(|item| (item.as_str().unwrap_or_default().to_string(), None)).collect()
             }
             Value::Object(map) => {
-                map.iter().map(|(key, value)| (key.clone(), value.as_str().map(str::to_string))).collect()
+                // A `run` hotkey shows as `run: <search>`, as it is typed in the add row.
+                map.iter()
+                    .map(|(key, value)| {
+                        let run = value["run"].as_str().map(|run| format!("run: {run}"));
+                        (key.clone(), value.as_str().map(str::to_string).or(run))
+                    })
+                    .collect()
             }
             _ => Vec::new(),
         };
@@ -266,16 +272,22 @@ fn spelled(value: impl serde::Serialize) -> String {
 }
 
 /// Adds an entry to a list setting, or for a map sets `key` to `value`. The add rows and the
-/// `add` control command both use this.
+/// `add` control command both use this. A hotkey's value is kept as typed, since a search's
+/// trailing space matters, and `run: <search>` is stored as `{ "run": "<search>" }`.
 pub fn add(field: &str, key: &str, value: &str) {
-    let (key, value) = (key.trim(), value.trim());
+    let key = key.trim();
     if key.is_empty() {
         return;
     }
+    let value = match (field, value.trim_start().strip_prefix("run:")) {
+        ("hotkeys", Some(run)) => serde_json::json!({ "run": run.trim() }),
+        ("hotkeys", None) => value.into(),
+        _ => value.trim().into(),
+    };
     let mut list = serde_json::to_value(&*config::current()).unwrap()[field].take();
     match &mut list {
         Value::Array(items) if !items.contains(&key.into()) => items.push(key.into()),
-        Value::Object(map) => _ = map.insert(key.to_string(), value.into()),
+        Value::Object(map) => _ = map.insert(key.to_string(), value),
         _ => return,
     }
     config::set(field, list);

@@ -44,6 +44,18 @@ command its own shortcut. Pressing it again while the launcher still shows that
 same text hides it. Changes to the map apply as soon as the file is saved. The
 `hotkey <accelerator>` control command runs the same handler as the shortcut.
 
+A value can also be `{ "run": "<search>" }`: pressing that shortcut runs the
+search in the background and performs its top row, as Return on the first row
+would, without showing the launcher. A search with no rows does nothing. This
+gives a window command, a system action or any extension row its own shortcut:
+
+```json
+{ "hotkeys": { "ctrl+alt+left": { "run": "left half" } } }
+```
+
+In the settings window's Hotkeys rows, type `run: left half` as the value for
+this form.
+
 ## Double-tapping a modifier
 
 The launcher hotkey can be a double tap of one modifier key on its own. To set one, put one of

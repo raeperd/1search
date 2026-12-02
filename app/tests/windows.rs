@@ -86,6 +86,12 @@ fn the_gap_cycling_and_custom_sizes_come_from_the_config() {
     run(&mut launcher, "left half", "Left Half");
     let third = (w as f64 / 3.0).round() as i64;
     wait_until("the left third", || frame(pid) == Some((x + 10, y + 10, third - 15, h - 20)));
+    run(&mut launcher, "left half", "Left Half");
+    let two_thirds = (w as f64 * 2.0 / 3.0).round() as i64;
+    wait_until("the left two thirds", || frame(pid) == Some((x + 10, y + 10, two_thirds - 15, h - 20)));
+    // Another command in between starts the cycle over.
+    run(&mut launcher, "right half", "Right Half");
+    wait_until("the right half", || frame(pid) == Some((x + half + 5, y + 10, w - half - 15, h - 20)));
     run(&mut launcher, "reading", "Reading");
     wait_until("the custom size", || frame(pid) == Some((x + w - w / 2, y, w / 2, 300)));
 }

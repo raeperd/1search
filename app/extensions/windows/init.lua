@@ -62,14 +62,15 @@ end
 local config = {}
 
 -- A tiled layout, with `window_gap` around it: the full gap at the screen's border, half of it
--- between two windows.
+-- between two windows (rounded down on the left and top, up on the right and bottom, so two
+-- neighbours are one gap apart).
 local function tile(layout)
   return function(s, f)
-    local r, g = layout(s, f), tonumber(config.window_gap) or 0
+    local r, g = layout(s, f), config.window_gap or 0
     local left = r.x <= s.x and g or floor(g / 2)
     local top = r.y <= s.y and g or floor(g / 2)
-    local right = r.x + r.w >= s.x + s.w and g or floor(g / 2)
-    local bottom = r.y + r.h >= s.y + s.h and g or floor(g / 2)
+    local right = r.x + r.w >= s.x + s.w and g or g - floor(g / 2)
+    local bottom = r.y + r.h >= s.y + s.h and g or g - floor(g / 2)
     return { x = r.x + left, y = r.y + top, w = r.w - left - right, h = r.h - top - bottom }
   end
 end
@@ -78,16 +79,18 @@ local function near(a, b)
   return math.abs(a.x - b.x) <= 2 and math.abs(a.y - b.y) <= 2 and math.abs(a.w - b.w) <= 2 and math.abs(a.h - b.h) <= 2
 end
 
--- A half that `place(s, fraction)` lays out. Run again on a window already there, `window_cycling`
+-- A half that `place(s, fraction)` lays out. Run twice in a row on a window already there, `window_cycling`
 -- "sizes" steps it through 1/3, 2/3 and back to 1/2; "displays" moves it to the same half of the
 -- next display.
 local function half(place)
   local at = function(fraction) return tile(function(s) return place(s, fraction) end) end
-  return function(s, f)
-    if config.window_cycling == "sizes" then
+  return function(s, f, again)
+    if not again then
+      return at(1 / 2)(s)
+    elseif config.window_cycling == "sizes" then
       local fractions = { 1 / 2, 1 / 3, 2 / 3 }
       for i, fraction in ipairs(fractions) do
-        if near(f, at(fraction)(s)) then return at(fractions[i % 3 + 1])(s) end
+        if near(f, at(fraction)(s)) then return at(fractions[i % #fractions + 1])(s) end
       end
     elseif config.window_cycling == "displays" and near(f, at(1 / 2)(s)) then
       return at(1 / 2)(next_screen(s, 1))
@@ -100,10 +103,10 @@ end
 -- the nine cells named by `top`/`bottom` and `left`/`right`, or `center`.
 local function custom(size)
   local function length(value, total)
-    local percent = tostring(value):match("^%s*([%d.]+)%s*%%%s*$")
-    return math.min(total, floor(percent and total * tonumber(percent) / 100 or tonumber(value) or total))
+    local percent = tostring(value):match("^([%d.]+)%%$")
+    return math.min(total, floor(percent and total * tonumber(percent) / 100 or tonumber(value)))
   end
-  local position = tostring(size.position or "center")
+  local position = size.position or "center"
   local px = position:find("left") and 0 or position:find("right") and 1 or 0.5
   local py = position:find("top") and 0 or position:find("bottom") and 1 or 0.5
   return function(s)
@@ -174,21 +177,23 @@ local commands = {
   },
 }
 
-local function apply(layout)
+-- Runs a command's layout on the frontmost window. `again` tells the layout this command was also
+-- the last one run, which cycling needs.
+local function apply(name, layout)
   local window = onesearch.window.frontmost()
-  local new = window and layout(onesearch.window.screen(), window)
+  local again = onesearch.store.get("last") == name
+  onesearch.store.set("last", name)
+  local new = window and layout(onesearch.window.screen(), window, again)
   if new and onesearch.window.set_frame(new.x, new.y, new.w, new.h) then
     onesearch.store.set("restore", { app = window.app, x = window.x, y = window.y, w = window.w, h = window.h })
   end
 end
 
 -- Search words from every word on, so a phrase such as "full screen" matches as typed.
-local function phrases(words)
-  local list = {}
-  for start in words:gmatch("()%S+") do list[#list + 1] = words:sub(start) end
-  return list
+for _, command in ipairs(commands) do
+  command.words = {}
+  for start in command[2]:gmatch("()%S+") do command.words[#command.words + 1] = command[2]:sub(start) end
 end
-for _, command in ipairs(commands) do command.words = phrases(command[2]) end
 
 return {
   search = function(q)
@@ -198,7 +203,7 @@ return {
     config = ok and type(read) == "table" and read or {}
     local list = { table.unpack(commands) }
     for _, size in ipairs(type(config.window_sizes) == "table" and config.window_sizes or {}) do
-      list[#list + 1] = { tostring(size.name), "", custom(size), words = {} }
+      list[#list + 1] = { size.name, "", custom(size), words = {} }
     end
     -- The best 6; equal scores keep the table's order.
     local rows = {}
@@ -206,7 +211,7 @@ return {
       local score = onesearch.match(text, command[1], command.words)
       if score then
         rows[#rows + 1] = {
-          title = command[1], subtitle = "Window", score = score, order = i, run = function() apply(command[3]) end,
+          title = command[1], subtitle = "Window", score = score, order = i, run = function() apply(command[1], command[3]) end,
         }
       end
     end

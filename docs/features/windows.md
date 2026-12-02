@@ -74,11 +74,13 @@ The extension reads these keys from `<onesearch.dir>/config.json` on every searc
 
 **Gap.** The halves, quarters, thirds, two thirds, three fourths, Maximize, Center Half and Center
 Two Thirds keep `window_gap` points from the screen's border, and half of it on edges inside the
-screen, so two windows side by side have one gap between them.
+screen (rounded so the two halves still add up to the gap), so two windows side by side have one
+gap between them.
 
-**Cycling.** With `"sizes"`, running a half again on a window already there (within 2 points)
-makes it one third, then two thirds, then half again, keeping its side. With `"displays"`, it moves
-the window to the same half of the next display. Other commands do not cycle.
+**Cycling.** With `"sizes"`, running the same half twice in a row on a window already there (within
+2 points) makes it one third, then two thirds, then half again, keeping its side. With
+`"displays"`, it moves the window to the same half of the next display. Any other command in
+between starts the cycle over. The halves are the only commands that cycle.
 
 **Custom sizes.** Each entry of `window_sizes` becomes a command of its name:
 

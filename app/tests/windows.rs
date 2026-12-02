@@ -43,6 +43,7 @@ fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
     Command::new("open").args(["-a", "TextEdit"]).arg(&file).status().unwrap();
     let title = file.file_name().unwrap().to_str().unwrap().to_string();
     wait_until("the TextEdit window", || front_app().contains("TextEdit.app") && frame(&title).is_some());
+    float_in_aerospace(&title);
     let original = (120, 140, 500, 400);
     osascript(&format!(
         r#"tell application "System Events" to tell process "TextEdit" to tell window "{title}"
@@ -58,11 +59,24 @@ fn left_half_fills_the_left_of_the_screen_and_restore_puts_it_back() {
     run(&mut launcher, "restore window", "Restore Window");
     wait_until("the original frame", || frame(&title) == Some(original));
 
+    // Through System Events: scripting TextEdit itself can wait on an Automation prompt.
     osascript(&format!(
-        r#"tell application "TextEdit" to close (every document whose path is "{}") saving no"#,
-        file.display()
+        r#"tell application "System Events" to tell process "TextEdit" to click (first button of window "{title}" whose subrole is "AXCloseButton")"#
     ));
     _ = std::fs::remove_file(&file);
+}
+
+/// A tiling window manager such as AeroSpace puts a moved window back; floating the window frees it.
+fn float_in_aerospace(title: &str) {
+    let Ok(out) =
+        Command::new("aerospace").args(["list-windows", "--all", "--format", "%{window-id}|%{window-title}"]).output()
+    else {
+        return;
+    };
+    let out = String::from_utf8(out.stdout).unwrap();
+    if let Some((id, _)) = out.lines().filter_map(|line| line.split_once('|')).find(|(_, t)| *t == title) {
+        Command::new("aerospace").args(["layout", "floating", "--window-id", id]).status().unwrap();
+    }
 }
 
 /// Types `query` and presses Enter on the first row, which must be `title`.

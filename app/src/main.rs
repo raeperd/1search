@@ -650,7 +650,7 @@ impl Launcher {
             "open" => self.open_url(argument),
             "note-type" => {
                 let text = argument.to_string();
-                self.notes.update(move |notes, _| notes.type_text(&text));
+                self.notes.update(move |notes, tx| notes.type_text(&text, tx));
             }
             "note-key" => {
                 let event = key_event(argument);

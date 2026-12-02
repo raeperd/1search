@@ -67,6 +67,48 @@ fn typing_in_the_notes_window_saves_the_note() {
     launcher.send("note-key escape");
 }
 
+#[test]
+fn a_new_note_is_named_by_its_first_line() {
+    let mut launcher = with_notes();
+    launcher.send("open onesearch://note/ideas");
+    launcher.send("note-key cmd+n");
+    launcher.send("note-type Shopping list");
+    launcher.send("note-key escape");
+    assert_eq!(saved(&launcher, "Shopping list", "Shopping list"), "Shopping list");
+}
+
+#[test]
+fn the_switcher_opens_a_note_by_part_of_its_name() {
+    let mut launcher = with_notes();
+    launcher.send("open onesearch://note/ideas");
+    launcher.send("note-key cmd+p");
+    launcher.send("note-type cer");
+    launcher.send("note-key enter");
+    launcher.send("note-type switched ");
+    assert!(saved(&launcher, "groceries", "switched ").contains("switched "));
+}
+
+#[test]
+fn the_window_s_commands_are_listed_without_the_keyword() {
+    let mut launcher = with_notes();
+    launcher.type_text("notes");
+    let rows = notes(launcher.results("notes"));
+    assert!(rows.contains(&("Show Notes".to_string(), "Notes".to_string())), "{rows:?}");
+}
+
+/// The text of the note called `name` once it contains `expected`, waiting up to 5 seconds.
+fn saved(launcher: &Launcher, name: &str, expected: &str) -> String {
+    let file = launcher.home.join("notes").join(format!("{name}.md"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        if text.contains(expected) || Instant::now() > deadline {
+            return text;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// A launcher with the notes extension and two notes, `groceries` changed after `ideas`.
 fn with_notes() -> Launcher {
     let mut launcher = Launcher::start();

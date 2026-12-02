@@ -51,8 +51,8 @@ return {
       if utf8.len(q) < 3 then
         return {}
       end
-      local rows = {}
-      for i, note in ipairs(notes()) do
+      local rows, all = {}, notes()
+      for i, note in ipairs(all) do
         local score = onesearch.match(q, note.name)
         if score then
           rows[#rows + 1] = row(note)
@@ -60,7 +60,25 @@ return {
         end
       end
       table.sort(rows, function(a, b) return a.score > b.score or a.score == b.score and a.order < b.order end)
-      return { table.unpack(rows, 1, math.min(#rows, 3)) }
+      rows = { table.unpack(rows, 1, math.min(#rows, 3)) }
+      -- The window's own commands: the last note edited, and a new note named by its first line.
+      for _, command in ipairs({
+        { title = "Show Notes", name = all[1] and all[1].name or "" },
+        { title = "Create Note", name = "" },
+      }) do
+        local score = onesearch.match(q, command.title)
+        if score then
+          rows[#rows + 1] = {
+            title = command.title,
+            subtitle = "Notes",
+            score = score,
+            run = function()
+              onesearch.notes.open(command.name)
+            end,
+          }
+        end
+      end
+      return rows
     end
     local line = q:match("^%+%s+(.+)$")
     if line then

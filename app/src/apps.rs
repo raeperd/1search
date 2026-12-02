@@ -13,6 +13,9 @@ const MAX_RESULTS: usize = 8;
 // Three recent opens lift a mid-word match over an unused prefix match.
 const USAGE_BONUS_PER_OPEN: f64 = 10.;
 const USAGE_BONUS_MAX: f64 = 30.;
+// One recent pick for a text lifts a prefix match over an app opened more often from other searches.
+const PICK_BONUS_PER_OPEN: f64 = 25.;
+const PICK_BONUS_MAX: f64 = 50.;
 const HALF_LIFE_MS: f64 = 10. * 24. * 60. * 60. * 1000.;
 
 pub struct App {
@@ -31,7 +34,18 @@ pub struct Apps {
     /// Each scope is a folder, searched one level of subfolders deep, or a single `.app`.
     scopes: Vec<PathBuf>,
     usage_file: PathBuf,
-    usage: Mutex<HashMap<String, Usage>>,
+    picks_file: PathBuf,
+    state: Mutex<State>,
+}
+
+struct State {
+    /// Opens per app path, whatever was typed.
+    usage: HashMap<String, Usage>,
+    /// Opens per lowercased search text, then per app path.
+    picks: HashMap<String, HashMap<String, Usage>>,
+    /// The text of the latest search, which an open is learned for, and that search's seq.
+    query: String,
+    seq: u64,
 }
 
 impl Apps {
@@ -51,43 +65,62 @@ impl Apps {
         let usage_file = std::env::var_os("NATIVECAST_USAGE_FILE")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".1search/usage.json"));
-        let usage =
-            std::fs::read(&usage_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Self { scopes, usage_file, usage: Mutex::new(usage) }
+        let picks_file = usage_file.with_file_name("picks.json");
+        let state =
+            State { usage: read_json(&usage_file), picks: read_json(&picks_file), query: String::new(), seq: 0 };
+        Self { scopes, usage_file, picks_file, state: Mutex::new(state) }
     }
 
-    pub fn search(&self, query: &str) -> Vec<App> {
-        let usage = self.usage.lock().unwrap();
+    /// `seq` orders searches, whose threads may finish out of order.
+    pub fn search(&self, seq: u64, query: &str) -> Vec<App> {
+        let mut state = self.state.lock().unwrap();
+        let needle = query.to_lowercase();
+        let picked: Vec<&HashMap<String, Usage>> =
+            state.picks.iter().filter(|(text, _)| text.starts_with(&needle)).map(|(_, picks)| picks).collect();
         let mut ranked: Vec<(f64, App)> = self
             .list()
             .into_iter()
             .filter_map(|app| {
-                let bonus = (USAGE_BONUS_PER_OPEN * decayed_opens(&usage, &app.path)).min(USAGE_BONUS_MAX);
-                match_score(query, &app.name).map(|score| (score + bonus, app))
+                let used = (USAGE_BONUS_PER_OPEN * decayed_opens(&state.usage, &app.path)).min(USAGE_BONUS_MAX);
+                let picks = picked.iter().map(|picks| decayed_opens(picks, &app.path)).sum::<f64>();
+                let learned = (PICK_BONUS_PER_OPEN * picks).min(PICK_BONUS_MAX);
+                match_score(query, &app.name).map(|score| (score + used + learned, app))
             })
             .collect();
         ranked.sort_by(|(a_score, a), (b_score, b)| {
             b_score.total_cmp(a_score).then(a.name.len().cmp(&b.name.len())).then(a.name.cmp(&b.name))
         });
+        if seq >= state.seq {
+            (state.query, state.seq) = (needle, seq);
+        }
         ranked.into_iter().take(MAX_RESULTS).map(|(_, app)| app).collect()
     }
 
-    pub fn suggested(&self) -> Vec<App> {
-        let usage = self.usage.lock().unwrap();
-        let mut apps: Vec<App> = self.list().into_iter().filter(|app| usage.contains_key(&app.path)).collect();
-        apps.sort_by(|a, b| decayed_opens(&usage, &b.path).total_cmp(&decayed_opens(&usage, &a.path)));
+    pub fn suggested(&self, seq: u64) -> Vec<App> {
+        let mut state = self.state.lock().unwrap();
+        if seq >= state.seq {
+            (state.query, state.seq) = (String::new(), seq);
+        }
+        let mut apps: Vec<App> = self.list().into_iter().filter(|app| state.usage.contains_key(&app.path)).collect();
+        apps.sort_by(|a, b| decayed_opens(&state.usage, &b.path).total_cmp(&decayed_opens(&state.usage, &a.path)));
         apps.truncate(MAX_RESULTS);
         apps
     }
 
+    /// Counts the open for the app, and, after a non-empty search, for the text searched.
     pub fn record_open(&self, path: &str) {
-        let mut usage = self.usage.lock().unwrap();
-        let count = decayed_opens(&usage, path) + 1.;
-        usage.insert(path.to_string(), Usage { count, at: now_ms() });
+        let mut state = self.state.lock().unwrap();
+        let State { usage, picks, query, .. } = &mut *state;
         if let Some(dir) = self.usage_file.parent() {
             _ = std::fs::create_dir_all(dir);
         }
-        _ = std::fs::write(&self.usage_file, serde_json::to_vec(&*usage).unwrap());
+        // Picks are saved first, so once usage.json shows the open, picks.json is final.
+        if !query.is_empty() {
+            count_open(picks.entry(query.clone()).or_default(), path);
+            _ = std::fs::write(&self.picks_file, serde_json::to_vec(picks).unwrap());
+        }
+        count_open(usage, path);
+        _ = std::fs::write(&self.usage_file, serde_json::to_vec(usage).unwrap());
     }
 
     /// An app reachable through two scopes, or through a link, is listed once, under the first path found.
@@ -126,6 +159,15 @@ fn children(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
         .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.path())).collect())
         .unwrap_or_default()
+}
+
+fn read_json<T: serde::de::DeserializeOwned + Default>(file: &Path) -> T {
+    std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+fn count_open(usage: &mut HashMap<String, Usage>, path: &str) {
+    let count = decayed_opens(usage, path) + 1.;
+    usage.insert(path.to_string(), Usage { count, at: now_ms() });
 }
 
 fn decayed_opens(usage: &HashMap<String, Usage>, path: &str) -> f64 {

@@ -1,4 +1,4 @@
-//! Scores typed text against a name, for applications and `onesearch.match`.
+//! Scores typed text against a name, for `onesearch.match`.
 
 use unicode_normalization::UnicodeNormalization;
 

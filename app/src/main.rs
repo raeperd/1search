@@ -126,8 +126,8 @@ fn main() {
             }
             from_engine.update(move |launcher, tx| launcher.on_event(event, tx));
         }));
-        clipboard_history::start();
         let engine = Engine::start();
+        clipboard_history::start(engine.clone());
         let settings_engine = engine.clone();
         let state = Launcher {
             me: me.clone(),

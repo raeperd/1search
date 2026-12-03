@@ -62,6 +62,7 @@ fn export_backup_zips_the_data_folder_and_reveals_the_zip() {
 fn export_backup_leaves_out_the_clipboard_history() {
     let saved = clipboard();
     let (mut launcher, backups) = start("no");
+    launcher.install_bundled("clipboard");
     std::fs::write(launcher.home.join("notes.txt"), "kept").unwrap();
     // A copied image is saved in the data folder, next to the history's list.
     let image = launcher.home.join("image.png");

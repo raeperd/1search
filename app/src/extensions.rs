@@ -65,12 +65,15 @@ struct Declared {
     query: bool,
     /// Whether `search` also runs while nothing is typed.
     empty: bool,
+    /// Whether it has a `copied` hook, which gets each new copy on the clipboard.
+    copied: bool,
 }
 
 enum Job {
     Search { seq: u64, query: String, keyword: bool, rows: mpsc::Sender<Row> },
     Query { seq: u64, query: String, reply: mpsc::Sender<String> },
     Run { seq: u64, index: usize },
+    Copied(serde_json::Value),
 }
 
 pub struct Engine {
@@ -160,6 +163,16 @@ impl Engine {
     pub fn loaded(&self) -> Vec<snapshot::Extension> {
         let extensions = self.extensions.lock().unwrap();
         extensions.iter().map(|(name, ext)| snapshot::Extension { name: name.clone(), bundled: ext.bundled }).collect()
+    }
+
+    /// Hands what `copy` reads off the clipboard to every extension with a `copied` hook; with
+    /// none, nothing is read.
+    pub fn copied(&self, copy: impl FnOnce() -> Option<serde_json::Value>) {
+        let hooks: Vec<_> =
+            self.extensions.lock().unwrap().values().filter(|ext| ext.declared.copied).cloned().collect();
+        if let Some(copy) = (!hooks.is_empty()).then(copy).flatten() {
+            hooks.iter().for_each(|extension| _ = extension.jobs.send(Job::Copied(copy.clone())));
+        }
     }
 
     pub fn run(&self, source: &str, seq: u64, index: usize) {
@@ -295,13 +308,13 @@ fn run(
     .expect("lua hook");
     let api = install_api(&lua, name, entry, current.clone(), call.clone(), is_cancelled.clone());
     // What src/api.lua returns once it has loaded the extension: what it declared, and how to ask it.
-    type Loaded = (Value, Option<Function>, Option<Function>, Function);
-    let loaded_api =
-        api.and_then(|(declared, search, query, run): Loaded| Ok((lua.from_value(declared)?, search, query, run)));
-    let (search, query_hook, run) = match loaded_api {
-        Ok((declared, search, query, run)) => {
+    type Loaded = (Value, Option<Function>, Option<Function>, Function, Option<Function>);
+    let (search, query_hook, run, copied) = match api.and_then(|(declared, search, query, run, copied): Loaded| {
+        Ok((lua.from_value(declared)?, search, query, run, copied))
+    }) {
+        Ok((declared, search, query, run, copied)) => {
             _ = loaded.send(Ok(declared));
-            (search, query, run)
+            (search, query, run, copied)
         }
         Err(error) => {
             _ = loaded.send(Err(first_line(&error)));
@@ -355,6 +368,15 @@ fn run(
                     Err(error) => crate::emit(Event::Status(format!("Error in {name}: {}", first_line(&error)))),
                 }
                 crate::emit(Event::RunFinished);
+            }
+            Job::Copied(copy) => {
+                let Some(hook) = &copied else { continue };
+                call.set(Some(Call::new(None, TIMEOUT)));
+                let result = lua.to_value(&copy).and_then(|copy| hook.call::<()>(copy));
+                call.set(None);
+                if let Err(error) = result {
+                    crate::emit(Event::Status(format!("Error in {name}: {}", first_line(&error))));
+                }
             }
         }
     }
@@ -539,21 +561,20 @@ fn install_api<R: mlua::FromLuaMulti>(
     config.set_metatable(Some(config_meta))?;
     api.set("config", config)?;
     let clipboard = lua.create_table()?;
+    // `kind` is nil for text, "file" for file paths, one per line, or "image" for the path of a PNG file.
     clipboard.set(
         "write",
-        lua.create_function(|_, text: String| {
-            crate::mac::copy(crate::mac::Clip::Text(&text));
+        lua.create_function(|_, (text, kind): (String, Option<String>)| {
+            crate::mac::copy(&text, kind.as_deref());
             Ok(())
         })?,
     )?;
-    crate::clipboard_history::install(lua, &clipboard)?;
     api.set("clipboard", clipboard)?;
-
     api.set(
         "paste",
-        lua.create_function(|_, text: String| {
+        lua.create_function(|_, (text, kind): (String, Option<String>)| {
             crate::emit(Event::Hide);
-            crate::mac::copy(crate::mac::Clip::Text(&text));
+            crate::mac::copy(&text, kind.as_deref());
             crate::mac::paste();
             Ok(())
         })?,

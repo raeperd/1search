@@ -1,7 +1,86 @@
--- `clip <text>` lists the clipboard history, pinned entries first, then newest first;
+-- Clipboard history. The app hands `copied` each new copy of plain text, files or an image, and
+-- the history is kept newest first in <data dir>/clipboard.json. An image is a PNG file in
+-- <data dir>/clipboard, deleted when its entry leaves the history.
+-- `clip <text>` lists the history, pinned entries first, then newest first;
 -- Enter pastes the entry into the app in front: text as text, files as files, an image as an image.
+-- Setting `clipboard_history` to false in the config stops recording and hides the history.
 
 local color = require("color")
+
+local LIMIT = 200
+local file = onesearch.dir .. "/clipboard.json"
+
+-- Each entry is { text, kind, size, at, pinned }: `text` is the text, the files' paths one per
+-- line, or the image's PNG file, and names the entry. A pinned entry is listed first, never moved
+-- by a new copy and never dropped by the limit.
+local function history()
+  local saved = onesearch.fs.read(file)
+  local entries = saved and onesearch.json.decode(saved) or {}
+  for _, entry in ipairs(entries) do
+    entry.kind = entry.kind or "text"
+  end
+  return entries
+end
+
+-- Saves what `change` returns for the history. A file that cannot be read is an error, so a
+-- change never writes over it.
+local function update(change)
+  local before = history()
+  local after, kept = change(before), {}
+  for _, entry in ipairs(after) do
+    kept[entry.text] = true
+  end
+  for _, entry in ipairs(before) do
+    if entry.kind == "image" and not kept[entry.text] then
+      os.remove(entry.text)
+    end
+  end
+  onesearch.fs.write(file, onesearch.json.encode(after))
+end
+
+local function record(copy)
+  update(function(entries)
+    local kept, unpinned = { copy }, 1
+    for _, entry in ipairs(entries) do
+      if entry.text ~= copy.text then
+        unpinned = unpinned + (entry.pinned and 0 or 1)
+        if entry.pinned or unpinned <= LIMIT then
+          kept[#kept + 1] = entry
+        end
+      elseif entry.pinned then
+        return entries
+      elseif copy.kind == "text" then
+        -- Pasting a file entry as plain text copies its paths as text; that stays the file entry.
+        copy.kind, copy.size = entry.kind, entry.size
+      end
+    end
+    copy.at, copy.pinned = os.time(), false
+    return kept
+  end)
+end
+
+local function pin(text, pinned)
+  update(function(entries)
+    for _, entry in ipairs(entries) do
+      if entry.text == text then
+        entry.pinned = pinned
+      end
+    end
+    return entries
+  end)
+end
+
+local function forget(text)
+  update(function(entries)
+    local kept = {}
+    for _, entry in ipairs(entries) do
+      if entry.text ~= text then
+        kept[#kept + 1] = entry
+      end
+    end
+    return kept
+  end)
+end
 
 local function age(at)
   local seconds = os.time() - at
@@ -17,10 +96,11 @@ end
 
 return {
   keyword = "clip",
+  copied = record,
 
   search = function(q, ctx)
     -- The app also runs keyword extensions on plain searches; the history is listed only for `clip`.
-    if not ctx.keyword then
+    if not ctx.keyword or onesearch.config.clipboard_history == false then
       return {}
     end
     q = q:lower()
@@ -36,7 +116,15 @@ return {
     local rows = {}
     -- A colour's swatch is a one-colour SVG in the history's folder, kept while an entry has the colour.
     local swatches, kept = onesearch.dir .. "/clipboard/colors/", {}
-    for _, entry in ipairs(onesearch.clipboard.history()) do
+    local entries = {}
+    for _, pinned in ipairs({ true, false }) do
+      for _, entry in ipairs(history()) do
+        if (entry.pinned == true) == pinned then
+          entries[#entries + 1] = entry
+        end
+      end
+    end
+    for _, entry in ipairs(entries) do
       local lines = select(2, entry.text:gsub("\n", "")) + 1
       local first = entry.text:match("[^\n]*")
       -- An image is searched by its title, not by the path of its file.
@@ -79,13 +167,13 @@ return {
           subtitle = (entry.pinned and "Pinned · " or "") .. age(entry.at) .. (subtitle ~= "" and " · " .. subtitle or ""),
           icon = icon,
           run = function()
-            onesearch.clipboard.paste(entry)
+            onesearch.paste(entry.text, entry.kind)
           end,
           actions = {
             {
               title = "Copy to Clipboard",
               run = function()
-                onesearch.clipboard.copy(entry)
+                onesearch.clipboard.write(entry.text, entry.kind)
               end,
             },
             {
@@ -93,7 +181,7 @@ return {
               run = function()
                 if entry.kind == "image" then
                   -- An image has no text, so it pastes as an image.
-                  onesearch.clipboard.paste(entry)
+                  onesearch.paste(entry.text, entry.kind)
                 else
                   onesearch.paste(entry.text:gsub("\r\n?", "\n"):match("^%s*(.-)%s*$"))
                 end
@@ -102,13 +190,13 @@ return {
             {
               title = entry.pinned and "Unpin" or "Pin",
               run = function()
-                onesearch.clipboard.pin(entry.text, not entry.pinned)
+                pin(entry.text, not entry.pinned)
               end,
             },
             {
               title = "Delete Entry",
               run = function()
-                onesearch.clipboard.forget(entry.text)
+                forget(entry.text)
               end,
             },
           },

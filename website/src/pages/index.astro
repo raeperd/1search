@@ -1,11 +1,32 @@
 ---
+import { Code } from "astro:components";
 import icon from "../assets/icon.svg?url";
 import Launcher from "../components/Launcher.astro";
+import Pairs from "../components/Pairs.astro";
+import Section from "../components/Section.astro";
 import "../styles/global.css";
 
 const repo = "https://github.com/raeperd/1search";
 const description =
   "An open-source launcher for macOS. Press a shortcut, type, and one list shows apps, calculations, settings panes, windows, files and whatever your extensions return.";
+const extension = `-- ~/.1search/extensions/say.lua
+return {
+  keyword = "say",  -- optional: \`say hello\` runs only this extension
+  search = function(q)
+    return {
+      {
+        title = "Say " .. q,
+        run = function() onesearch.exec("/usr/bin/say", { q }) end,
+      },
+    }
+  end,
+}`;
+const build = `git clone ${repo}
+cd 1search
+scripts/package.sh       # builds dist/1search.app and dist/1search.dmg
+open dist/1search.app    # 1S appears in the menu bar`;
+const themes = { light: "github-light", dark: "github-dark" } as const;
+const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
 ---
 
 <!doctype html>
@@ -24,6 +45,9 @@ const description =
       <a href="#top" class="mr-auto flex items-center gap-2 font-display text-lg font-semibold">
         <img src={icon} alt="" class="size-7" />1search
       </a>
+      <a href="#features" class="text-soft hover:text-ink max-sm:hidden">Features</a>
+      <a href="#extensions" class="text-soft hover:text-ink max-sm:hidden">Extensions</a>
+      <a href="#install" class="text-soft hover:text-ink max-sm:hidden">Install</a>
       <a href={repo} class="text-soft hover:text-ink">GitHub</a>
     </header>
 
@@ -39,7 +63,7 @@ const description =
             extensions return share one list. Enter runs the top row.
           </p>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <a href={`${repo}#building-and-running`} class="rounded-full bg-ink px-5 py-2.5 font-medium text-page hover:opacity-85">
+            <a href="#install" class="rounded-full bg-ink px-5 py-2.5 font-medium text-page hover:opacity-85">
               Build from source
             </a>
             <a href={repo} class="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink">
@@ -49,6 +73,91 @@ const description =
         </div>
         <Launcher />
       </div>
+
+      <Section id="features" title="Type what you want. Enter does it.">
+        <Fragment slot="lead">
+          <p>Rows from every source share one list, sorted by score. A direct answer such as 2+2 beats a name match, and the apps you open often move up.</p>
+          <p>A keyword such as emoji or clip followed by a space runs only that extension.</p>
+        </Fragment>
+        <Pairs
+          title="Answers"
+          pairs={[
+            ["12% of 80", "Calculator, with unit and currency conversions, dates and time zones. Enter copies the result."],
+            ["github.com", "Opens the address in your default browser."],
+            ["define apple", "Shows the entry from the dictionaries on your Mac."],
+            ["emoji rocket", "Lists matching emoji. Enter pastes one into the app you were in."],
+          ]}
+        />
+        <Pairs
+          title="Your Mac"
+          pairs={[
+            ["wifi", "Finds System Settings panes. Enter opens the pane."],
+            ["lock", "Lock Screen, Sleep, volume, media keys, Empty Trash and more."],
+            ["left half", "Moves and resizes the focused window. max and center work too."],
+            ["win", "Lists open windows, front to back. Enter brings one forward."],
+            ["menu export", "Lists the front app's menu commands that contain “export”. Enter clicks one."],
+            ["uninstall <name>", "Moves an app and its leftovers in ~/Library to the Trash, after you confirm."],
+          ]}
+        />
+        <Pairs
+          title="Your text and files"
+          pairs={[
+            ["clip", "Clipboard history, newest first. Copied files, images and colours are kept too."],
+            [";sig", "Expands a snippet in any app as you type its keyword."],
+            ["note + call Ana", "Appends a line to today's note, a Markdown file."],
+            ["file invoice", "Asks Spotlight for files in your home folder."],
+            ["gh rust", "A quicklink with an argument: opens a GitHub search for rust."],
+            ["> echo hi", "Runs the typed text in zsh. Name your own shell commands too."],
+          ]}
+        />
+      </Section>
+
+      <Section id="extensions" title="An extension is one Lua file.">
+        <Fragment slot="lead">
+          <p>Save it and the launcher reloads it at once, so you can ask an AI agent to write an extension and use it right away.</p>
+          <p>Most of the features on this page are bundled extensions written the same way. Yours replaces a bundled one of the same name.</p>
+        </Fragment>
+        <Code code={extension} lang="lua" themes={themes} defaultColor="light-dark()" class={code} />
+        <Pairs
+          title="What an extension gets"
+          pairs={[
+            ["rows", "A title, and optionally a subtitle, an icon, a score, an action and more actions for the ⌘K menu."],
+            ["onesearch", "HTTP, JSON, exec, files, a per-extension store and the clipboard."],
+            ["its own thread", "A slow or broken extension leaves the others alone."],
+          ]}
+        />
+      </Section>
+
+      <Section id="files" title="Your settings are files you can read.">
+        <p slot="lead">Everything lives in ~/.1search as JSON, Markdown and Lua. Changes apply when you save, and a settings window writes the same config file.</p>
+        <Pairs
+          title="~/.1search"
+          pairs={[
+            ["config.json", "The hotkey, theme, window size, favourites and which extensions are off."],
+            ["extensions/", "Your Lua extensions."],
+            ["snippets/", "Text files to paste by name, with placeholders such as the date."],
+            ["notes/", "Markdown notes, edited in a floating window."],
+            ["quicklinks.json", "Links with {argument} for the text typed after the name."],
+            ["commands.json", "Shell commands to run by name."],
+          ]}
+        />
+        <Pairs
+          title="Keys"
+          pairs={[
+            ["⌃⌥Space", "Opens the launcher. The hotkey can also be a double tap of a modifier."],
+            ["↑ ↓ or ⌃N ⌃P", "Move the selection."],
+            ["↵", "Does the selected row's action."],
+            ["⌘K", "Opens the row's action menu."],
+            ["⌘1 to ⌘9", "Pick a row from an empty search."],
+            ["⌘,", "Opens the settings window."],
+          ]}
+        />
+      </Section>
+
+      <Section id="install" title="Build it from source.">
+        <p slot="lead">There is no download yet. You need macOS on Apple silicon, Rust and the Xcode command line tools.</p>
+        <Code code={build} lang="sh" themes={themes} defaultColor="light-dark()" class={code} />
+      </Section>
     </main>
 
     <footer class="border-t border-rule">

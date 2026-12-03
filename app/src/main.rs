@@ -96,8 +96,12 @@ struct Launcher {
     dark: Cell<bool>,
     /// Where the list's rows were last laid out, by key, for the snapshot.
     layout: HashMap<String, [f32; 4]>,
-    /// Whether the list shows; a compact launcher hides it until there is text or Down.
+    /// Whether the list shows. A compact launcher hides it until there is text or Down, and the
+    /// default one while the search is empty and lists nothing.
     expanded: bool,
+    /// Whether the last empty search listed any rows, so the default launcher opens at the size
+    /// that search left it instead of growing or shrinking once it is done.
+    empty_rows: bool,
     /// Where the launcher last opened.
     placed: Option<Placement>,
     /// The config's `size` as of the last show, so the window and its text scale together.
@@ -152,6 +156,7 @@ fn main() {
             scale: 1.,
             layout: HashMap::new(),
             expanded: true,
+            empty_rows: false,
             placed: None,
         };
         let reload = me.clone();
@@ -290,6 +295,9 @@ impl Launcher {
                 tx.scroll_to("results", 0., 0.);
             }
             Change::Row(index) => {
+                if config::current().window_mode == WindowMode::Expanded {
+                    self.set_expanded(true);
+                }
                 let row = &self.results.rows()[index];
                 if let Some(images) = &self.images {
                     match &row.icon {
@@ -301,6 +309,12 @@ impl Launcher {
                         }
                         None => {}
                     }
+                }
+            }
+            Change::Done if self.query.is_empty() => {
+                self.empty_rows = !self.results.rows().is_empty();
+                if !self.empty_rows && config::current().window_mode == WindowMode::Expanded {
+                    self.set_expanded(false);
                 }
             }
             Change::Error(message) => {
@@ -321,7 +335,7 @@ impl Launcher {
                     self.hidden_at = None;
                 }
             }
-            Change::Nothing => {}
+            Change::Done | Change::Nothing => {}
             Change::Other(Event::Status(message)) => {
                 self.status = message;
                 self.search_error = false;
@@ -358,7 +372,7 @@ impl Launcher {
 
     fn search(&mut self, query: String) {
         if !query.is_empty() {
-            self.expand();
+            self.set_expanded(true);
         }
         self.menu = None;
         self.query = query;
@@ -384,18 +398,18 @@ impl Launcher {
         self.scale = config.size.scale();
         self.visible = true;
         self.placed = Placement::choose(&config);
-        self.expanded = config.window_mode == WindowMode::Expanded || !self.input.text.is_empty();
+        self.expanded = !self.input.text.is_empty() || (config.window_mode == WindowMode::Expanded && self.empty_rows);
         self.place();
         self.me.show();
         self.me.focus();
     }
 
-    /// Grows a compact launcher to the full list.
-    fn expand(&mut self) {
-        if !self.expanded {
-            self.expanded = true;
+    /// Grows the launcher to the full list, or shrinks it to just its search field.
+    fn set_expanded(&mut self, expanded: bool) {
+        if self.expanded != expanded {
+            self.expanded = expanded;
             if let Some(placed) = &mut self.placed {
-                placed.grew();
+                placed.resized();
             }
             self.place();
         }
@@ -446,7 +460,7 @@ impl Launcher {
             return true;
         }
         if event.key == Key::Down || ctrl("n") {
-            self.expand();
+            self.set_expanded(true);
             if self.results.selected() + 1 < self.results.rows().len() {
                 self.select(self.results.selected() + 1, tx);
             }

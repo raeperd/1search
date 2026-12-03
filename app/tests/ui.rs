@@ -242,10 +242,29 @@ fn a_compact_launcher_grows_once_there_is_text_or_down() {
 }
 
 #[test]
-fn an_expanded_launcher_always_shows_its_list() {
+fn a_launcher_with_nothing_to_suggest_is_just_its_search_field() {
+    // A first launch: no favorites and no apps opened yet, so an empty search lists nothing.
     let mut launcher = Launcher::start();
     launcher.send("toggle");
-    launcher.wait_for("the full launcher", |s| s.visible && s.expanded);
+    assert!(!launcher.snapshot().expanded);
+    launcher.wait_for("the empty search", |s| s.visible && !s.searching && s.rows.is_empty() && !s.expanded);
+    launcher.type_text("calc");
+    launcher.wait_for("the full list", |s| s.expanded && s.titles().contains(&"Calculator"));
+    launcher.type_text("");
+    launcher.wait_for("just the search field again", |s| s.query.is_empty() && !s.searching && !s.expanded);
+}
+
+#[test]
+fn a_launcher_with_suggestions_opens_with_its_list() {
+    let mut launcher = Launcher::start_with_opened(&["Calendar.app"]);
+    launcher.send("toggle");
+    launcher.wait_for("the suggestions", |s| s.visible && s.expanded && s.titles() == ["Calendar"]);
+    launcher.type_text("calc");
+    launcher.wait_for("the typed search", |s| s.titles().contains(&"Calculator"));
+    launcher.send("toggle");
+    launcher.send("toggle");
+    // It opens at the size the last empty search left it, before this one is done.
+    assert!(launcher.snapshot().expanded);
 }
 
 #[test]

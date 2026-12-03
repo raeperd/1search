@@ -76,7 +76,7 @@ impl Results {
             Event::SearchError(seq, message) if seq == self.seq => Change::Error(message),
             Event::SearchDone(seq) if seq == self.seq => {
                 self.searching = false;
-                Change::Nothing
+                Change::Done
             }
             other => Change::Other(other),
         }
@@ -121,6 +121,8 @@ pub enum Change {
     Row(usize),
     /// An extension's error in the list's search.
     Error(String),
+    /// The list's search is done, and every row it found is listed.
+    Done,
     /// The background search is done: its top row, unless it found none or a newer search cancelled it.
     Ran(Option<Row>),
     /// Nothing the launcher has to act on.

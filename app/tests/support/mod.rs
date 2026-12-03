@@ -290,6 +290,22 @@ pub fn set_clipboard(text: &str) {
     copy.wait().unwrap();
 }
 
+/// The clipboard's text as a test found it, put back on drop: also when a wait times out or an
+/// assertion fails. Saved on a test's first line, it is put back after the launcher has quit.
+pub struct SavedClipboard(String);
+
+impl SavedClipboard {
+    pub fn save() -> Self {
+        Self(clipboard())
+    }
+}
+
+impl Drop for SavedClipboard {
+    fn drop(&mut self) {
+        set_clipboard(&self.0);
+    }
+}
+
 /// A window in front, in an app of its own: osascript running AppKit through JavaScript, with a
 /// text view that Edit > Paste and Cmd+V paste into. Dropping it ends that app, so a test never
 /// touches the user's windows.

@@ -293,7 +293,7 @@ fn korean_composition_searches_and_commits() {
 
 #[test]
 fn arrow_selection_and_enter_copy_the_selected_result() {
-    let saved = clipboard();
+    let _clipboard = SavedClipboard::save();
     let mut launcher = Launcher::start();
     launcher.install(
         "copy.lua",
@@ -310,9 +310,7 @@ fn arrow_selection_and_enter_copy_the_selected_result() {
     while clipboard() != "second copied" && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(100));
     }
-    let copied = clipboard();
-    set_clipboard(&saved);
-    assert_eq!(copied, "second copied");
+    assert_eq!(clipboard(), "second copied");
 }
 
 #[test]

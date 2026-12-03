@@ -2,20 +2,6 @@
 // The launcher window, drawn with the app's sizes and colours, once per example search.
 // Radio inputs switch between the searches, so the demo needs no script.
 const tile = "bg-app-line text-app-muted";
-const files = (text: string) => ({
-  glyph: "⌕",
-  tone: tile,
-  title: `Search Files for "${text}"`,
-  subtitle: "Use with Search Files",
-  source: "fallbacks",
-});
-const define = (text: string) => ({
-  glyph: "Aa",
-  tone: tile,
-  title: `Define "${text}"`,
-  subtitle: "Use with Define Word",
-  source: "fallbacks",
-});
 const app = (name: string, tone: string) => ({
   glyph: name[0],
   tone,
@@ -24,10 +10,10 @@ const app = (name: string, tone: string) => ({
   source: "apps",
 });
 const searches = [
-  { text: "cal", rows: [app("Calendar", "bg-red-500 text-white"), app("Calculator", "bg-orange-500 text-white"), files("cal"), define("cal")] },
-  { text: "12% of 80", rows: [{ glyph: "=", tone: tile, title: "9.6", subtitle: "12% of 80", source: "calculator" }, files("12% of 80")] },
-  { text: "blue", rows: [{ glyph: "⚙", tone: tile, title: "Bluetooth", subtitle: "System Settings", source: "settings" }, files("blue"), define("blue")] },
-  { text: "left half", rows: [{ glyph: "◧", tone: tile, title: "Left Half", subtitle: "Window", source: "windows" }, files("left half")] },
+  { text: "cal", rows: [app("Calendar", "bg-red-500 text-white"), app("Calculator", "bg-orange-500 text-white")] },
+  { text: "12% of 80", rows: [{ glyph: "=", tone: tile, title: "9.6", subtitle: "12% of 80", source: "calculator" }] },
+  { text: "blue", rows: [{ glyph: "⚙", tone: tile, title: "Bluetooth", subtitle: "System Settings", source: "settings" }] },
+  { text: "lock", rows: [{ glyph: "◉", tone: tile, title: "Lock Screen", subtitle: "System Action", source: "system" }] },
   { text: "emoji rocket", rows: [{ glyph: "🚀", tone: "", title: "🚀 rocket", subtitle: "travel & places transport-air", source: "emoji" }] },
 ];
 ---

@@ -14,13 +14,19 @@ local HALF_LIFE_MS = 10 * 24 * 60 * 60 * 1000
 -- milliseconds since 1970.
 local learned = {}
 for _, name in ipairs({ "usage", "picks" }) do
-  local ok, saved = pcall(onesearch.json.decode, onesearch.fs.read(onesearch.dir .. "/" .. name .. ".json") or "")
+  local file = io.open(onesearch.dir .. "/" .. name .. ".json")
+  local ok, saved = pcall(onesearch.json.decode, file and file:read("a") or "")
+  if file then
+    file:close()
+  end
   learned[name] = ok and type(saved) == "table" and saved or {}
 end
 
 local function save(name)
   local opens = learned[name]
-  onesearch.fs.write(onesearch.dir .. "/" .. name .. ".json", next(opens) and onesearch.json.encode(opens) or "{}")
+  local file = assert(io.open(onesearch.dir .. "/" .. name .. ".json", "w"))
+  file:write(next(opens) and onesearch.json.encode(opens) or "{}")
+  file:close()
 end
 
 local function now_ms()

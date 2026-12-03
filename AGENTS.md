@@ -21,7 +21,7 @@ Tests are integration tests against the real app, driven through the harness in 
 
 ## Website
 
-The landing page is an Astro project in `website/`, styled with Tailwind and built from `.astro` components only, with no UI framework and no client script. Run pnpm from `website/`: `pnpm dev` serves it and `pnpm build` must pass. Its text describes what the app does today, so change it with the feature it describes. A push to main deploys it to https://www.1search.app through the Vercel project `1search` (root directory `website/`), and to GitHub Pages through `.github/workflows/website.yml`.
+The landing page is an Astro project in `website/`, styled with Tailwind and built from `.astro` components only, with no UI framework and no client script. Run pnpm from `website/`: `pnpm dev` serves it and `pnpm build` must pass. Its text describes what the app does today, so change it with the feature it describes. The Vercel project `1search` (root directory `website/`) deploys main to https://www.1search.app and builds a preview for each pull request.
 
 ## Pull requests
 

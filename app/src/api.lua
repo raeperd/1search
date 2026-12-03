@@ -12,33 +12,6 @@ local function expand(path)
   return path:sub(1, 2) == "~/" and home .. path:sub(2) or path
 end
 
-function api.fs.read(path)
-  local file, message, code = io.open(expand(path), "rb")
-  if not file then
-    -- 2 is ENOENT: a missing file reads as nil, and any other failure is an error.
-    if code == 2 then
-      return nil
-    end
-    error(message, 0)
-  end
-  local text = assert(file:read("a"))
-  file:close()
-  return text
-end
-
-for write, mode in pairs({ write = "wb", append = "ab" }) do
-  api.fs[write] = function(path, text)
-    path = expand(path)
-    local file = io.open(path, mode)
-    if not file then
-      api.exec("/bin/mkdir", { "-p", path:match("^(.*)/") })
-      file = assert(io.open(path, mode))
-    end
-    assert(file:write(text))
-    file:close()
-  end
-end
-
 local list = api.fs.list
 function api.fs.list(dir, order)
   return list(expand(dir), order)
@@ -47,8 +20,17 @@ end
 -- A file that cannot be read or parsed is an error, so `set` never writes over it.
 local store = api.dir .. "/data/" .. name:gsub("%.lua$", "") .. ".json"
 local function stored()
-  local text = api.fs.read(store)
-  return text and api.json.decode(text) or {}
+  local file, message, code = io.open(store)
+  if not file then
+    -- 2 is ENOENT: no file yet is an empty store.
+    if code == 2 then
+      return {}
+    end
+    error(message, 0)
+  end
+  local text = assert(file:read("a"))
+  file:close()
+  return api.json.decode(text)
 end
 api.store = {
   get = function(key)
@@ -57,7 +39,13 @@ api.store = {
   set = function(key, value)
     local values = stored()
     values[key] = value
-    api.fs.write(store, api.json.encode(values))
+    local file = io.open(store, "w")
+    if not file then
+      api.exec("/bin/mkdir", { "-p", api.dir .. "/data" })
+      file = assert(io.open(store, "w"))
+    end
+    assert(file:write(api.json.encode(values)))
+    file:close()
   end,
 }
 

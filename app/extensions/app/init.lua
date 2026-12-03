@@ -11,11 +11,11 @@ end
 
 local commands = {
   { title = "Open Config File", run = function()
-    if not onesearch.fs.read(config_file) then
-      local file = assert(io.open(config_file, "w"))
+    local file = assert(io.open(config_file, "a"))
+    if file:seek("end") == 0 then
       file:write("{}\n")
-      file:close()
     end
+    file:close()
     onesearch.open(config_file, "editor")
   end },
   { title = "Open Extensions Folder", run = function() onesearch.open(dir .. "/extensions") end },

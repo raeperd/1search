@@ -54,22 +54,20 @@ fn bundled_extension_loads_and_a_user_one_replaces_it() {
 }
 
 #[test]
-fn fs_reads_files_and_lists_folders() {
+fn fs_lists_folders() {
     let mut launcher = Launcher::start();
     std::fs::create_dir_all(launcher.home.join("files")).unwrap();
-    std::fs::write(launcher.home.join("files/a.txt"), "alpha").unwrap();
+    std::fs::write(launcher.home.join("files/a.txt"), "").unwrap();
     std::fs::write(launcher.home.join("files/b.txt"), "").unwrap();
     launcher.install(
         "files.lua",
         r#"return { search = function(q)
             local dir = onesearch.dir .. "/files"
-            local missing = onesearch.fs.read(dir .. "/none") == nil and #onesearch.fs.list(dir .. "/none") == 0
-            local text = onesearch.fs.read(dir .. "/a.txt")
-            return { { title = text .. " " .. table.concat(onesearch.fs.list(dir), ",") .. " " .. tostring(missing) } }
+            return { { title = table.concat(onesearch.fs.list(dir), ",") .. " " .. #onesearch.fs.list(dir .. "/none") } }
         end }"#,
     );
     launcher.type_text("x");
-    launcher.listed("alpha a.txt,b.txt true");
+    launcher.listed("a.txt,b.txt 0");
 }
 
 #[test]
@@ -108,7 +106,9 @@ fn json_encodes_tables_with_sorted_keys() {
             local value = onesearch.json.decode([[{"zeta": [1, 2.5, "a \"b\"\n"], "alpha": {"on": true, "none": null}}]])
             value.empty = {}
             value.added = { { name = q } }
-            onesearch.fs.write(onesearch.dir .. "/encoded.json", onesearch.json.encode(value) .. "\n")
+            local file = io.open(onesearch.dir .. "/encoded.json", "w")
+            file:write(onesearch.json.encode(value), "\n")
+            file:close()
             return { { title = "encoded " .. tostring(pcall(onesearch.json.encode, { print }))
                 .. " " .. tostring(pcall(onesearch.json.encode, { [10] = "ten" })) } }
         end }"#,
@@ -208,23 +208,6 @@ fn confirm_answers_from_the_environment() {
         launcher.type_text("x");
         launcher.listed(expected);
     }
-}
-
-#[test]
-fn fs_writes_and_appends() {
-    let mut launcher = Launcher::start();
-    launcher.install(
-        "notes.lua",
-        r#"return { search = function(q)
-            local path = onesearch.dir .. "/notes/today.txt"
-            onesearch.fs.write(path, "first ")
-            onesearch.fs.append(path, q)
-            return { { title = onesearch.fs.read(path) } }
-        end }"#,
-    );
-    launcher.type_text("second");
-    launcher.listed("first second");
-    assert_eq!(std::fs::read_to_string(launcher.home.join("notes/today.txt")).unwrap(), "first second");
 }
 
 #[test]

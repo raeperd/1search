@@ -66,7 +66,13 @@ return {
         if notations then
           local svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
             .. '<rect width="16" height="16" rx="3" fill="%s"/></svg>'
-          onesearch.fs.write(icon, svg:format(notations.hex))
+          local file = io.open(icon, "w")
+          if not file then
+            onesearch.exec("/bin/mkdir", { "-p", swatches })
+            file = assert(io.open(icon, "w"))
+          end
+          file:write(svg:format(notations.hex))
+          file:close()
         end
         rows[#rows + 1] = {
           title = title,

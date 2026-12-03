@@ -14,15 +14,18 @@ local file = onesearch.dir .. "/clipboard.json"
 -- line, or the image's PNG file, and names the entry. A pinned entry is listed first, never moved
 -- by a new copy and never dropped by the limit.
 local function history()
-  local saved = onesearch.fs.read(file)
-  local entries = saved and onesearch.json.decode(saved) or {}
+  local saved = io.open(file)
+  local entries = saved and onesearch.json.decode(saved:read("a")) or {}
+  if saved then
+    saved:close()
+  end
   for _, entry in ipairs(entries) do
     entry.kind = entry.kind or "text"
   end
   return entries
 end
 
--- Saves what `change` returns for the history. A file that cannot be read is an error, so a
+-- Saves what `change` returns for the history. A file that cannot be parsed is an error, so a
 -- change never writes over it.
 local function update(change)
   local before = history()
@@ -35,7 +38,9 @@ local function update(change)
       os.remove(entry.text)
     end
   end
-  onesearch.fs.write(file, onesearch.json.encode(after))
+  local saved = assert(io.open(file, "w"))
+  saved:write(onesearch.json.encode(after))
+  saved:close()
 end
 
 local function record(copy)

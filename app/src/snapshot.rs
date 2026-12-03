@@ -12,7 +12,7 @@ pub struct Snapshot {
     pub status: String,
     /// Counts status changes, so a test can tell a repeated status from a new one.
     pub status_events: u64,
-    /// Counts the runs that ended, failed or not: a row's `run` callback or an app row's action.
+    /// Counts the runs that ended, failed or not: the callback of a row's action.
     pub runs_finished: u64,
     /// The text of the search field, with the text an input method is still composing.
     pub query: String,

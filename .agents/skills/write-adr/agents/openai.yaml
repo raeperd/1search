@@ -1,0 +1,4 @@
+interface:
+  display_name: "ADR"
+  short_description: "Record one decision in docs/adr"
+  default_prompt: "Use $write-adr to record this decision in docs/adr."

@@ -1,5 +1,6 @@
 // The bundled System Actions extension. Run with scripts/test-e2e.sh system.
 // Runs only harmless actions on this Mac: setting the volume, and declining a confirmed one.
+// Show Screen Saver runs too, since the harness opens nothing.
 
 mod support;
 
@@ -41,6 +42,16 @@ fn set_volume_changes_the_output_volume() {
     assert_eq!(launcher.results(&query).titles(), [format!("Set Volume to {target}%")]);
     launcher.send("enter");
     wait_until(&format!("the volume to reach {target}"), || output_volume() == target);
+}
+
+#[test]
+fn show_screen_saver_opens_the_screen_saver_app() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("system");
+    launcher.type_text("screen saver");
+    assert_eq!(launcher.results("screen saver").titles(), ["Show Screen Saver"]);
+    launcher.send("enter");
+    assert_eq!(launcher.opened(), ["/System/Library/CoreServices/ScreenSaverEngine.app"]);
 }
 
 #[test]

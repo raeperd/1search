@@ -1,0 +1,57 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 publishes dist/1search.dmg as that GitHub release.
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    # Until the Developer ID secrets exist, the release is signed ad hoc and Gatekeeper blocks its first launch.
+    env:
+      DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+    steps:
+      - uses: actions/checkout@v7
+      # The runner service starts without the shell profile, so cargo and gh are not on its PATH.
+      - run: |
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_DIR=$RUNNER_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check the tag matches app/Cargo.toml
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"$/\1/p' app/Cargo.toml | head -n 1)"
+      # A keychain of its own, so the runner Mac's login keychain is left alone.
+      - name: Import the Developer ID certificate
+        if: env.DEVELOPER_ID_P12 != ''
+        env:
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "" "$keychain"
+          security unlock-keychain -p "" "$keychain"
+          echo "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$keychain" >/dev/null
+          # codesign builds the certificate chain from the search list; delete-keychain takes it off again.
+          security list-keychains -d user | xargs security list-keychains -d user -s "$keychain"
+          echo "SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - run: scripts/package.sh
+      - name: Notarize
+        if: env.DEVELOPER_ID_P12 != ''
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit dist/1search.dmg --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
+          xcrun stapler staple dist/1search.dmg
+      - run: gh release create "$GITHUB_REF_NAME" dist/1search.dmg --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Delete the signing keychain
+        if: always() && env.SIGN_KEYCHAIN != ''
+        run: security delete-keychain "$SIGN_KEYCHAIN"

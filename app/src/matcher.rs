@@ -1,5 +1,7 @@
 //! Scores typed text against a name, for applications and `onesearch.match`.
 
+use unicode_normalization::UnicodeNormalization;
+
 /// The tier of the best match of `query` in `name`, or at the start of a word of one of the extra `phrases`,
 /// ignoring case.
 pub fn score(query: &str, name: &str, phrases: &[String]) -> Option<u8> {
@@ -8,6 +10,8 @@ pub fn score(query: &str, name: &str, phrases: &[String]) -> Option<u8> {
         'ㅎ',
     ];
     let needle = query.to_lowercase();
+    // macOS stores Hangul file names decomposed (NFD); the search text is composed.
+    let name: String = name.nfc().collect();
     // A Hangul name is also matched by its initial consonants, as typed on their own (`카카오톡` → `ㅋㅋㅇㅌ`).
     let consonants: String = name
         .chars()
@@ -16,7 +20,7 @@ pub fn score(query: &str, name: &str, phrases: &[String]) -> Option<u8> {
             _ => letter,
         })
         .collect();
-    std::iter::once(name)
+    std::iter::once(name.as_str())
         .chain((consonants != name).then_some(consonants.as_str()))
         .filter_map(|spelling| {
             let lower = spelling.to_lowercase();

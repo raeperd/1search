@@ -12,10 +12,12 @@ local function expand(path)
   return path:sub(1, 2) == "~/" and home .. path:sub(2) or path
 end
 
-local list = api.fs.list
-function api.fs.list(dir, order)
-  return list(expand(dir), order)
+local function expanding(native)
+  return function(path, ...)
+    return native(expand(path), ...)
+  end
 end
+api.fs.list, api.fs.stat, api.plist.read = expanding(api.fs.list), expanding(api.fs.stat), expanding(api.plist.read)
 
 -- A file that cannot be read or parsed is an error, so `set` never writes over it.
 local store = api.dir .. "/data/" .. name:gsub("%.lua$", "") .. ".json"

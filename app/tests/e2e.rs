@@ -48,14 +48,6 @@ fn a_hotkey_the_config_does_not_have_fails_the_test_at_the_next_snapshot() {
 }
 
 #[test]
-#[should_panic(expected = "bad control argument: menubar setings")]
-fn a_menu_bar_item_that_does_not_exist_fails_the_test_at_the_next_snapshot() {
-    let mut launcher = Launcher::start();
-    launcher.send("menubar setings");
-    launcher.snapshot();
-}
-
-#[test]
 #[should_panic(expected = "bad control argument: key dwon")]
 fn a_key_that_is_not_named_fails_the_test_at_the_next_snapshot() {
     let mut launcher = Launcher::start();
@@ -68,14 +60,6 @@ fn a_key_that_is_not_named_fails_the_test_at_the_next_snapshot() {
 fn a_key_with_an_unknown_modifier_fails_the_test_at_the_next_snapshot() {
     let mut launcher = Launcher::start();
     launcher.send("key ctl+n");
-    launcher.snapshot();
-}
-
-#[test]
-#[should_panic(expected = "bad control argument: note-key escpe")]
-fn a_note_key_that_is_not_named_fails_the_test_at_the_next_snapshot() {
-    let mut launcher = Launcher::start();
-    launcher.send("note-key escpe");
     launcher.snapshot();
 }
 

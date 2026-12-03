@@ -52,8 +52,6 @@ pub struct Row {
     pub score: f64,
     /// From a `fallback` extension: listed below every other row, whatever its score.
     pub fallback: bool,
-    /// The heading the row is listed under. Only an empty or keyword search keeps it; a typed search is one flat list.
-    pub section: Option<String>,
 }
 
 pub enum Icon {
@@ -181,10 +179,8 @@ impl Engine {
                 }
             }
             drop(rows);
-            let flat = keyword.is_none() && !text.is_empty();
             for row in results {
-                let section = row.section.filter(|_| !flat);
-                _ = engine.events.send_blocking(Event::Row(seq, Row { section, ..row }));
+                _ = engine.events.send_blocking(Event::Row(seq, row));
             }
             _ = engine.events.send_blocking(Event::SearchDone(seq));
         });
@@ -556,24 +552,6 @@ fn install_api(
             opener::open(&target, How::Default).map_err(mlua::Error::runtime)
         })?,
     )?;
-    let notes = lua.create_table()?;
-    notes.set(
-        "open",
-        lua.create_function(|_, name: String| {
-            if let Some(events) = crate::native_api::EVENTS.get() {
-                _ = events.send_blocking(Event::Link(format!("onesearch://note/{}", percent_encode(&name))));
-            }
-            Ok(())
-        })?,
-    )?;
-    notes.set("list", lua.create_function(|_, ()| Ok(crate::notes::list()))?)?;
-    notes.set(
-        "path",
-        lua.create_function(|_, name: String| {
-            Ok(crate::notes::name(&name).map(|name| crate::notes::path(&name).to_string_lossy().into_owned()))
-        })?,
-    )?;
-    api.set("notes", notes)?;
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
     let fs = lua.create_table()?;
     let expand = {
@@ -797,7 +775,6 @@ fn parse_items(
                     .map(|path| Icon::File(path.to_string_lossy().into_owned())),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
                 fallback,
-                section: item.get("section")?,
             })
         })
         .collect()

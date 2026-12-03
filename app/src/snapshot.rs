@@ -29,11 +29,9 @@ pub struct Snapshot {
     pub actions_hint: bool,
     /// The window and text scale from the config's `size`, as of the last show.
     pub scale: f32,
-    /// Whether the menu bar item exists.
-    pub menu_bar: bool,
     /// Whether the list shows; false while a compact launcher is just its search field.
     pub expanded: bool,
-    /// Where each heading (`heading-<section>`) and row (`row-<index>`) was last laid out: x, y, width, height.
+    /// Where each row (`row-<index>`) was last laid out: x, y, width, height.
     pub layout: HashMap<String, [f32; 4]>,
     /// The launcher's top-left in global points, as it last opened.
     pub position: Option<[f32; 2]>,
@@ -51,16 +49,6 @@ pub struct Snapshot {
     pub hotkeys: Vec<String>,
     /// The config file as the app last loaded it; empty when it is missing or does not parse.
     pub config: serde_json::Map<String, serde_json::Value>,
-    /// The notes window; none while it is closed.
-    pub notes_window: Option<NotesWindow>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct NotesWindow {
-    /// The open note's name; empty for a new note that has no name yet.
-    pub note: String,
-    /// The switcher's rows as last drawn; none while the switcher is closed.
-    pub switcher: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -74,8 +62,6 @@ pub struct Row {
     pub actions: Vec<String>,
     /// What the list is sorted by, highest first.
     pub score: f64,
-    /// The heading the row is listed under, on an empty or keyword search.
-    pub section: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]

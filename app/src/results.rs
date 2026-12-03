@@ -103,34 +103,13 @@ impl Results {
     pub fn actions(&self) -> Option<&[RowAction]> {
         self.rows.get(self.selected).map(|row| row.actions.as_slice()).filter(|actions| !actions.is_empty())
     }
-
-    /// The list as drawn: the rows, with a heading above the first row of each section. Headings are not selectable.
-    pub fn entries(&self) -> Vec<Entry<'_>> {
-        let mut entries = Vec::new();
-        for (index, row) in self.rows.iter().enumerate() {
-            if let Some(section) =
-                row.section.as_deref().filter(|s| index == 0 || self.rows[index - 1].section.as_deref() != Some(s))
-            {
-                entries.push(Entry::Heading(section));
-            }
-            entries.push(Entry::Row(index));
-        }
-        entries
-    }
 }
 
-/// Inserts a row where the launcher lists it and returns its index. Rows without a section come
-/// first, then each section in the order it first appears; within either, after every row that
-/// ranks as high, so equal scores keep their arrival order.
+/// Inserts a row where the launcher lists it and returns its index: after every row that ranks
+/// as high, so equal scores keep their arrival order.
 fn insert(rows: &mut Vec<Row>, row: Row) -> usize {
     let rank = |r: &Row| (!r.fallback, r.score);
-    let same = |r: &Row| r.section == row.section;
-    let start = match row.section {
-        Some(_) => rows.iter().position(same).unwrap_or(rows.len()),
-        None => 0,
-    };
-    let end = start + rows[start..].iter().take_while(|r| same(r)).count();
-    let index = start + rows[start..end].partition_point(|r| rank(r) >= rank(&row));
+    let index = rows.partition_point(|r| rank(r) >= rank(&row));
     rows.insert(index, row);
     index
 }
@@ -149,9 +128,4 @@ pub enum Change {
     Nothing,
     /// The event is not one of the latest search's: here it is back.
     Other(Event),
-}
-
-pub enum Entry<'a> {
-    Heading(&'a str),
-    Row(usize),
 }

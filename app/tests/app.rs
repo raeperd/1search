@@ -1,5 +1,5 @@
 // The bundled `app` extension: 1search's own commands. Run with scripts/test-e2e.sh app.
-// Only the backup commands run here; the others would open Finder, an editor or a browser.
+// Only the backup, settings and quit commands run here; the others would open Finder, an editor or a browser.
 
 mod support;
 
@@ -77,6 +77,17 @@ fn settings_opens_the_settings_window() {
     assert_eq!(launcher.results("1search settings").titles(), ["1search Settings"]);
     launcher.send("enter");
     launcher.wait_for("the settings window", |s| s.settings_open);
+}
+
+#[test]
+fn quit_1search_quits_the_app() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("app");
+    launcher.send("toggle");
+    launcher.type_text("quit 1search");
+    launcher.listed("Quit 1search");
+    launcher.send("enter");
+    launcher.wait_for_exit();
 }
 
 /// A launcher whose confirm dialogs answer `answer`, with backups going to a fresh folder.

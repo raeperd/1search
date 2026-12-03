@@ -65,32 +65,13 @@ fn a_keyword_lists_only_its_extension_rows() {
         assert!(Instant::now() < deadline, "the copy was not recorded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    for (query, source) in [("emoji rocket", "emoji"), ("clip", "clipboard"), ("define apple", "dictionary")] {
+    for (query, source) in [("emoji rocket", "emoji"), ("clip", "clipboard")] {
         launcher.type_text(query);
         let snapshot = launcher.results(query);
         assert!(!snapshot.rows.is_empty(), "{query}: no rows");
         assert!(snapshot.rows.iter().all(|row| row.source == source), "{query}: {snapshot:?}");
     }
     set_clipboard(&saved);
-}
-
-#[test]
-fn a_shell_command_runs_only_the_commands_extension() {
-    let mut launcher = Launcher::start_with_every_bundled();
-    launcher.type_text("> echo hi");
-    let snapshot = launcher.results("> echo hi");
-    assert_eq!(snapshot.titles(), ["Run \"echo hi\""], "{snapshot:?}");
-    assert_eq!(snapshot.status, "Ready");
-}
-
-#[test]
-fn menu_commands_need_their_keyword() {
-    let mut launcher = Launcher::start_with_every_bundled();
-    for query in ["window", "left", "copy"] {
-        launcher.type_text(query);
-        let snapshot = launcher.results(query);
-        assert!(snapshot.rows.iter().all(|row| row.source != "menu"), "{query}: {snapshot:?}");
-    }
 }
 
 #[test]
@@ -133,7 +114,7 @@ fn an_ordinary_search_finishes_within_a_second() {
 #[test]
 fn extension_rows_draw_their_extension_icon() {
     let mut launcher = Launcher::start_with_every_bundled();
-    for query in ["2+2", "github.com", "blue", "lock", "emoji rocket", "define apple", "> echo hi"] {
+    for query in ["2+2", "github.com", "blue", "lock", "emoji rocket"] {
         launcher.type_text(query);
         let snapshot = launcher.results(query);
         assert!(snapshot.rows.iter().any(|row| row.source != "apps"), "{query}: {snapshot:?}");
@@ -159,35 +140,5 @@ fn a_run_hotkey_performs_a_bundled_command_without_showing_the_launcher() {
             break;
         }
         assert!(Instant::now() < deadline, "the settings window never opened");
-    }
-}
-
-#[test]
-fn rows_from_the_newer_features_are_listed() {
-    let mut launcher = Launcher::start_with_every_bundled_and_config(Some(
-        r#"{ "window_sizes": [{ "name": "Reading", "width": "60%", "height": "900", "position": "center" }] }"#,
-    ));
-    std::fs::write(
-        launcher.home.join("quicklinks.json"),
-        r#"{ "quicklinks": [{ "name": "Docs", "link": "https://example.org/docs" }] }"#,
-    )
-    .unwrap();
-    std::fs::create_dir_all(launcher.home.join("notes")).unwrap();
-    std::fs::write(launcher.home.join("notes/groceries.md"), "# Groceries\n- eggs\n").unwrap();
-    for (query, source, title) in [
-        ("ql", "quicklinks", "Docs"),
-        ("note", "notes", "groceries"),
-        ("show notes", "notes", "Show Notes"),
-        ("import raycast", "commands", "Import Raycast Scripts"),
-        ("reading", "windows", "Reading"),
-    ] {
-        launcher.type_text(query);
-        let snapshot = launcher.results(query);
-        assert!(snapshot.rows.iter().any(|row| row.source == source && row.title == title), "{query}: {snapshot:?}");
-    }
-    for (query, source) in [("ql", "quicklinks"), ("note", "notes")] {
-        launcher.type_text(query);
-        let snapshot = launcher.results(query);
-        assert!(snapshot.rows.iter().all(|row| row.source == source), "{query}: {snapshot:?}");
     }
 }

@@ -8,7 +8,7 @@ import "../styles/global.css";
 
 const repo = "https://github.com/raeperd/1search";
 const description =
-  "A minimal launcher for macOS. One Rust process of about 2,700 lines, and most features are Lua files you can read and change.";
+  "A minimal launcher for macOS. One Rust process of about 2,300 lines, and most features are Lua files you can read and change.";
 const extension = `-- ~/.1search/extensions/say.lua
 return {
   keyword = "say",  -- optional: \`say hello\` runs only this extension
@@ -60,7 +60,7 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
             Bring your own features.
           </h1>
           <p class="max-w-[44ch] text-lg text-soft">
-            1search is a minimal launcher for macOS. It is one Rust process of about 2,700 lines, and most
+            1search is a minimal launcher for macOS. It is one Rust process of about 2,300 lines, and most
             features are Lua files you can read and change.
           </p>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -114,7 +114,7 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
 
       <Section id="left-out" title="What we left out.">
         <Fragment slot="lead">
-          <p>1search used to ship window management, snippets, notes and quicklinks. They came out, and the Rust core is about 2,700 lines.</p>
+          <p>1search used to ship window management, snippets, notes and quicklinks. They came out, and the Rust core is about 2,300 lines.</p>
           <p>Write back the ones you miss, the way you want them.</p>
         </Fragment>
         <Pairs
@@ -131,7 +131,7 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
       </Section>
 
       <Section id="files" title="Settings are one JSON file.">
-        <p slot="lead">~/.1search/config.json holds every setting. Changes apply when you save, and the settings window writes the same file.</p>
+        <p slot="lead">~/.1search/config.json holds every setting. Changes apply when you save. Type theme, size, window, drag or login in the launcher to set those: the rows write the same file.</p>
         <Pairs
           title="~/.1search"
           pairs={[
@@ -147,7 +147,7 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
             ["↵", "Does the selected row's action."],
             ["⌘K", "Opens the row's action menu."],
             ["⌘1 to ⌘9", "Pick a row from an empty search."],
-            ["⌘,", "Opens the settings window."],
+            ["⌘,", "Opens config.json in your editor."],
           ]}
         />
       </Section>

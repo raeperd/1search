@@ -69,18 +69,6 @@ api.url = {
   end,
 }
 
-api.http = {
-  -- The body and the status. `exec` ends a request that outlasts the call it is made in.
-  get = function(url)
-    local out, status, err = api.exec("/usr/bin/curl", { "-q", "-sSL", "--compressed", "-w", "\n%{http_code}", url })
-    if status ~= 0 then
-      error(err, 0)
-    end
-    local body, code = out:match("^(.*)\n(%d+)$")
-    return body, tonumber(code)
-  end,
-}
-
 function api.clipboard.read()
   return (api.exec("/usr/bin/pbpaste"))
 end

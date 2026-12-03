@@ -422,7 +422,30 @@ fn install_api(
     package.set("path", format!("{0}/?.lua;{0}/?/init.lua;{path}", dir.display()))?;
 
     let api = lua.create_table()?;
+    let http = lua.create_table()?;
+    let http_call = call.clone();
     let exec_call = call.clone();
+    let http_cancelled = is_cancelled.clone();
+    http.set(
+        "get",
+        lua.create_function(move |_, url: String| {
+            let remaining =
+                http_call.get().map_or(TIMEOUT, |call| call.deadline.saturating_duration_since(Instant::now()));
+            let agent: ureq::Agent = ureq::Agent::config_builder()
+                .timeout_global(Some(remaining))
+                .http_status_as_error(false)
+                .build()
+                .into();
+            let response = agent.get(&url).call().map_err(mlua::Error::external)?;
+            let status = response.status().as_u16();
+            let body = response.into_body().read_to_string().map_err(mlua::Error::external)?;
+            if http_call.get().is_some_and(|call| http_cancelled(&call)) {
+                return Err(mlua::Error::runtime("cancelled"));
+            }
+            Ok((body, status))
+        })?,
+    )?;
+    api.set("http", http)?;
 
     let json = lua.create_table()?;
     json.set(

@@ -19,12 +19,7 @@ fn launcher_with_calculator() -> Launcher {
 }
 
 fn calculator_rows(snapshot: &Snapshot) -> Vec<(&str, &str)> {
-    snapshot
-        .rows
-        .iter()
-        .filter(|row| row.source == "calculator")
-        .map(|row| (row.title.as_str(), row.subtitle.as_str()))
-        .collect()
+    snapshot.rows_from("calculator").into_iter().map(|row| (row.title.as_str(), row.subtitle.as_str())).collect()
 }
 
 #[test]

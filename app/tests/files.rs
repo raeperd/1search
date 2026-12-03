@@ -41,9 +41,8 @@ fn files(config: &str, query: &str) -> Vec<(String, String)> {
     launcher.type_text(query);
     launcher
         .results(query)
-        .rows
+        .rows_from("files")
         .into_iter()
-        .filter(|row| row.source == "files")
-        .map(|row| (row.title, row.subtitle))
+        .map(|row| (row.title.clone(), row.subtitle.clone()))
         .collect()
 }

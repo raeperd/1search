@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* The page is monochrome and follows the system theme. Colour lives only inside the launcher,
+   whose app-* tokens are the app's own palette (Palette::new in app/src/main.rs). */
+@theme {
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+  --font-system: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+
+  --color-page: light-dark(#f4f4f5, #101012);
+  --color-ink: light-dark(#18181b, #f3f4f6);
+  --color-soft: light-dark(#52525b, #a1a1aa);
+  --color-rule: light-dark(#d4d4d8, #2a2a2e);
+  --color-app: light-dark(#fafafa, #1c1c1f);
+  --color-app-border: light-dark(#d4d4d8, #3f3f46);
+  --color-app-line: light-dark(#e4e4e7, #2a2a2e);
+  --color-app-muted: light-dark(#6b7280, #9ca3af);
+  --color-app-accent: light-dark(#2563eb, #60a5fa);
+  --color-app-selected: light-dark(#dbeafe, #2f3a4f);
+
+  --animate-caret: caret 1.1s steps(1) infinite;
+  @keyframes caret {
+    50% {
+      opacity: 0;
+    }
+  }
+}
+
+:root {
+  color-scheme: light dark;
+}

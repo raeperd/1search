@@ -1,0 +1,62 @@
+---
+import icon from "../assets/icon.svg?url";
+import Launcher from "../components/Launcher.astro";
+import "../styles/global.css";
+
+const repo = "https://github.com/raeperd/1search";
+const description =
+  "An open-source launcher for macOS. Press a shortcut, type, and one list shows apps, calculations, settings panes, windows, files and whatever your extensions return.";
+---
+
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>1search, an open-source launcher for macOS</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content="1search" />
+    <meta property="og:description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={icon} />
+  </head>
+  <body class="bg-page font-sans text-ink antialiased">
+    <header class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-5 text-sm">
+      <a href="#top" class="mr-auto flex items-center gap-2 font-display text-lg font-semibold">
+        <img src={icon} alt="" class="size-7" />1search
+      </a>
+      <a href={repo} class="text-soft hover:text-ink">GitHub</a>
+    </header>
+
+    <main id="top">
+      <div class="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-12 px-5 pt-12 pb-20 lg:grid-cols-[5fr_7fr] lg:pt-20 lg:pb-28">
+        <div class="flex flex-col items-start gap-6">
+          <p class="font-mono text-xs text-soft">Open source · macOS on Apple silicon · early build</p>
+          <h1 class="font-display text-5xl/[1.02] font-bold tracking-tight text-balance sm:text-6xl/[1.02]">
+            One list for everything on your Mac.
+          </h1>
+          <p class="max-w-[44ch] text-lg text-soft">
+            Press a shortcut and type. Apps, calculations, settings panes, windows, files and whatever your
+            extensions return share one list. Enter runs the top row.
+          </p>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <a href={`${repo}#building-and-running`} class="rounded-full bg-ink px-5 py-2.5 font-medium text-page hover:opacity-85">
+              Build from source
+            </a>
+            <a href={repo} class="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink">
+              View on GitHub
+            </a>
+          </div>
+        </div>
+        <Launcher />
+      </div>
+    </main>
+
+    <footer class="border-t border-rule">
+      <div class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-5 py-8 text-sm text-soft">
+        <p class="mr-auto">1search is built with Rust, Rune and Lua 5.4.</p>
+        <a href={repo} class="hover:text-ink">GitHub</a>
+        <a href={`${repo}/issues`} class="hover:text-ink">Issues</a>
+      </div>
+    </footer>
+  </body>
+</html>

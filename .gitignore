@@ -3,3 +3,5 @@ dist/
 .*.bun-build
 target/
 .astro/
+.vercel
+.env*

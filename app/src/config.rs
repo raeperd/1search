@@ -1,4 +1,4 @@
-// The settings file: config.json in the data folder, or the file NATIVECAST_CONFIG_FILE names.
+// The settings file: config.json in the data folder.
 // Loaded once into a shared value and loaded again whenever the file changes. Any module
 // reads it with `config::current()`; to add a setting, add a field to `Config` with its
 // default in `Default` and read it there. A missing file, a missing field or a file
@@ -212,12 +212,11 @@ fn load() -> Loaded {
 }
 
 pub fn path() -> PathBuf {
-    std::env::var_os("NATIVECAST_CONFIG_FILE").map(PathBuf::from).unwrap_or_else(|| data_dir().join("config.json"))
+    data_dir().join("config.json")
 }
 
 /// The folder 1search keeps its data in, `onesearch.dir` to extensions: `~/.1search`, or the folder
-/// NATIVECAST_DATA_DIR names. Each file in it that has a variable of its own, such as
-/// NATIVECAST_CONFIG_FILE, is there unless that variable names another place.
+/// NATIVECAST_DATA_DIR names.
 pub fn data_dir() -> PathBuf {
     std::env::var_os("NATIVECAST_DATA_DIR")
         .map(PathBuf::from)

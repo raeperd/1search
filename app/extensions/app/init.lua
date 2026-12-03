@@ -2,7 +2,7 @@
 local repo = "https://github.com/raeperd/1search"
 local dir = onesearch.dir
 -- Only Open Config File needs the file itself: where the app looks for it, as `config::path()` has it.
-local config_file = os.getenv("NATIVECAST_CONFIG_FILE") or dir .. "/config.json"
+local config_file = dir .. "/config.json"
 
 -- `backup_dir` in the config, so a test can keep backups off the real Desktop.
 local function backup_dir()

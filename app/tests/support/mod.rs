@@ -119,14 +119,11 @@ impl Launcher {
 
         let mut command = Command::new(env!("CARGO_BIN_EXE_1search"));
         command
-            .env("NATIVECAST_CONFIG_FILE", home.join("config.json"))
             .env("NATIVECAST_LAUNCH_AGENTS_DIR", home.join("LaunchAgents"))
             .env("NATIVECAST_CONTROL", "1")
-            .env("NATIVECAST_EXTENSIONS_DIR", home.join("extensions"))
             .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))
             .env("NATIVECAST_DATA_DIR", &home)
             .env("NATIVECAST_APP_DIRS", home.join("apps"))
-            .env("NATIVECAST_USAGE_FILE", home.join("usage.json"))
             // Run in place of /usr/bin/open: it opens nothing and writes down what it was asked.
             .env("NATIVECAST_OPEN", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/open"))
             .stdin(Stdio::piped())

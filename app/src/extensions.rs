@@ -99,9 +99,7 @@ pub struct Engine {
 impl Engine {
     pub fn start() -> Arc<Self> {
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
-        let dir = std::env::var_os("NATIVECAST_EXTENSIONS_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| crate::config::data_dir().join("extensions"));
+        let dir = crate::config::data_dir().join("extensions");
         _ = std::fs::create_dir_all(&dir);
         let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
             .map(PathBuf::from)

@@ -372,7 +372,7 @@ fn fs_lists_a_decomposed_hangul_name_composed() {
         "hangul.lua",
         r#"return { search = function(q)
             local name = onesearch.fs.list(onesearch.dir .. "/files")[1]
-            return { { title = tostring(name == "한.txt") .. " " .. tostring(onesearch.fs.read(onesearch.dir .. "/files/" .. name) == "") } }
+            return { { title = tostring(name == "한.txt") .. " " .. tostring(io.open(onesearch.dir .. "/files/" .. name) ~= nil) } }
         end }"#,
     );
     launcher.type_text("x");

@@ -26,3 +26,5 @@ The landing page is an Astro project in `website/`, styled with Tailwind and bui
 ## Pull requests
 
 Keep a pull request under about 300 changed lines; split larger work into a stack. A pure file move may exceed that.
+
+Open a pull request, and update one after a push, with the `create-pr` skill.

@@ -1,8 +1,3 @@
----
-status: accepted
-date: 2026-12-04
----
-
 # Use Rune, not GPUI, for the launcher UI
 
 ## Context

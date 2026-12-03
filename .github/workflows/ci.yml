@@ -3,10 +3,10 @@ name: CI
 # The landing page in website/ has its own workflow.
 on:
   pull_request:
-    paths-ignore: ["website/**", ".github/workflows/website.yml"]
+    paths-ignore: ["website/**"]
   push:
     branches: [main]
-    paths-ignore: ["website/**", ".github/workflows/website.yml"]
+    paths-ignore: ["website/**"]
 
 # A newer push to a pull request cancels its older run; a started run on main always finishes.
 concurrency:

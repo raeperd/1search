@@ -7,11 +7,11 @@ date: 2026-12-04
 
 ## Context
 
-The launcher window must take keystrokes while the previous app stays active, or `onesearch.paste` sends Cmd+V to the wrong app. On macOS that needs a non-activating `NSPanel`. The UI runs on [Rune](https://github.com/anomalyco/rune), which has no release. [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) is the mature alternative.
+The launcher window must take keystrokes while the previous app stays active, or `onesearch.paste` sends Cmd+V to the wrong app. On macOS that needs a non-activating `NSPanel`. The two candidates are [Rune](https://github.com/anomalyco/rune), which has no release, and [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), which ships Zed. The UI is already written on Rune.
 
 ## Decision
 
-Keep Rune. Do not port to GPUI.
+We will use Rune for the launcher UI, not GPUI.
 
 | | Rune | GPUI |
 |---|---|---|
@@ -31,5 +31,5 @@ Keep Rune. Do not port to GPUI.
 ## Consequences
 
 - A Rune bump can break the build, and the eight `[patch.crates-io]` lines move with it.
-- Rune calls stay in `main.rs`, `settings.rs` and `placement.rs`, so a later port touches only those.
+- Only `main.rs`, `settings.rs` and `placement.rs` call Rune, so a later port touches only those.
 - Revisit if Rune's `dev` branch goes three months without a commit, or drops the launcher preset.

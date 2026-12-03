@@ -159,19 +159,18 @@ fn store_keeps_values_in_the_extension_json_file() {
 }
 
 #[test]
-fn clipboard_reads_and_writes() {
+fn clipboard_writes() {
     let mut launcher = Launcher::start();
     set_clipboard("before");
     launcher.install(
         "clip.lua",
         r#"return { search = function(q)
-            local before = onesearch.clipboard.read()
             onesearch.clipboard.write("after " .. q)
-            return { { title = before } }
+            return { { title = "wrote " .. q } }
         end }"#,
     );
     launcher.type_text("x");
-    launcher.listed("before");
+    launcher.listed("wrote x");
     assert_eq!(clipboard(), "after x");
 }
 

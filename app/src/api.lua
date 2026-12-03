@@ -69,10 +69,6 @@ api.url = {
   end,
 }
 
-function api.clipboard.read()
-  return (api.exec("/usr/bin/pbpaste"))
-end
-
 function api.confirm(message)
   -- Tests answer through the environment instead of a dialog.
   if os.getenv("NATIVECAST_CONTROL") then

@@ -1,5 +1,5 @@
 // The bundled `app` extension: 1search's own commands. Run with scripts/test-e2e.sh app.
-// Only the backup, settings and quit commands run here; the others would open Finder, an editor or a browser.
+// Check for Updates does not run here: it asks GitHub.
 
 mod support;
 
@@ -19,10 +19,41 @@ fn config_lists_open_config_file() {
 }
 
 #[test]
-fn export_backup_zips_the_data_folder() {
+fn open_config_file_creates_the_file_and_opens_it_in_the_editor() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("app");
+    let config = launcher.home.join("config.json");
+    assert!(!config.exists());
+    launcher.type_text("Open Config File");
+    launcher.listed("Open Config File");
+    launcher.send("enter");
+    assert_eq!(launcher.opened(), ["-t", config.to_str().unwrap()]);
+    assert_eq!(std::fs::read_to_string(config).unwrap(), "{}\n");
+}
+
+#[test]
+fn the_folder_commands_and_about_open_their_targets() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("app");
+    let home = launcher.home.display().to_string();
+    for (title, target) in [
+        ("Open Data Folder", home.clone()),
+        ("Open Extensions Folder", format!("{home}/extensions")),
+        ("About 1search", "https://github.com/raeperd/1search".to_string()),
+    ] {
+        launcher.type_text(title);
+        launcher.listed(title);
+        launcher.send("enter");
+        assert_eq!(launcher.opened(), [target], "{title}");
+    }
+}
+
+#[test]
+fn export_backup_zips_the_data_folder_and_reveals_the_zip() {
     let (mut launcher, backups) = start("no");
     std::fs::write(launcher.home.join("notes.txt"), "kept").unwrap();
     let zip = export(&mut launcher, &backups);
+    assert_eq!(launcher.opened(), ["-R", zip.to_str().unwrap()]);
     let listing = std::process::Command::new("/usr/bin/unzip").arg("-l").arg(&zip).output().unwrap().stdout;
     assert!(String::from_utf8(listing).unwrap().contains("notes.txt"));
 }

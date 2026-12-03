@@ -94,8 +94,13 @@ impl Launcher {
         ));
         _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("extensions")).unwrap();
-        // Bundled extensions stay out of a test unless it asks for them.
+        // Bundled extensions stay out of a test unless it asks for them, all but the applications.
         std::fs::create_dir_all(home.join("bundled")).unwrap();
+        std::os::unix::fs::symlink(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions/apps"),
+            home.join("bundled/apps"),
+        )
+        .unwrap();
         for (name, source) in bundled {
             std::fs::write(home.join("bundled").join(name), source).unwrap();
         }

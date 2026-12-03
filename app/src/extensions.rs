@@ -18,7 +18,6 @@ use notify::Watcher;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::Event;
-use crate::apps::{self, Apps};
 use crate::snapshot;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -30,8 +29,6 @@ const DEFAULT_SCORE: f64 = 50.;
 pub enum Action {
     Url(String),
     Copy(String),
-    /// Something the applications source does with the app at this path.
-    App(apps::Verb, String),
     /// The `run` callback at `index` among the rows the extension returned for search `seq`.
     Run {
         seq: u64,
@@ -88,7 +85,6 @@ enum Job {
 }
 
 pub struct Engine {
-    apps: Apps,
     dir: PathBuf,
     /// Extensions that ship with the app; a user extension with the same name replaces one.
     bundled: Option<PathBuf>,
@@ -99,19 +95,13 @@ pub struct Engine {
 
 impl Engine {
     pub fn start() -> Arc<Self> {
-        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = crate::config::data_dir().join("extensions");
         _ = std::fs::create_dir_all(&dir);
         let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
             .map(PathBuf::from)
             .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("../Resources/extensions")));
-        let engine = Arc::new(Self {
-            apps: Apps::from_env(&home),
-            dir,
-            bundled,
-            extensions: Mutex::default(),
-            current: Arc::new(AtomicU64::new(0)),
-        });
+        let engine =
+            Arc::new(Self { dir, bundled, extensions: Mutex::default(), current: Arc::new(AtomicU64::new(0)) });
         let watcher_engine = engine.clone();
         // Taken before the first loads, so a change saved while they run is applied after them.
         let disabled = crate::config::current().disabled.clone();
@@ -155,10 +145,6 @@ impl Engine {
             // The `q` an extension's `search` gets: without its keyword, and without spaces at either end.
             let text = if keyword.is_some() { rest.trim() } else { query.trim() };
             let (rows, results) = mpsc::channel();
-            // Applications answer first, so they come before extension rows of the same score.
-            if keyword.is_none() {
-                engine.apps.search(seq, text).into_iter().for_each(|row| _ = rows.send(row));
-            }
             for (_, extension) in &extensions {
                 let runs = match keyword {
                     Some(keyword) => extension.keyword.as_deref() == Some(keyword),
@@ -184,14 +170,6 @@ impl Engine {
     pub fn loaded(&self) -> Vec<snapshot::Extension> {
         let extensions = self.extensions.lock().unwrap();
         extensions.iter().map(|(name, ext)| snapshot::Extension { name: name.clone(), bundled: ext.bundled }).collect()
-    }
-
-    pub fn run_app(self: &Arc<Self>, verb: apps::Verb, path: String) {
-        let engine = self.clone();
-        thread::spawn(move || {
-            engine.apps.run(verb, &path);
-            crate::emit(Event::RunFinished);
-        });
     }
 
     pub fn run(&self, source: &str, seq: u64, index: usize) {

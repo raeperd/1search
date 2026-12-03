@@ -105,10 +105,10 @@ impl Results {
     }
 }
 
-/// Inserts a row where the launcher lists it and returns its index: after every row that ranks
-/// as high, so equal scores keep their arrival order.
+/// Inserts a row where the launcher lists it and returns its index. Equal scores list by the name
+/// of their source, whichever answered first, and one source's keep the order it gave them.
 fn insert(rows: &mut Vec<Row>, row: Row) -> usize {
-    let index = rows.partition_point(|r| r.score >= row.score);
+    let index = rows.partition_point(|r| r.score > row.score || (r.score == row.score && r.source <= row.source));
     rows.insert(index, row);
     index
 }

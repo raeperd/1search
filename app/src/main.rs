@@ -1,7 +1,6 @@
 // The UI is on Rune. The window is Rune's launcher panel: a non-activating
 // panel that is hidden and shown again, so the app in front stays the active app.
 
-mod apps;
 mod clipboard_history;
 mod config;
 mod extensions;
@@ -38,7 +37,7 @@ const ICON: f32 = 28.;
 
 pub enum Event {
     Status(String),
-    /// A row's `run` callback or an app row's action ended; a failed one sent its `Status` first.
+    /// A row's `run` callback ended; a failed one sent its `Status` first.
     RunFinished,
     /// An extension's error in the search with this seq; the next search clears it.
     SearchError(u64, String),
@@ -518,7 +517,6 @@ impl Launcher {
     fn act(&self, row: &Row, action: &Action, tx: &mut Tx) {
         match action {
             Action::Url(url) => opener::open_without_waiting(url.clone(), How::Default),
-            Action::App(verb, path) => self.engine.run_app(*verb, path.clone()),
             Action::Copy(text) => tx.copy(text.clone()),
             Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
         }

@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, RwLock, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, RwLock, mpsc};
 use std::time::Duration;
 
 use notify::Watcher;
@@ -140,10 +140,16 @@ pub fn set(field: &str, value: impl serde::Serialize) {
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }
 
-/// Calls `changed` once at start, then reloads on every change to the file and calls it
-/// again. Watches the folder, since editors often save by replacing the file.
+/// Calls `changed` now, then reloads on every change to the file and calls it again. One thread
+/// watches for every caller. It watches the folder, since editors often save by replacing the file.
 pub fn watch(changed: impl Fn() + Send + 'static) {
-    std::thread::spawn(move || {
+    let mut watchers = WATCHERS.lock().unwrap();
+    changed();
+    watchers.push(Box::new(changed));
+    if watchers.len() > 1 {
+        return;
+    }
+    std::thread::spawn(|| {
         let path = path();
         let (events, received) = mpsc::channel();
         let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -156,7 +162,6 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
             _ = std::fs::create_dir_all(dir);
             watcher.watch(dir, notify::RecursiveMode::NonRecursive).map(|()| watcher)
         });
-        changed();
         let Ok(_watcher) = watching else { return };
         let touches = |event: notify::Event| event.paths.iter().any(|changed| changed.file_name() == path.file_name());
         while let Ok(event) = received.recv() {
@@ -166,11 +171,13 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
             }
             if touched {
                 *CURRENT.write().unwrap() = load();
-                changed();
+                WATCHERS.lock().unwrap().iter().for_each(|changed| changed());
             }
         }
     });
 }
+
+static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
 
 /// Opens the file in the default text editor, first writing the defaults when it is missing.
 pub fn edit() {

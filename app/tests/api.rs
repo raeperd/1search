@@ -206,21 +206,6 @@ fn fs_writes_and_appends() {
 }
 
 #[test]
-fn fallback_rows_come_after_every_other_row() {
-    let mut launcher = Launcher::start();
-    launcher.install(
-        "aa.lua",
-        r#"return { fallback = true, search = function(q) return { { title = "search the web for " .. q } } end }"#,
-    );
-    launcher.install(
-        "zz.lua",
-        r#"return { search = function(q) onesearch.sleep(300) return { { title = "slow " .. q } } end }"#,
-    );
-    launcher.type_text("x");
-    assert_eq!(launcher.results("x").titles(), vec!["slow x", "search the web for x"]);
-}
-
-#[test]
 fn action_performs_the_selected_rows_nth_action() {
     let mut launcher = Launcher::start();
     let marker = launcher.home.join("shown");

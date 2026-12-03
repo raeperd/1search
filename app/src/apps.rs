@@ -221,7 +221,6 @@ impl Apps {
                 icon: Some(Icon::App(app.path)),
                 title: app.name,
                 score: app.score,
-                fallback: false,
             })
             .collect()
     }

@@ -26,21 +26,6 @@ fn a_prefix_match_is_listed_above_a_substring_match_whichever_returns_first() {
 }
 
 #[test]
-fn a_fallback_row_stays_last_whatever_its_score() {
-    let mut launcher = Launcher::start();
-    launcher.install(
-        "web.lua",
-        r#"return { fallback = true, search = function(q) return { { title = "Search the web", score = 1000 } } end }"#,
-    );
-    launcher.install(
-        "low.lua",
-        r#"return { search = function(q) onesearch.sleep(300) return { { title = "Low", score = 1 } } end }"#,
-    );
-    launcher.type_text("anything");
-    assert_eq!(launcher.results("anything").titles(), vec!["Low", "Search the web"]);
-}
-
-#[test]
 fn a_row_without_a_score_gets_50() {
     let mut launcher = Launcher::start();
     launcher.install("plain.lua", &echo("plain"));

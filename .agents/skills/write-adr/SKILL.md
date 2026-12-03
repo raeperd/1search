@@ -1,5 +1,5 @@
 ---
-name: adr
+name: write-adr
 description: Write or revise an ADR, a decision record in docs/adr. Use when a choice between named options is settled, or the user asks to record a decision.
 ---
 

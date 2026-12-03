@@ -9,7 +9,6 @@ mod login;
 mod mac;
 mod matcher;
 mod modifier_tap;
-mod native_api;
 mod opener;
 mod placement;
 mod results;

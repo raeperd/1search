@@ -528,12 +528,13 @@ fn install_api(
     )?;
     api.set(
         "open",
-        lua.create_function(|_, target: String| {
+        lua.create_function(|lua, (target, how): (String, Option<Value>)| {
             if target.starts_with("onesearch://") {
                 crate::emit(Event::Link(target));
                 return Ok(());
             }
-            opener::open(&target, How::Default).map_err(mlua::Error::runtime)
+            let how = how.map_or(Ok(How::Default), |how| lua.from_value(how))?;
+            opener::open(&target, how).map_err(mlua::Error::runtime)
         })?,
     )?;
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));

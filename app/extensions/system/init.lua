@@ -23,7 +23,7 @@ end
 
 local events = 'tell application "System Events" to '
 
--- Name, extra search words, command, and whether it asks first.
+-- Name, extra search words, command or function, and whether it asks first.
 local actions = {
   { "Lock Screen", "", osa(events .. 'keystroke "q" using {control down, command down}') },
   { "Sleep", "", { "/usr/bin/pmset", "sleepnow" } },
@@ -31,7 +31,7 @@ local actions = {
   { "Restart", "reboot", osa(events .. "restart"), true },
   { "Shut Down", "shutdown power off", osa(events .. "shut down"), true },
   { "Log Out", "logout sign out", osa(events .. "log out"), true },
-  { "Show Screen Saver", "", { "/usr/bin/open", "-a", "ScreenSaverEngine" } },
+  { "Show Screen Saver", "", function() onesearch.open("/System/Library/CoreServices/ScreenSaverEngine.app") end },
   { "Play / Pause", "media music resume", media(16) },
   { "Next Track", "media music skip", media(17) },
   { "Previous Track", "media music", media(18) },
@@ -79,6 +79,9 @@ local function result(action, score)
     run = function()
       if ask and not onesearch.confirm(name .. "?") then
         return
+      end
+      if type(command) == "function" then
+        return command()
       end
       local _, status, stderr = onesearch.exec(command[1], { table.unpack(command, 2) })
       if status ~= 0 then

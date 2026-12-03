@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use mlua::{Function, HookTriggers, Lua, LuaSerdeExt, Table, Value, VmState};
 use notify::Watcher;
-use smol::channel::Sender;
 
 use crate::Event;
 use crate::apps::{self, Apps};
@@ -95,12 +94,10 @@ pub struct Engine {
     extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
     /// The seq of the latest search; anything older is cancelled.
     current: Arc<AtomicU64>,
-    events: Sender<Event>,
 }
 
 impl Engine {
-    pub fn start(events: Sender<Event>) -> Arc<Self> {
-        _ = crate::native_api::EVENTS.set(events.clone());
+    pub fn start() -> Arc<Self> {
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = std::env::var_os("NATIVECAST_EXTENSIONS_DIR")
             .map(PathBuf::from)
@@ -115,7 +112,6 @@ impl Engine {
             bundled,
             extensions: Arc::default(),
             current: Arc::new(AtomicU64::new(0)),
-            events,
         });
         let watcher_engine = engine.clone();
         // Taken before the first loads, so a change saved while they run is applied after them.
@@ -144,7 +140,7 @@ impl Engine {
         self.current.store(seq, Ordering::SeqCst);
         let engine = self.clone();
         thread::spawn(move || {
-            _ = engine.events.send_blocking(Event::SearchStarted(seq));
+            crate::emit(Event::SearchStarted(seq));
             let extensions: Vec<(String, Extension)> =
                 engine.extensions.lock().unwrap().iter().map(|(name, ext)| (name.clone(), ext.clone())).collect();
             let mut query = query;
@@ -180,9 +176,9 @@ impl Engine {
             }
             drop(rows);
             for row in results {
-                _ = engine.events.send_blocking(Event::Row(seq, row));
+                crate::emit(Event::Row(seq, row));
             }
-            _ = engine.events.send_blocking(Event::SearchDone(seq));
+            crate::emit(Event::SearchDone(seq));
         });
     }
 
@@ -195,7 +191,7 @@ impl Engine {
         let engine = self.clone();
         thread::spawn(move || {
             engine.apps.run(verb, &path);
-            _ = engine.events.send_blocking(Event::RunFinished);
+            crate::emit(Event::RunFinished);
         });
     }
 
@@ -206,7 +202,7 @@ impl Engine {
     }
 
     fn status(&self, message: String) {
-        _ = self.events.send_blocking(Event::Status(message));
+        crate::emit(Event::Status(message));
     }
 
     /// Reloads run one at a time on this thread, so a slow load cannot finish after a later removal.
@@ -274,10 +270,9 @@ impl Engine {
         let (jobs, queue) = mpsc::channel();
         let (loaded, load_result) = mpsc::channel();
         let current = self.current.clone();
-        let events = self.events.clone();
         let thread_name = name.to_string();
         let extensions = self.extensions.clone();
-        thread::spawn(move || run(&thread_name, &entry, current, events, loaded, queue, extensions));
+        thread::spawn(move || run(&thread_name, &entry, current, loaded, queue, extensions));
         match load_result.recv() {
             Ok(Ok(Declared { keyword, has_query_hook })) => {
                 let extension = Extension { jobs, keyword, has_query_hook, bundled };
@@ -316,7 +311,6 @@ fn run(
     name: &str,
     entry: &Path,
     current: Arc<AtomicU64>,
-    events: Sender<Event>,
     loaded: mpsc::Sender<Result<Declared, String>>,
     queue: mpsc::Receiver<Job>,
     extensions: Arc<Mutex<BTreeMap<String, Extension>>>,
@@ -365,7 +359,7 @@ fn run(
     let report = |seq: u64, error: mlua::Error| {
         // A cancelled call ends with an error on purpose; only real failures are shown.
         if current.load(Ordering::SeqCst) == seq {
-            _ = events.send_blocking(Event::SearchError(seq, format!("Error in {name}: {}", first_line(&error))));
+            crate::emit(Event::SearchError(seq, format!("Error in {name}: {}", first_line(&error))));
         }
     };
     // The `run` callbacks of the rows from the latest search this extension answered.
@@ -407,9 +401,9 @@ fn run(
                 let result = callback.call::<()>(());
                 call.set(None);
                 if let Err(error) = result {
-                    _ = events.send_blocking(Event::Status(format!("Error in {name}: {}", first_line(&error))));
+                    crate::emit(Event::Status(format!("Error in {name}: {}", first_line(&error))));
                 }
-                _ = events.send_blocking(Event::RunFinished);
+                crate::emit(Event::RunFinished);
             }
         }
     }
@@ -544,9 +538,7 @@ fn install_api(
         "open",
         lua.create_function(|_, target: String| {
             if target.starts_with("onesearch://") {
-                if let Some(events) = crate::native_api::EVENTS.get() {
-                    _ = events.send_blocking(Event::Link(target));
-                }
+                crate::emit(Event::Link(target));
                 return Ok(());
             }
             opener::open(&target, How::Default).map_err(mlua::Error::runtime)
@@ -712,9 +704,7 @@ fn install_api(
     api.set(
         "search",
         lua.create_function(|_, text: String| {
-            if let Some(events) = crate::native_api::EVENTS.get() {
-                _ = events.send_blocking(Event::Search(text));
-            }
+            crate::emit(Event::Search(text));
             Ok(())
         })?,
     )?;

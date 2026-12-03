@@ -133,9 +133,7 @@ pub fn install(lua: &Lua, clipboard: &Table) -> mlua::Result<()> {
         "paste",
         lua.create_function(|lua, entry: mlua::Value| {
             let entry = lua.from_value(entry)?;
-            if let Some(events) = crate::native_api::EVENTS.get() {
-                _ = events.send_blocking(crate::Event::Hide);
-            }
+            crate::emit(crate::Event::Hide);
             put(entry);
             mac::paste();
             Ok(())

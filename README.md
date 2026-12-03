@@ -2,7 +2,7 @@
 
 A minimal launcher for macOS. Bring your own features.
 
-- One Rust process of about 3,500 lines
+- One Rust process of about 3,400 lines
 - Most features are Lua files you can read and change
 - Save a `.lua` file in `~/.1search/extensions/` and it loads at once
 - Settings are one JSON file, `~/.1search/config.json`

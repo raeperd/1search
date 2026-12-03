@@ -22,7 +22,6 @@ plist = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 unicode-normalization = "0.1"
-ureq = "3"
 dispatch2 = "0.3"
 objc2-core-foundation = "0.3"
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGWindow"] }

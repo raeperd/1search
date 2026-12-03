@@ -195,7 +195,7 @@ fn open_opens_reveals_and_opens_in_the_editor() {
     assert_eq!(launcher.opened(), ["-R", "/tmp/a"]);
     assert_eq!(launcher.opened(), ["-t", "/tmp/a"]);
     let status = launcher.status("Error in opens.lua", after).status;
-    assert!(status.contains("unknown variant `sideways`"), "{status}");
+    assert!(status.contains("cannot open as sideways"), "{status}");
 }
 
 #[test]

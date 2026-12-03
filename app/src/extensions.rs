@@ -18,7 +18,6 @@ use notify::Watcher;
 
 use crate::Event;
 use crate::apps::{self, Apps};
-use crate::opener::{self, How};
 use crate::snapshot;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -423,30 +422,7 @@ fn install_api(
     package.set("path", format!("{0}/?.lua;{0}/?/init.lua;{path}", dir.display()))?;
 
     let api = lua.create_table()?;
-    let http = lua.create_table()?;
-    let http_call = call.clone();
     let exec_call = call.clone();
-    let http_cancelled = is_cancelled.clone();
-    http.set(
-        "get",
-        lua.create_function(move |_, url: String| {
-            let remaining =
-                http_call.get().map_or(TIMEOUT, |call| call.deadline.saturating_duration_since(Instant::now()));
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .timeout_global(Some(remaining))
-                .http_status_as_error(false)
-                .build()
-                .into();
-            let response = agent.get(&url).call().map_err(mlua::Error::external)?;
-            let status = response.status().as_u16();
-            let body = response.into_body().read_to_string().map_err(mlua::Error::external)?;
-            if http_call.get().is_some_and(|call| http_cancelled(&call)) {
-                return Err(mlua::Error::runtime("cancelled"));
-            }
-            Ok((body, status))
-        })?,
-    )?;
-    api.set("http", http)?;
 
     let json = lua.create_table()?;
     json.set(
@@ -468,10 +444,6 @@ fn install_api(
         })?,
     )?;
     api.set("json", json)?;
-
-    let url = lua.create_table()?;
-    url.set("encode", lua.create_function(|_, text: String| Ok(percent_encode(&text)))?)?;
-    api.set("url", url)?;
 
     api.set(
         "sleep",
@@ -526,42 +498,10 @@ fn install_api(
             Ok((stdout.join().unwrap_or_default(), status.code(), stderr.join().unwrap_or_default()))
         })?,
     )?;
-    api.set(
-        "open",
-        lua.create_function(|lua, (target, how): (String, Option<Value>)| {
-            if target.starts_with("onesearch://") {
-                crate::emit(Event::Link(target));
-                return Ok(());
-            }
-            let how = how.map_or(Ok(How::Default), |how| lua.from_value(how))?;
-            opener::open(&target, how).map_err(mlua::Error::runtime)
-        })?,
-    )?;
-    let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
     let fs = lua.create_table()?;
-    let expand = {
-        let home = home.clone();
-        move |path: String| match path.strip_prefix("~/") {
-            Some(rest) => home.join(rest),
-            None if path == "~" => home.clone(),
-            None => PathBuf::from(path),
-        }
-    };
-    let read_expand = expand.clone();
-    let write_expand = expand.clone();
-    let append_expand = expand.clone();
-    fs.set(
-        "read",
-        lua.create_function(move |_, path: String| match std::fs::read_to_string(read_expand(path)) {
-            Ok(text) => Ok(Some(text)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(mlua::Error::external(error)),
-        })?,
-    )?;
     fs.set(
         "list",
-        lua.create_function(move |_, (dir, order): (String, Option<String>)| {
-            let dir = expand(dir);
+        lua.create_function(|_, (dir, order): (PathBuf, Option<String>)| {
             let mut names: Vec<String> = std::fs::read_dir(&dir)
                 .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
                 .unwrap_or_default();
@@ -577,33 +517,9 @@ fn install_api(
             Ok(names)
         })?,
     )?;
-    fs.set(
-        "write",
-        lua.create_function(move |_, (path, text): (String, String)| {
-            let path = write_expand(path);
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(mlua::Error::external)?;
-            }
-            std::fs::write(path, text).map_err(mlua::Error::external)
-        })?,
-    )?;
-    fs.set(
-        "append",
-        lua.create_function(move |_, (path, text): (String, String)| {
-            use std::io::Write;
-            let path = append_expand(path);
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(mlua::Error::external)?;
-            }
-            let mut file =
-                std::fs::OpenOptions::new().create(true).append(true).open(path).map_err(mlua::Error::external)?;
-            file.write_all(text.as_bytes()).map_err(mlua::Error::external)
-        })?,
-    )?;
     api.set("fs", fs)?;
 
-    let root = crate::config::data_dir();
-    api.set("dir", root.to_string_lossy())?;
+    api.set("dir", crate::config::data_dir().to_string_lossy())?;
     // Each read looks the key up in the config as it is now, so an extension never holds a stale copy.
     let config = lua.create_table()?;
     let config_meta = lua.create_table()?;
@@ -622,47 +538,7 @@ fn install_api(
     )?;
     config.set_metatable(Some(config_meta))?;
     api.set("config", config)?;
-    let file = root.join("data").join(format!("{}.json", name.strip_suffix(".lua").unwrap_or(name)));
-    // A file that cannot be read is an error, so `set` never writes over it.
-    let load = |file: &Path| -> mlua::Result<serde_json::Map<String, serde_json::Value>> {
-        match std::fs::read(file) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(mlua::Error::external),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
-            Err(error) => Err(mlua::Error::external(error)),
-        }
-    };
-    let store = lua.create_table()?;
-    let get_file = file.clone();
-    store.set(
-        "get",
-        lua.create_function(move |lua, key: String| match load(&get_file)?.remove(&key) {
-            Some(value) => lua.to_value(&value),
-            None => Ok(Value::Nil),
-        })?,
-    )?;
-    store.set(
-        "set",
-        lua.create_function(move |lua, (key, value): (String, Value)| {
-            let mut values = load(&file)?;
-            match value {
-                Value::Nil => _ = values.remove(&key),
-                value => _ = values.insert(key, lua.from_value(value)?),
-            }
-            std::fs::create_dir_all(file.parent().unwrap()).map_err(mlua::Error::external)?;
-            std::fs::write(&file, serde_json::to_vec_pretty(&values).map_err(mlua::Error::external)?)
-                .map_err(mlua::Error::external)
-        })?,
-    )?;
-    api.set("store", store)?;
-
     let clipboard = lua.create_table()?;
-    clipboard.set(
-        "read",
-        lua.create_function(|_, ()| {
-            let output = std::process::Command::new("pbpaste").output().map_err(mlua::Error::external)?;
-            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-        })?,
-    )?;
     clipboard.set(
         "write",
         lua.create_function(|_, text: String| {
@@ -673,22 +549,6 @@ fn install_api(
     crate::clipboard_history::install(lua, &clipboard)?;
     api.set("clipboard", clipboard)?;
 
-    api.set(
-        "confirm",
-        lua.create_function(|_, message: String| {
-            // Tests answer through the environment instead of a dialog.
-            if std::env::var_os("NATIVECAST_CONTROL").is_some() {
-                return Ok(std::env::var("NATIVECAST_CONFIRM").is_ok_and(|answer| answer == "yes"));
-            }
-            let status = std::process::Command::new("osascript")
-                .args(["-e", "on run argv", "-e", "display dialog (item 1 of argv)", "-e", "end run", &message])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .map_err(mlua::Error::external)?;
-            Ok(status.success())
-        })?,
-    )?;
     api.set(
         "paste",
         lua.create_function(|_, text: String| {
@@ -705,21 +565,13 @@ fn install_api(
             Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default()).filter(|score| *score > 20))
         })?,
     )?;
-    // `onesearch.best(rows, n)`: the `n` rows the list would put first, for an extension that lists only
-    // its best few. `rows` are any tables with a `score`, so matches can be ranked before their rows are built.
-    api.set(
-        "best",
-        lua.create_function(|_, (rows, n): (Vec<Table>, usize)| {
-            let mut scored = rows
-                .into_iter()
-                .map(|row| Ok((row.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE), row)))
-                .collect::<mlua::Result<Vec<_>>>()?;
-            // A stable sort, so equal scores keep the order they came in, as they do in the list.
-            scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-            Ok(scored.into_iter().take(n).map(|(_, row)| row).collect::<Vec<_>>())
-        })?,
-    )?;
-    lua.globals().set("onesearch", api)
+    lua.globals().set("onesearch", api)?;
+    let link = lua.create_function(|_, url: String| {
+        crate::emit(Event::Link(url));
+        Ok(())
+    })?;
+    // The rest of the API is written in Lua.
+    lua.load(include_str!("api.lua")).set_name("=api.lua").call((name, link))
 }
 
 fn parse_items(
@@ -768,15 +620,6 @@ fn parse_action(item: &Table, title: &str, seq: u64, callbacks: &mut Vec<Functio
         return Ok(Action::Url(url));
     }
     Ok(Action::Copy(item.get::<Option<String>>("copy")?.unwrap_or_else(|| title.to_string())))
-}
-
-fn percent_encode(text: &str) -> String {
-    text.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }
 
 fn first_line(error: &mlua::Error) -> String {

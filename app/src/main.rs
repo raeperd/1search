@@ -27,8 +27,7 @@ use rune::{
 };
 
 use config::{Hotkey, Theme, WindowMode};
-use extensions::{Action, Engine, Icon, Row};
-use opener::How;
+use extensions::{Engine, Row};
 use placement::Placement;
 use results::{Change, Results};
 use snapshot::Snapshot;
@@ -297,17 +296,11 @@ impl Launcher {
                 if config::current().window_mode == WindowMode::Expanded {
                     self.set_expanded(true);
                 }
-                let row = &self.results.rows()[index];
-                if let Some(images) = &self.images {
-                    match &row.icon {
-                        Some(Icon::File(file)) => {
-                            _ = self.icons.entry(file.clone()).or_insert_with(|| images.file(file, ICON, 2.))
-                        }
-                        Some(Icon::App(path)) => {
-                            _ = self.icons.entry(path.clone()).or_insert_with(|| images.app_icon(path, ICON))
-                        }
-                        None => {}
-                    }
+                if let (Some(images), Some(icon)) = (&self.images, &self.results.rows()[index].icon) {
+                    self.icons.entry(icon.clone()).or_insert_with(|| match icon.ends_with(".app") {
+                        true => images.app_icon(icon, ICON),
+                        false => images.file(icon, ICON, 2.),
+                    });
                 }
             }
             Change::Done if self.query.is_empty() => {
@@ -324,7 +317,7 @@ impl Launcher {
             Change::Ran(top) => {
                 // The top row, as Enter would.
                 if let Some(top) = &top {
-                    self.act(top, &top.action, tx);
+                    self.engine.run(&top.source, top.seq, top.action);
                 }
                 // This search cancelled the launcher's own, and extensions now run only its rows'
                 // callbacks: an open launcher searches again, a hidden one forgets its kept search.
@@ -450,7 +443,7 @@ impl Launcher {
             } else if event.key == Key::Up || ctrl("p") {
                 self.menu = Some(chosen.saturating_sub(1));
             } else if event.key == Key::Enter {
-                self.perform(Some(chosen + 1), tx);
+                self.perform(Some(chosen + 1));
             } else if event.key == Key::Escape {
                 self.menu = None;
             } else {
@@ -468,7 +461,7 @@ impl Launcher {
         } else if event.key == Key::Escape {
             if self.input.text.is_empty() { self.hide() } else { self.input.replace_text("") }
         } else if event.key == Key::Enter && event.mods.cmd {
-            self.perform(Some(1), tx);
+            self.perform(Some(1));
         } else if event.is_command('k') {
             if self.expanded && self.results.actions().is_some() {
                 self.menu = Some(0);
@@ -481,7 +474,7 @@ impl Launcher {
         } {
             if (digit as usize) <= self.results.rows().len() {
                 self.results.select(digit as usize - 1);
-                self.open_selected(tx);
+                self.perform(None);
             }
         } else {
             return false;
@@ -495,35 +488,23 @@ impl Launcher {
         tx.scroll_into_view(format!("row-{index}"));
     }
 
-    fn open_selected(&mut self, tx: &mut Tx) {
-        self.perform(None, tx);
-    }
-
     /// Does the selected row's action, or with `extra` its n-th extra action counting from 1, then hides.
-    fn perform(&mut self, extra: Option<usize>, tx: &mut Tx) {
+    fn perform(&mut self, extra: Option<usize>) {
         // A compact launcher shows no rows, so it has none to act on.
         let Some(row) = self.results.rows().get(self.results.selected()).filter(|_| self.expanded) else { return };
         let action = match extra {
-            None => &row.action,
+            None => row.action,
             Some(n) => match n.checked_sub(1).and_then(|index| row.actions.get(index)) {
-                Some(extra) => &extra.action,
+                Some(extra) => extra.action,
                 None => return,
             },
         };
-        self.act(row, action, tx);
+        self.engine.run(&row.source, row.seq, action);
         self.hide();
     }
 
-    fn act(&self, row: &Row, action: &Action, tx: &mut Tx) {
-        match action {
-            Action::Url(url) => opener::open_without_waiting(url.clone(), How::Default),
-            Action::Copy(text) => tx.copy(text.clone()),
-            Action::Run { seq, index } => self.engine.run(&row.source, *seq, *index),
-        }
-    }
-
     fn icon<'a>(&'a self, row: &'a Row) -> Option<(&'a str, &'a Image)> {
-        let (Icon::File(path) | Icon::App(path)) = row.icon.as_ref()?;
+        let path = row.icon.as_ref()?;
         self.icons.get(path).map(|image| (path.as_str(), image))
     }
 
@@ -541,9 +522,9 @@ impl Launcher {
                     self.select(self.results.selected() + 1, tx)
                 }
             }
-            "enter" => self.open_selected(tx),
+            "enter" => self.perform(None),
             "action" => match argument.parse() {
-                Ok(n) if (1..=self.results.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(Some(n), tx),
+                Ok(n) if (1..=self.results.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(Some(n)),
                 _ => bad(),
             },
             "toggle" => self.toggle(),
@@ -600,7 +581,7 @@ impl Launcher {
                             // An extension's icon counts as soon as it is named; an application's once it is drawn.
                             let icon = self
                                 .icon(row)
-                                .filter(|(_, image)| matches!(row.icon, Some(Icon::File(_))) || image.size().is_some())
+                                .filter(|(path, image)| !path.ends_with(".app") || image.size().is_some())
                                 .map(|(path, _)| path);
                             snapshot::Row {
                                 source: row.source.clone(),
@@ -709,7 +690,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         .on_edit(|launcher: &mut Launcher| &mut launcher.input)
         .on_input_key(Launcher::on_key)
         .on_input_change(|launcher: &mut Launcher, _| _ = launcher.search_typed())
-        .on_submit(Launcher::open_selected);
+        .on_submit(|launcher: &mut Launcher, _| launcher.perform(None));
     // Only the rows near the viewport are built, as GPUI's uniform_list does.
     let results = col().key("results").w_full().grow(1.).px(8.).scroll(ScrollSpec::default()).child(
         col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(

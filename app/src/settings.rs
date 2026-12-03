@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::Palette;
 use crate::config::{self, Theme};
 use crate::extensions::Engine;
-use crate::opener::{self, How};
+use crate::opener;
 
 /// Whether the window is open, for the launcher's snapshot.
 pub static OPEN: AtomicBool = AtomicBool::new(false);
@@ -258,7 +258,7 @@ fn view(settings: &Settings, cx: &mut Cx<Settings>) -> El {
                 )
                 .child(button("Open System Settings").on_press(|_: &mut Settings| {
                     let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
-                    opener::open_without_waiting(pane.to_string(), How::Default);
+                    opener::open(pane.to_string(), false);
                 })),
         )
         .child(text("Accessibility is needed for:".to_string()).font(body).color(palette.muted))

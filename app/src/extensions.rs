@@ -23,57 +23,46 @@ use crate::snapshot;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(50);
-/// The score of an extension row that names none.
-const DEFAULT_SCORE: f64 = 50.;
-
-pub enum Action {
-    Url(String),
-    Copy(String),
-    /// The `run` callback at `index` among the rows the extension returned for search `seq`.
-    Run {
-        seq: u64,
-        index: usize,
-    },
-}
-
+/// A row as src/api.lua hands it over, from what an extension's `search` returned.
+#[derive(serde::Deserialize)]
 pub struct Row {
+    /// The extension the row came from, and the search it answered.
+    #[serde(skip)]
     pub source: String,
+    #[serde(skip)]
+    pub seq: u64,
     pub title: String,
     pub subtitle: String,
-    pub action: Action,
+    /// What Enter does: the index of a callback the extension keeps for that search.
+    pub action: usize,
     /// More things to do with the row besides `action`.
     pub actions: Vec<RowAction>,
-    pub icon: Option<Icon>,
+    /// An image file, or an `.app` for the icon macOS shows for that application.
+    pub icon: Option<String>,
     /// How well the row answers the search; the list is sorted by it, highest first.
     pub score: f64,
 }
 
-pub enum Icon {
-    /// An image file.
-    File(String),
-    /// The icon macOS shows for the app at this path.
-    App(String),
-}
-
+#[derive(serde::Deserialize)]
 pub struct RowAction {
     pub title: String,
-    pub action: Action,
+    pub action: usize,
 }
 
 #[derive(Clone)]
 struct Extension {
     jobs: mpsc::Sender<Job>,
-    keyword: Option<String>,
-    has_query_hook: bool,
-    empty: bool,
+    declared: Declared,
     /// Ships with the app, rather than a user extension.
     bundled: bool,
 }
 
 /// What a loaded extension declared in the table it returned.
+#[derive(Clone, serde::Deserialize)]
 struct Declared {
     keyword: Option<String>,
-    has_query_hook: bool,
+    /// Whether it has a `query` hook, which may rewrite the text before anything searches it.
+    query: bool,
     /// Whether `search` also runs while nothing is typed.
     empty: bool,
 }
@@ -133,7 +122,7 @@ impl Engine {
             let extensions: Vec<(String, Extension)> =
                 engine.extensions.lock().unwrap().iter().map(|(name, ext)| (name.clone(), ext.clone())).collect();
             let mut query = query;
-            for (_, extension) in extensions.iter().filter(|(_, ext)| ext.has_query_hook) {
+            for (_, extension) in extensions.iter().filter(|(_, ext)| ext.declared.query) {
                 let (reply, replies) = mpsc::channel();
                 _ = extension.jobs.send(Job::Query { seq, query: query.clone(), reply });
                 if let Ok(changed) = replies.recv() {
@@ -141,14 +130,15 @@ impl Engine {
                 }
             }
             let (first, rest) = query.split_once(' ').unwrap_or((&query, ""));
-            let keyword = extensions.iter().any(|(_, ext)| ext.keyword.as_deref() == Some(first)).then_some(first);
+            let keyword =
+                extensions.iter().any(|(_, ext)| ext.declared.keyword.as_deref() == Some(first)).then_some(first);
             // The `q` an extension's `search` gets: without its keyword, and without spaces at either end.
             let text = if keyword.is_some() { rest.trim() } else { query.trim() };
             let (rows, results) = mpsc::channel();
             for (_, extension) in &extensions {
                 let runs = match keyword {
-                    Some(keyword) => extension.keyword.as_deref() == Some(keyword),
-                    None => !text.is_empty() || extension.empty,
+                    Some(keyword) => extension.declared.keyword.as_deref() == Some(keyword),
+                    None => !text.is_empty() || extension.declared.empty,
                 };
                 if runs {
                     _ = extension.jobs.send(Job::Search {
@@ -250,9 +240,8 @@ impl Engine {
         let thread_name = name.to_string();
         thread::spawn(move || run(&thread_name, &entry, current, loaded, queue));
         match load_result.recv() {
-            Ok(Ok(Declared { keyword, has_query_hook, empty })) => {
-                let extension = Extension { jobs, keyword, has_query_hook, empty, bundled };
-                self.extensions.lock().unwrap().insert(name.to_string(), extension);
+            Ok(Ok(declared)) => {
+                self.extensions.lock().unwrap().insert(name.to_string(), Extension { jobs, declared, bundled });
                 self.status(format!("Loaded {name} in {} ms", started.elapsed().as_millis()));
             }
             Ok(Err(message)) => {
@@ -304,27 +293,15 @@ fn run(
         _ => Ok(VmState::Continue),
     })
     .expect("lua hook");
-    let dir = entry.parent().unwrap().to_path_buf();
-    // A folder extension's `icon.svg` is the icon of its rows that name none.
-    let default_icon = Some(dir.join("icon.svg")).filter(|icon| entry.ends_with("init.lua") && icon.is_file());
-    let module = install_api(&lua, name, &dir, call.clone(), is_cancelled.clone()).and_then(|()| {
-        call.set(Some(Call::new(None, TIMEOUT)));
-        let source = std::fs::read_to_string(entry)?;
-        let module: Table = lua.load(source).set_name(format!("@{}", entry.display())).eval()?;
-        call.set(None);
-        let search: Option<Function> = module.get("search")?;
-        let query: Option<Function> = module.get("query")?;
-        let keyword: Option<String> = module.get("keyword")?;
-        let empty = module.get::<Option<bool>>("empty")?.unwrap_or(false);
-        if search.is_none() && query.is_none() {
-            return Err(mlua::Error::runtime("the returned table has neither `search` nor `query`"));
-        }
-        Ok((search, query, keyword, empty))
-    });
-    let (search, query_hook) = match module {
-        Ok((search, query, keyword, empty)) => {
-            _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some(), empty }));
-            (search, query)
+    let api = install_api(&lua, name, entry, current.clone(), call.clone(), is_cancelled.clone());
+    // What src/api.lua returns once it has loaded the extension: what it declared, and how to ask it.
+    type Loaded = (Value, Option<Function>, Option<Function>, Function);
+    let loaded_api =
+        api.and_then(|(declared, search, query, run): Loaded| Ok((lua.from_value(declared)?, search, query, run)));
+    let (search, query_hook, run) = match loaded_api {
+        Ok((declared, search, query, run)) => {
+            _ = loaded.send(Ok(declared));
+            (search, query, run)
         }
         Err(error) => {
             _ = loaded.send(Err(first_line(&error)));
@@ -337,8 +314,6 @@ fn run(
             crate::emit(Event::SearchError(seq, format!("Error in {name}: {}", first_line(&error))));
         }
     };
-    // The `run` callbacks of the rows from the latest search this extension answered.
-    let mut callbacks: (u64, Vec<Function>) = (0, Vec::new());
     for job in queue {
         match job {
             Job::Search { seq, query, keyword, rows } => {
@@ -347,13 +322,12 @@ fn run(
                     continue;
                 }
                 call.set(Some(Call::new(Some(seq), TIMEOUT)));
-                let result = context(&lua, seq, keyword, &current).and_then(|ctx| search.call::<Value>((query, ctx)));
+                let found = search.call((seq, query, keyword)).and_then(|found| lua.from_value::<Vec<Row>>(found));
                 call.set(None);
-                callbacks = (seq, Vec::new());
-                match result
-                    .and_then(|items| parse_items(name, &dir, default_icon.as_deref(), items, seq, &mut callbacks.1))
-                {
-                    Ok(items) => items.into_iter().for_each(|row| _ = rows.send(row)),
+                match found {
+                    Ok(found) => {
+                        found.into_iter().for_each(|row| _ = rows.send(Row { source: name.to_string(), seq, ..row }))
+                    }
                     Err(error) => report(seq, error),
                 }
             }
@@ -371,12 +345,14 @@ fn run(
                 }
             }
             Job::Run { seq, index } => {
-                let Some(callback) = callbacks.1.get(index).filter(|_| callbacks.0 == seq) else { continue };
                 call.set(Some(Call::new(None, RUN_TIMEOUT)));
-                let result = callback.call::<()>(());
+                let ran = run.call::<bool>((seq, index));
                 call.set(None);
-                if let Err(error) = result {
-                    crate::emit(Event::Status(format!("Error in {name}: {}", first_line(&error))));
+                match ran {
+                    // The rows of a newer search have replaced the one this callback belonged to.
+                    Ok(false) => continue,
+                    Ok(true) => {}
+                    Err(error) => crate::emit(Event::Status(format!("Error in {name}: {}", first_line(&error)))),
                 }
                 crate::emit(Event::RunFinished);
             }
@@ -384,30 +360,19 @@ fn run(
     }
 }
 
-/// The `ctx` a search gets. `keyword` says the extension's keyword was typed, so the query is the text after it.
-fn context(lua: &Lua, seq: u64, keyword: bool, current: &Arc<AtomicU64>) -> mlua::Result<Table> {
-    let current = current.clone();
-    let ctx = lua.create_table()?;
-    ctx.set("keyword", keyword)?;
-    ctx.set("cancelled", lua.create_function(move |_, ()| Ok(current.load(Ordering::SeqCst) != seq))?)?;
-    Ok(ctx)
-}
-
-fn install_api(
+/// Sets up `onesearch`, loads the extension at `entry`, and returns what src/api.lua says of it.
+fn install_api<R: mlua::FromLuaMulti>(
     lua: &Lua,
     name: &str,
-    dir: &Path,
+    entry: &Path,
+    current: Arc<AtomicU64>,
     call: Rc<Cell<Option<Call>>>,
     is_cancelled: impl Fn(&Call) -> bool + Clone + 'static,
-) -> mlua::Result<()> {
-    let package: Table = lua.globals().get("package")?;
-    let path: String = package.get("path")?;
-    package.set("path", format!("{0}/?.lua;{0}/?/init.lua;{path}", dir.display()))?;
-
+) -> mlua::Result<R> {
     let api = lua.create_table()?;
     let http = lua.create_table()?;
     let http_call = call.clone();
-    let exec_call = call.clone();
+    let (exec_call, load_call) = (call.clone(), call.clone());
     let http_cancelled = is_cancelled.clone();
     http.set(
         "get",
@@ -606,58 +571,12 @@ fn install_api(
         crate::emit(Event::Link(url));
         Ok(())
     })?;
-    // The rest of the API is written in Lua.
-    lua.load(include_str!("api.lua")).set_name("=api.lua").call((name, link))
-}
-
-fn parse_items(
-    name: &str,
-    dir: &Path,
-    default_icon: Option<&Path>,
-    items: Value,
-    seq: u64,
-    callbacks: &mut Vec<Function>,
-) -> mlua::Result<Vec<Row>> {
-    let Value::Table(items) = items else { return Ok(Vec::new()) };
-    items
-        .sequence_values::<Table>()
-        .map(|item| {
-            let item = item?;
-            let title: String = item.get("title")?;
-            let icon: Option<String> = item.get("icon")?;
-            let mut actions = Vec::new();
-            for extra in item.get::<Option<Vec<Table>>>("actions")?.unwrap_or_default() {
-                let title: String = extra.get("title")?;
-                actions.push(RowAction { action: parse_action(&extra, &title, seq, callbacks)?, title });
-            }
-            Ok(Row {
-                source: name.to_string(),
-                subtitle: item.get::<Option<String>>("subtitle")?.unwrap_or_default(),
-                action: parse_action(&item, &title, seq, callbacks)?,
-                actions,
-                title,
-                icon: icon
-                    .map(|icon| dir.join(icon))
-                    .or_else(|| default_icon.map(Path::to_path_buf))
-                    .map(|path| path.to_string_lossy().into_owned())
-                    // An application's own icon is drawn for its bundle.
-                    .map(|path| if path.ends_with(".app") { Icon::App(path) } else { Icon::File(path) }),
-                score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
-            })
-        })
-        .collect()
-}
-
-/// The first of `run`, `url` and `copy` the table has; with none, copying the title.
-fn parse_action(item: &Table, title: &str, seq: u64, callbacks: &mut Vec<Function>) -> mlua::Result<Action> {
-    if let Some(run) = item.get::<Option<Function>>("run")? {
-        callbacks.push(run);
-        return Ok(Action::Run { seq, index: callbacks.len() - 1 });
-    }
-    if let Some(url) = item.get::<Option<String>>("url")? {
-        return Ok(Action::Url(url));
-    }
-    Ok(Action::Copy(item.get::<Option<String>>("copy")?.unwrap_or_else(|| title.to_string())))
+    let current = lua.create_function(move |_, ()| Ok(current.load(Ordering::SeqCst)))?;
+    // The rest of the API is written in Lua, and so is loading the extension.
+    load_call.set(Some(Call::new(None, TIMEOUT)));
+    let loaded = lua.load(include_str!("api.lua")).set_name("=api.lua").call((name, entry, link, current));
+    load_call.set(None);
+    loaded
 }
 
 fn first_line(error: &mlua::Error) -> String {

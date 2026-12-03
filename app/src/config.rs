@@ -13,7 +13,7 @@ use std::time::Duration;
 use notify::Watcher;
 use serde::{Deserialize, Serialize};
 
-use crate::opener::{self, How};
+use crate::opener;
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -182,7 +182,7 @@ static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
 /// Opens the file in the default text editor, first writing the defaults when it is missing.
 pub fn edit() {
     create();
-    opener::open_without_waiting(path().to_string_lossy().into_owned(), How::Editor);
+    opener::open(path().to_string_lossy().into_owned(), true);
 }
 
 /// Writes the file with the defaults when it is missing, and says whether it was.

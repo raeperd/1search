@@ -176,6 +176,29 @@ fn clipboard_reads_and_writes() {
 }
 
 #[test]
+fn open_opens_reveals_and_opens_in_the_editor() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "opens.lua",
+        r#"return { search = function(q) return { { title = "open " .. q, run = function()
+            onesearch.open("/tmp/a b")
+            onesearch.open("/tmp/a", "reveal")
+            onesearch.open("/tmp/a", "editor")
+            onesearch.open("/tmp/a", "sideways")
+        end } } end }"#,
+    );
+    let after = launcher.snapshot().status_events;
+    launcher.type_text("x");
+    launcher.listed("open x");
+    launcher.send("enter");
+    assert_eq!(launcher.opened(), ["/tmp/a b"]);
+    assert_eq!(launcher.opened(), ["-R", "/tmp/a"]);
+    assert_eq!(launcher.opened(), ["-t", "/tmp/a"]);
+    let status = launcher.status("Error in opens.lua", after).status;
+    assert!(status.contains("unknown variant `sideways`"), "{status}");
+}
+
+#[test]
 fn confirm_answers_from_the_environment() {
     for (answer, expected) in [("yes", "true"), ("no", "false")] {
         let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", answer));

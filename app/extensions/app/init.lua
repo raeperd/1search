@@ -16,7 +16,7 @@ local commands = {
       file:write("{}\n")
       file:close()
     end
-    onesearch.exec("/usr/bin/open", { "-t", config_file })
+    onesearch.open(config_file, "editor")
   end },
   { title = "Open Extensions Folder", run = function() onesearch.open(dir .. "/extensions") end },
   { title = "Open Data Folder", run = function() onesearch.open(dir) end },
@@ -31,10 +31,7 @@ local commands = {
     end
     local _, status, err = onesearch.exec("/bin/sh", args)
     assert(status == 0, err)
-    -- Under the test harness Finder stays closed.
-    if not os.getenv("NATIVECAST_CONTROL") then
-      onesearch.exec("/usr/bin/open", { "-R", out })
-    end
+    onesearch.open(out, "reveal")
   end },
   { title = "Import Backup", run = function()
     local folder, newest = backup_dir(), nil

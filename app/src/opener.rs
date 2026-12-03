@@ -2,7 +2,10 @@
 // `open`. A test names another program in NATIVECAST_OPEN, which runs in its place with the same
 // arguments and writes them down instead of opening anything.
 
-/// How a target is opened.
+/// How a target is opened. Extensions name one as `onesearch.open`'s second argument: `"reveal"` or
+/// `"editor"`.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum How {
     /// As a double click in Finder would: with the app macOS has for it.
     Default,

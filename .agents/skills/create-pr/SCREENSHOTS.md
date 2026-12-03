@@ -6,8 +6,7 @@ A visible change shows a picture of the base beside a picture of the branch. The
 
 1. List the views the change shows in: the website page, and each app window in the state that shows it, such as the launcher after `type cal`, or the settings window.
 2. Take a before and an after picture of each view, as Website and App say, then Read every picture. Done when each pair shows the change, and every picture holds only the view: no app, file name or clipboard text from this machine.
-3. Run `upload.sh <image>...`, which prints one URL per image.
-4. Put the section below in the description.
+3. Put the section below in the description, each picture by its path, and pass each file as `--attach <path>` to `gh pr create`, or to `gh pr edit <number>` once the pull request exists. `gh` uploads the file and rewrites its path to the uploaded URL.
 
 ```md
 ## Before and after
@@ -16,12 +15,10 @@ Before is <where it comes from>. After is <where it comes from>.
 
 | Before | After |
 | --- | --- |
-| ![Before](<url>) | ![After](<url>) |
+| ![Before](./before.png) | ![After](./after.png) |
 ```
 
 With several views, add a row per view and name the view in a first column.
-
-`upload.sh` keeps one set of images per branch. Running it again replaces the set, so pass every image again and replace every URL in the description: the old ones break once GitHub drops the old commit.
 
 ## Website
 

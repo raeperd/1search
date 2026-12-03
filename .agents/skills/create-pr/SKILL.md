@@ -17,10 +17,12 @@ After a later push, run the steps again for what the push changed: new pictures 
 
 ## Shape
 
+The description fits on one screen: about 15 lines, apart from the pictures. #161 is the model.
+
 - Title: one sentence that starts with a verb and says what the change does, such as `Remove the double-tap hotkey and the keyboard event tap it needed`. It becomes the commit subject on main.
 - In a stack, the first line places the layer: `Layer 5 of 6. Stacked on #153.`
-- Opening paragraph: the fact that prompted the change, with its number, such as `The README goes from 113 lines to 44`. Two or three sentences.
-- `## What changes`: one bullet per file or behaviour, the name first.
+- Opening: one or two sentences with the fact that prompted the change, such as `The README goes from 113 lines to 44`.
+- Then three to five bullets of what changes, one line each. Files that serve one purpose share a bullet.
 - `## Before and after`: the pictures of step 3.
-- A section for each thing the reader must do or know apart from the diff, named for it: `## API change`, `## After merge`.
-- `## Verified`: each command that ran and passed, with the commit it ran on. Then each claim that comes from reading only, as `I did not test <what>`.
+- `## After merge` or `## API change`, when the reader must do or know something apart from the diff.
+- `## Verified`: one line for what ran and passed, with the commit. Then one line per claim that comes from reading only: `I did not test <what>`.

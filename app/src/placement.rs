@@ -1,6 +1,6 @@
 // Where the launcher opens, and where a drag left it: the top-left of a dragged launcher, in
 // global top-left points, is kept next to the config file so the next show opens it there.
-// The launcher says what happened to it (`choose` on showing, `grew`, `hidden`); whether that
+// The launcher says what happened to it (`choose` on showing, `resized`, `hidden`); whether that
 // was a drag, and whether to keep it, is decided here.
 
 use std::path::PathBuf;
@@ -74,8 +74,9 @@ impl Placement {
         (DisplayTarget::Id(self.display.clone()), OverlayPlacement::Rect { x, y, width, height })
     }
 
-    /// The compact launcher grew to the full one: `target` is now where a drag left it.
-    pub fn grew(&mut self) {
+    /// The launcher grew to the full one or shrank to its search field: `target` is now where a
+    /// drag left it.
+    pub fn resized(&mut self) {
         if let Some(Position { x, y }) = self.dragged() {
             (self.frame[0], self.frame[1]) = (x - self.origin[0], y - self.origin[1]);
         }

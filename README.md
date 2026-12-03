@@ -41,7 +41,8 @@ A keyword such as `emoji` or `clip` followed by a space runs only that extension
 ### Launching and the window
 
 - Applications. Type part of an app's name and press Enter to open it. An
-  empty search lists your favorite apps and the apps you open most.
+  empty search lists your favorite apps and the apps you open most. Until there are any, as on a
+  first launch, the launcher is just its search field and grows once you type.
 - Keys. Arrows or Control-N/P move the selection, Command-K opens a row's
   action menu, and Command-1 to 9 pick a row from an empty search. A `hotkeys` entry gives a search
   its own shortcut, and `{ "run": "lock screen" }` runs that search's top row without showing the

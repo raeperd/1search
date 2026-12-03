@@ -29,7 +29,7 @@ pub struct Snapshot {
     pub actions_hint: bool,
     /// The window and text scale from the config's `size`, as of the last show.
     pub scale: f32,
-    /// Whether the list shows; false while a compact launcher is just its search field.
+    /// Whether the list shows; false while the launcher is just its search field.
     pub expanded: bool,
     /// Where each row (`row-<index>`) was last laid out: x, y, width, height.
     pub layout: HashMap<String, [f32; 4]>,

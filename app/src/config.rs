@@ -37,7 +37,7 @@ pub struct Config {
     pub keep_query_seconds: u64,
     /// Extensions, bundled or user, that are not loaded, by folder or file name: `calculator`, `stock.lua`.
     pub disabled: Vec<String>,
-    /// Whether the launcher opens with its list, or as just the search field until there is text.
+    /// Whether the launcher shows its list once it has rows, or stays just the search field until there is text or Down.
     pub window_mode: WindowMode,
     /// Whether macOS starts 1search when the user logs in.
     pub launch_at_login: bool,

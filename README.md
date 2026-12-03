@@ -1,99 +1,38 @@
 # 1search
 
-An open-source launcher for macOS. Press a shortcut, type, and one list shows apps, calculations,
-settings panes, files and whatever your extensions return. Enter does the top row's action.
+A minimal launcher for macOS. Bring your own features.
 
-The launcher is one Rust process. The UI is built with [Rune](https://github.com/anomalyco/rune),
-and most features past application search are extensions in embedded Lua 5.4. The bundled ones
-live in `app/extensions/`, and yours go in `~/.1search/extensions/`. The launcher reloads a file the
-moment you save it, so you can ask an AI agent to write an extension and use it right away.
-
-## Building and running
-
-You need macOS on Apple silicon, Rust, and the Xcode command line tools.
-
-```sh
-scripts/package.sh       # builds dist/1search.app and dist/1search.dmg
-open dist/1search.app
-scripts/test-e2e.sh      # the end-to-end tests: the real app, real extension files
-```
-
-Press Control+Option+Space and start typing. The app you were in stays in front while the
-launcher is open and gets the keyboard back when it closes. Settings live in
-`~/.1search/config.json`, and changes apply when you save the file. `Quit 1search` quits it.
-
-To release, bump `version` in `app/Cargo.toml` and push the tag `v<version>`. The Release workflow
-attaches `1search.dmg` to a GitHub release. It signs with Developer ID and notarizes when these
-secrets are set, and signs ad hoc otherwise: `DEVELOPER_ID_P12` (the base64 of the exported
-certificate), `DEVELOPER_ID_P12_PASSWORD`, and an App Store Connect API key as `NOTARY_KEY` (the
-`.p8` contents), `NOTARY_KEY_ID` and `NOTARY_ISSUER`.
-
-`scripts/verify-hotkey-focus.sh` covers what the tests cannot reach, the real shortcut and Korean
-IME typing. Run it on an unlocked screen.
+- One Rust process of about 3,500 lines
+- Most features are Lua files you can read and change
+- Save a `.lua` file in `~/.1search/extensions/` and it loads at once
+- Settings are one JSON file, `~/.1search/config.json`
 
 ## Features
 
-Rows from every source share one list, sorted by score. A direct answer such as `2+2` beats a name
-match, and the apps you open often move up.
+- Open apps
+- Calculate, and convert units, currencies and time zones
+- Search emoji, clipboard history and files
+- Open System Settings panes, lock the screen and uninstall apps
+- Open a web address in the browser
 
-A keyword such as `emoji` or `clip` followed by a space runs only that extension.
+## Building
 
-### Launching and the window
+- Needs macOS on Apple silicon, Rust and the Xcode command line tools
+- Release: bump `version` in `app/Cargo.toml` and push the tag `v<version>`
+- The [Release workflow](.github/workflows/release.yml) signs with Developer ID when its secrets are set, and ad hoc otherwise
 
-- Applications. Type part of an app's name and press Enter to open it. An
-  empty search lists your favorite apps and the apps you open most. Until there are any, as on a
-  first launch, the launcher is just its search field and grows once you type.
-- Keys. Arrows or Control-N/P move the selection, Command-K opens a row's
-  action menu, and Command-1 to 9 pick a row from an empty search. A `hotkeys` entry gives a search
-  its own shortcut, and `{ "run": "lock screen" }` runs that search's top row without showing the
-  launcher.
-- Config file. `~/.1search/config.json` sets the hotkey, theme, window
-  size and more. Command-, or the `1search Settings` row opens a settings window that writes the
-  same file, and the first start opens it on a welcome with the permissions 1search needs.
-  `"window_mode": "compact"` opens the launcher as just its search field, `"launch_at_login": true`
-  starts 1search when you log in, and `"drag_to_move": true` lets you drag the launcher to where it
-  should open.
-- Deeplinks. `open "onesearch://search?text=calc"` shows the launcher
-  with that text searched. This only works for the packaged app.
-- 1search commands. 1search Settings, Open Config File, Open
-  Extensions Folder, Export Backup, Import Backup, Check for Updates and Quit 1search are rows like
-  any other.
-- Turning extensions off. List names under `disabled` in the
-  config, such as `["calculator"]`, or flip their switches in the settings window, and those
-  extensions are not loaded.
-
-### Answers
-
-- Calculator. `2+2`, `12% of 80`, unit and currency conversions,
-  dates and time zones. Enter copies the result, and `calc` alone shows the history.
-- Open in Browser. Type an address such as `github.com` and Enter opens
-  it in the default browser.
-- Emoji and symbols. `emoji rocket` lists matching emoji. Enter pastes one
-  into the app you were in, and `emoji` alone shows your pinned and most used ones.
-
-### Your Mac
-
-- System Settings panes. `blue` lists Bluetooth, and `wifi` finds Wi-Fi.
-  Enter opens that pane.
-- System actions. `lock` lists Lock Screen. There are also Sleep, volume,
-  media keys, Empty Trash and more. The destructive ones ask before they run.
-- Uninstall an app. `uninstall <name>` finds the app's leftovers in
-  `~/Library`. After you confirm, it moves them and the app to the Trash.
-
-Pasting needs the Accessibility permission.
-
-### Your text and files
-
-- Clipboard history. `clip` lists what you copied, newest first, and
-  Enter pastes an entry. Copied files, images and colours are kept too. The ⌘K menu can pin, delete
-  or paste as plain text.
-- File search. `file invoice` asks Spotlight for files in your home
-  folder. Set `"files_in_launcher": true` to also list up to five files under plain searches.
+```sh
+scripts/package.sh              # builds dist/1search.app and dist/1search.dmg
+open dist/1search.app           # then press Control+Option+Space
+scripts/test-e2e.sh             # end-to-end tests against the real app
+scripts/verify-hotkey-focus.sh  # the real shortcut and Korean IME, on an unlocked screen
+```
 
 ## Extensions
 
-An extension is `~/.1search/extensions/<name>.lua`, or a folder with an `init.lua`, that returns a
-table with a `search` function:
+- A file `~/.1search/extensions/<name>.lua`, or a folder with `init.lua`, returning a table with `search`
+- The `onesearch` table gives HTTP, JSON, `exec`, files, a store and the clipboard
+- Example: copy `examples/extensions/stock` to `~/.1search/extensions/` and type `stock 삼성`
 
 ```lua
 return {
@@ -103,11 +42,3 @@ return {
   end,
 }
 ```
-
-Each row has a title, and can have a subtitle, an icon, a `score`, an action (`run`, `url` or
-`copy`) and more actions for the ⌘K menu. A folder extension's `icon.svg` is the icon of rows that
-name none. Each extension runs on its own thread, so a slow or broken one leaves the others alone.
-The `onesearch` table gives extensions HTTP, JSON, `exec`, files, a per-extension store and the
-clipboard. A user extension with the same name as a bundled one replaces it.
-
-For a working example, copy `examples/extensions/stock` to `~/.1search/extensions/` and type `stock 삼성`.

@@ -1,4 +1,4 @@
-// The launcher window and its settings, driven through the harness in support/.
+// The launcher window and the config that shapes it, driven through the harness in support/.
 // Run with scripts/test-e2e.sh ui.
 
 mod support;
@@ -58,11 +58,13 @@ fn escape_clears_the_search_before_it_closes() {
 }
 
 #[test]
-fn cmd_comma_opens_the_settings_window() {
+fn cmd_comma_opens_the_config_file_in_the_editor() {
     let mut launcher = Launcher::start();
+    launcher.install_bundled("app");
     launcher.send("toggle");
     launcher.send("key cmd+,");
-    launcher.wait_for("the settings window", |s| !s.visible && s.settings_open);
+    assert_eq!(launcher.opened(), ["-t", launcher.home.join("config.json").to_str().unwrap()]);
+    assert!(!launcher.snapshot().visible);
 }
 
 #[test]
@@ -181,11 +183,9 @@ fn a_search_link_opens_the_launcher_with_its_text() {
 }
 
 #[test]
-fn a_setting_changed_in_the_settings_window_is_written_and_applied() {
+fn a_setting_set_while_running_is_written_and_applied() {
     let mut launcher = Launcher::start_with_config(r#"{ "favorites": ["Calculator"] }"#);
     let file = launcher.home.join("config.json");
-    launcher.send("settings");
-    launcher.wait_for("the settings window", |s| s.settings_open);
     launcher.send("set theme light");
     launcher.send("set drag_to_move true");
     launcher.send("set keep_query_seconds 5");
@@ -207,24 +207,12 @@ fn a_setting_changed_in_the_settings_window_is_written_and_applied() {
 }
 
 #[test]
-fn list_settings_take_entries_and_lose_them() {
-    let mut launcher = Launcher::start_with_config(r#"{ "favorites": ["Calculator"] }"#);
-    let file = launcher.home.join("config.json");
-    launcher.send("settings");
-    launcher.send("add favorites Activity Monitor");
-    launcher.send("add aliases Calculator\tcc");
-    launcher.send("add hotkeys ctrl+alt+shift+8\tzq ");
-    launcher.wait_for("the search hotkey", |s| s.hotkeys == ["ctrl+alt+shift+8"]);
-    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(config["favorites"], serde_json::json!(["Calculator", "Activity Monitor"]));
-    assert_eq!(config["aliases"], serde_json::json!({ "Calculator": "cc" }));
-
-    launcher.send("remove favorites Calculator");
-    launcher.send("remove hotkeys ctrl+alt+shift+8");
-    launcher.wait_for("the search hotkey to go", |s| s.hotkeys.is_empty());
-    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(config["favorites"], serde_json::json!(["Activity Monitor"]));
-    assert_eq!(config["hotkeys"], serde_json::json!({}));
+fn search_hotkeys_set_while_running_register_and_go() {
+    let mut launcher = Launcher::start();
+    launcher.send(r#"set hotkeys { "ctrl+alt+shift+8": "zq ", "ctrl+alt+shift+5": { "run": "lock screen" } }"#);
+    launcher.wait_for("the hotkeys to register", |s| s.hotkeys == ["ctrl+alt+shift+5", "ctrl+alt+shift+8"]);
+    launcher.send("set hotkeys {}");
+    launcher.wait_for("the hotkeys to go", |s| s.hotkeys.is_empty());
 }
 
 #[test]
@@ -268,21 +256,6 @@ fn a_launcher_with_suggestions_opens_with_its_list() {
 }
 
 #[test]
-fn an_extension_switch_turns_the_extension_off_and_on() {
-    let mut launcher = Launcher::start_with_bundled(&[("echo.lua", &echo("echo"))]);
-    let file = launcher.home.join("config.json");
-    let loaded = |s: &Snapshot| s.extensions.iter().any(|extension| extension.name == "echo.lua");
-    launcher.wait_for("the extension to load", loaded);
-    launcher.send("settings");
-    launcher.send("add disabled echo.lua");
-    launcher.wait_for("the extension to unload", |s| !loaded(s));
-    let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(config["disabled"], serde_json::json!(["echo.lua"]));
-    launcher.send("remove disabled echo.lua");
-    launcher.wait_for("the extension to load again", loaded);
-}
-
-#[test]
 fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
     let mut launcher = Launcher::start_with_config(
         r#"{ "hotkeys": { "ctrl+alt+shift+7": { "run": "zz go" }, "ctrl+alt+shift+6": { "run": "nothing matches" } } }"#,
@@ -309,20 +282,6 @@ fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
 }
 
 #[test]
-fn the_settings_window_adds_a_run_hotkey() {
-    let mut launcher = Launcher::start();
-    launcher.send("add hotkeys ctrl+alt+shift+5\trun: lock screen");
-    launcher.send("add hotkeys ctrl+alt+shift+4\tclip ");
-    launcher.wait_for("the hotkeys to register", |s| s.hotkeys.len() == 2);
-    let config: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
-    assert_eq!(
-        config["hotkeys"],
-        serde_json::json!({ "ctrl+alt+shift+5": { "run": "lock screen" }, "ctrl+alt+shift+4": "clip " })
-    );
-}
-
-#[test]
 fn launch_at_login_writes_and_removes_the_launch_agent() {
     let mut launcher = Launcher::start();
     let agent = launcher.home.join("LaunchAgents/dev.1search.app.plist");
@@ -344,18 +303,23 @@ fn launch_at_login_writes_and_removes_the_launch_agent() {
 }
 
 #[test]
-fn the_first_run_writes_the_defaults_and_welcomes() {
+fn the_first_run_writes_the_defaults_and_shows_the_launcher_once() {
     let mut launcher = Launcher::start_with(&[], |app| _ = app.env("NATIVECAST_FIRST_RUN", "1"));
-    launcher.wait_for("the welcome", |s| s.settings_open && s.welcome);
+    launcher.wait_for("the welcome", |s| s.visible && s.welcome);
     let config: serde_json::Value =
         serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
     assert_eq!(config["hotkey"], "ctrl+alt+space");
+    // The hotkey is named only until the launcher hides.
+    launcher.send("toggle");
+    launcher.send("toggle");
+    launcher.wait_for("the launcher without the welcome", |s| s.visible && !s.welcome);
 }
 
 #[test]
 fn a_test_without_a_config_file_gets_no_welcome() {
     let mut launcher = Launcher::start();
-    assert!(!launcher.snapshot().settings_open);
+    let snapshot = launcher.snapshot();
+    assert!(!snapshot.visible && !snapshot.welcome, "{snapshot:?}");
     assert!(!launcher.home.join("config.json").exists());
 }
 

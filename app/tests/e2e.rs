@@ -64,22 +64,6 @@ fn a_key_with_an_unknown_modifier_fails_the_test_at_the_next_snapshot() {
 }
 
 #[test]
-#[should_panic(expected = "bad control argument: add favourites Calculator")]
-fn an_entry_added_to_a_setting_that_is_not_a_list_fails_the_test_at_the_next_snapshot() {
-    let mut launcher = Launcher::start();
-    launcher.send("add favourites Calculator");
-    launcher.snapshot();
-}
-
-#[test]
-#[should_panic(expected = "bad control argument: remove favourites Calculator")]
-fn an_entry_removed_from_a_setting_that_is_not_a_list_fails_the_test_at_the_next_snapshot() {
-    let mut launcher = Launcher::start();
-    launcher.send("remove favourites Calculator");
-    launcher.snapshot();
-}
-
-#[test]
 #[should_panic(expected = "bad control argument: toggle now")]
 fn an_argument_to_a_command_that_takes_none_fails_the_test_at_the_next_snapshot() {
     let mut launcher = Launcher::start();

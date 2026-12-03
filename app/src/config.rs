@@ -13,8 +13,6 @@ use std::time::Duration;
 use notify::Watcher;
 use serde::{Deserialize, Serialize};
 
-use crate::opener;
-
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -178,12 +176,6 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
 }
 
 static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
-
-/// Opens the file in the default text editor, first writing the defaults when it is missing.
-pub fn edit() {
-    create();
-    opener::open(path().to_string_lossy().into_owned(), true);
-}
 
 /// Writes the file with the defaults when it is missing, and says whether it was.
 pub fn create() -> bool {

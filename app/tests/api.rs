@@ -280,7 +280,7 @@ fn config_is_the_config_file_as_it_is_now() {
     launcher.write_config(r#"{ "greeting": "hi" }"#);
     launcher.type_text("b");
     launcher.listed("b hi");
-    // The settings window's path: the app writes the file itself.
+    // The `set` control command's path: the app writes the file itself.
     launcher.send("set greeting hey");
     launcher.type_text("c");
     launcher.listed("c hey");

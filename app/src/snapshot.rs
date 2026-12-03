@@ -35,9 +35,7 @@ pub struct Snapshot {
     pub layout: HashMap<String, [f32; 4]>,
     /// The launcher's top-left in global points, as it last opened.
     pub position: Option<[f32; 2]>,
-    /// Whether the settings window is open.
-    pub settings_open: bool,
-    /// Whether the settings window leads with the first run's Welcome section.
+    /// Whether this is the first run's launcher, whose search field names the hotkey.
     pub welcome: bool,
     /// The palette the last frame drew: "dark" or "light".
     pub theme: String,

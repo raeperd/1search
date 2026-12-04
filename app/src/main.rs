@@ -639,7 +639,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         "Search applications and extensions…".to_string()
     };
     cx.zoom(launcher.scale);
-    let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
+    let Palette { top, bottom, border, line, outline, text: foreground, muted, placeholder, accent, selected } =
         Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);
     let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
@@ -679,18 +679,18 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
             .w(260.)
             .px(4.)
             .py(4.)
-            .fill(background)
+            .fill(bottom)
             .border(1., border)
-            .radius(8.);
+            .radius(16.);
         body = body.child(actions.iter().enumerate().fold(menu, |menu, (index, action)| {
             menu.child(
                 row()
                     .w_full()
                     .h(32.)
-                    .px(8.)
-                    .radius(6.)
+                    .px(12.)
+                    .radius(16.)
                     .center_y()
-                    .fill(if index == chosen { selected } else { Color::TRANSPARENT })
+                    .border(1., if index == chosen { selected } else { Color::TRANSPARENT })
                     .child(
                         text(action.title.clone()).font(TextStyle::new(14., 400.).lh(20.)).color(foreground).truncate(),
                     ),
@@ -707,16 +707,21 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     if actions.is_some() {
         status = status.child(text("⌘K Actions").font(small).color(muted));
     }
-    let window = col().w_full().h_full().fill(background).border(1., border).radius(12.);
+    let window = col().w_full().h_full().fill(top).gradient(top, bottom).border(1., border).radius(12.);
+    // The field is the icon's bar: an outline on the ground, with the accent dot riding it. The ring
+    // round the dot breaks the outline, so it takes the ground's colour at the dot's height.
+    let ring = top.mix(bottom, 8. / if launcher.expanded { 420. } else { 54. });
+    let dot = el().size(14., 14.).pin(None, Some(-7.), Some(160.), None).radius(7.).fill(accent).border(2., ring);
+    let pill = row().grow(1.).px(16.).py(5.).radius(19.).border(1.5, outline).child(field).child(dot);
     // With `drag_to_move`, pressing the bar around the field moves the window; the field keeps its presses.
-    let mut bar = row().w_full().px(16.).py(12.);
+    let mut bar = row().w_full().px(8.).py(8.).child(pill);
     if config::current().drag_to_move {
         bar = bar.window_drag();
     }
     if !launcher.expanded {
-        return window.child(bar.child(field));
+        return window.child(bar);
     }
-    window.child(bar.border_sides([0., 0., 1., 0.], line).child(field)).child(body).child(status)
+    window.child(bar).child(body).child(status)
 }
 
 fn result_row(launcher: &Launcher, index: usize) -> El {
@@ -732,9 +737,9 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .h(44.)
         .px(12.)
         .gap(12.)
-        .radius(6.)
+        .radius(22.)
         .center_y()
-        .fill(if index == launcher.results.selected() { selected } else { Color::TRANSPARENT })
+        .border(1., if index == launcher.results.selected() { selected } else { Color::TRANSPARENT })
         .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
         .child(icon)
         .child(
@@ -747,25 +752,30 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .child(text(item.source.clone()).font(small).color(muted))
 }
 
+/// The app icon's colours: line work on a ground that runs from `top` to `bottom`, and one accent.
 struct Palette {
-    background: Color,
+    top: Color,
+    bottom: Color,
     border: Color,
     line: Color,
+    /// The search field's outline.
+    outline: Color,
     text: Color,
     muted: Color,
     placeholder: Color,
     accent: Color,
+    /// The outline of the selected row.
     selected: Color,
 }
 
 impl Palette {
     fn new(dark: bool) -> Self {
-        let [background, border, line, text, muted, placeholder, accent, selected] = if dark {
-            [0x1c1c1f, 0x3f3f46, 0x2a2a2e, 0xf3f4f6, 0x9ca3af, 0x6b7280, 0x60a5fa, 0x2f3a4f]
+        let [top, bottom, border, line, outline, text, muted, placeholder, accent, selected] = if dark {
+            [0x1e2a4a, 0x0b1020, 0x34415f, 0x2a3655, 0xffffff, 0xf5f7fb, 0x9aa7c4, 0x6f7d9c, 0x60a5fa, 0x7386b0]
         } else {
-            [0xfafafa, 0xd4d4d8, 0xe4e4e7, 0x18181b, 0x6b7280, 0x9ca3af, 0x2563eb, 0xdbeafe]
+            [0xf8fafd, 0xe6ebf5, 0xc3cbdd, 0xd5dbe9, 0x1e2a4a, 0x0b1020, 0x55627f, 0x8490ab, 0x3b82f6, 0x8d9ab8]
         }
         .map(rgb);
-        Self { background, border, line, text, muted, placeholder, accent, selected }
+        Self { top, bottom, border, line, outline, text, muted, placeholder, accent, selected }
     }
 }

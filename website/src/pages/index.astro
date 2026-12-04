@@ -26,7 +26,9 @@ cd 1search
 scripts/package.sh       # builds dist/1search.app and dist/1search.dmg
 open dist/1search.app    # then press Control+Option+Space`;
 const themes = { light: "github-light", dark: "github-dark" } as const;
-const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
+const code = "rounded-xl border border-rule !bg-transparent p-4 text-sm/6";
+// The ground stays put behind the page, so an element with the same background shows the ground behind it.
+const ground = "bg-page bg-linear-to-b from-page-top to-page bg-fixed";
 ---
 
 <!doctype html>
@@ -40,16 +42,16 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
     <meta property="og:description" content={description} />
     <link rel="icon" type="image/svg+xml" href={icon} />
   </head>
-  <body class="bg-page font-sans text-ink antialiased">
+  <body class:list={[ground, "font-sans text-ink antialiased"]}>
     <header class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-5 text-sm">
       <a href="#top" class="mr-auto flex items-center gap-2 font-display text-lg font-semibold">
-        <img src={icon} alt="" class="size-7" />1search
+        <img src={icon} alt="" class="size-7 rounded-[6px] ring-1 ring-rule" />1search
       </a>
       <a href="#features" class="text-soft hover:text-ink max-sm:hidden">Features</a>
       <a href="#extensions" class="text-soft hover:text-ink max-sm:hidden">Extensions</a>
       <a href="#left-out" class="text-soft hover:text-ink max-sm:hidden">Left out</a>
       <a href="#install" class="text-soft hover:text-ink max-sm:hidden">Install</a>
-      <a href={repo} class="text-soft hover:text-ink">GitHub</a>
+      <a href={repo} class="rounded-full border border-rule px-3 py-1 text-soft hover:border-ink hover:text-ink">GitHub</a>
     </header>
 
     <main id="top">
@@ -64,8 +66,11 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
             features are Lua files you can read and change.
           </p>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <a href="#install" class="rounded-full bg-ink px-5 py-2.5 font-medium text-page hover:opacity-85">
+            <a href="#install" class="relative rounded-full border-[1.5px] border-ink px-5 py-2.5 font-medium hover:opacity-85">
               Build from source
+              <span class:list={[ground, "absolute -top-2 right-7 grid size-3.5 place-items-center rounded-full"]}>
+                <span class="size-2.5 rounded-full bg-app-accent" />
+              </span>
             </a>
             <a href={repo} class="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink">
               View on GitHub

@@ -3,24 +3,28 @@
 @import "@fontsource-variable/instrument-sans";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* The page is monochrome and follows the system theme. Colour lives only inside the launcher,
-   whose app-* tokens are the app's own palette (Palette::new in app/src/main.rs). */
+/* The page takes the app icon's colours and follows the system theme: line work on a ground that
+   runs from page-top to page, and one accent. The app-* tokens are the app's own palette
+   (Palette::new in app/src/main.rs). */
 @theme {
   --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
   --font-system: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 
-  --color-page: light-dark(#f4f4f5, #101012);
-  --color-ink: light-dark(#18181b, #f3f4f6);
-  --color-soft: light-dark(#52525b, #a1a1aa);
-  --color-rule: light-dark(#d4d4d8, #2a2a2e);
-  --color-app: light-dark(#fafafa, #1c1c1f);
-  --color-app-border: light-dark(#d4d4d8, #3f3f46);
-  --color-app-line: light-dark(#e4e4e7, #2a2a2e);
-  --color-app-muted: light-dark(#6b7280, #9ca3af);
-  --color-app-accent: light-dark(#2563eb, #60a5fa);
-  --color-app-selected: light-dark(#dbeafe, #2f3a4f);
+  --color-page-top: light-dark(#f8fafd, #1e2a4a);
+  --color-page: light-dark(#e6ebf5, #0b1020);
+  --color-ink: light-dark(#0b1020, #f5f7fb);
+  --color-soft: light-dark(#55627f, #9aa7c4);
+  --color-rule: light-dark(#c3cbdd, #2a3655);
+  --color-app-top: light-dark(#f8fafd, #1e2a4a);
+  --color-app: light-dark(#e6ebf5, #0b1020);
+  --color-app-border: light-dark(#c3cbdd, #34415f);
+  --color-app-line: light-dark(#d5dbe9, #2a3655);
+  --color-app-outline: light-dark(#1e2a4a, #ffffff);
+  --color-app-muted: light-dark(#55627f, #9aa7c4);
+  --color-app-accent: light-dark(#3b82f6, #60a5fa);
+  --color-app-selected: light-dark(#8d9ab8, #7386b0);
 
   --animate-caret: caret 1.1s steps(1) infinite;
   @keyframes caret {

@@ -1,7 +1,8 @@
--- The part of the `onesearch` API that is written in Lua, over what extensions.rs gives natively.
--- It runs once in each extension's Lua state, before the extension loads.
--- `name` is the extension's; `link` hands a `onesearch://` link to the launcher.
-local name, link = ...
+-- The part of the `onesearch` API that is written in Lua, over what extensions.rs gives natively,
+-- and the loading of the extension. It runs once in each extension's Lua state.
+-- `name` is the extension's and `entry` its file; `link` hands a `onesearch://` link to the
+-- launcher; `current` is the seq of the latest search.
+local name, entry, link, current = ...
 local api = onesearch
 local home = os.getenv("HOME")
 
@@ -99,3 +100,66 @@ function api.best(rows, n)
   end
   return best
 end
+
+local dir = entry:match("^(.*)/")
+package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
+local module = dofile(entry)
+if type(module) ~= "table" or not (module.search or module.query) then
+  error("the returned table has neither `search` nor `query`", 0)
+end
+
+-- A folder extension's `icon.svg` is the icon of its rows that name none.
+local default_icon = entry:match("/init%.lua$") and api.fs.stat(dir .. "/icon.svg") and dir .. "/icon.svg" or nil
+
+-- What Enter and the row actions do, for the rows of the latest search this extension answered.
+local callbacks = {}
+
+-- The first of `run`, `url` and `copy` the table has; with none, copying the title.
+local function action(item, title)
+  local url, text = item.url, item.copy or title
+  callbacks[#callbacks + 1] = item.run
+    or url and function() api.open(url) end
+    or function() api.clipboard.write(text) end
+  return #callbacks
+end
+
+-- The rows the extension lists for `query`, as the launcher takes them: a row that names no
+-- score gets 50. `keyword` says the extension's keyword was typed, so `query` is the text after it.
+local function search(seq, query, keyword)
+  local found = module.search(query, {
+    keyword = keyword,
+    cancelled = function()
+      return current() ~= seq
+    end,
+  })
+  callbacks = { seq = seq }
+  local rows = {}
+  for at, item in ipairs(type(found) == "table" and found or {}) do
+    local title, actions = item.title .. "", {}
+    for n, extra in ipairs(item.actions or {}) do
+      actions[n] = { title = extra.title .. "", action = action(extra, extra.title) }
+    end
+    local icon = item.icon or default_icon
+    rows[at] = {
+      title = title,
+      subtitle = (item.subtitle or "") .. "",
+      icon = icon and (icon:sub(1, 1) == "/" and icon or dir .. "/" .. icon),
+      score = item.score or 50,
+      action = action(item, title),
+      actions = actions,
+    }
+  end
+  return rows
+end
+
+-- Calls the callback at `index` of search `seq`; false when a newer search has replaced its rows.
+local function run(seq, index)
+  local callback = callbacks.seq == seq and callbacks[index]
+  if callback then
+    callback()
+  end
+  return callback ~= nil and callback ~= false
+end
+
+local declared = { keyword = module.keyword, query = module.query ~= nil, empty = module.empty == true }
+return declared, module.search and search or nil, module.query, run

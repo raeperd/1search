@@ -225,7 +225,7 @@ impl Launcher {
     }
 
     /// Waits for a run to end, failed or not, past the `runs_finished` read before starting it: a
-    /// row's `run` callback or an app row's action. A failed run's status is in the snapshot returned.
+    /// row's action. A failed run's status is in the snapshot returned.
     pub fn ran(&mut self, after: u64) -> Snapshot {
         // The app gives a `run` callback 30 seconds.
         self.wait_within(Duration::from_secs(35), "a run to finish", |s| s.runs_finished > after)

@@ -224,7 +224,8 @@ fn action_performs_the_selected_rows_nth_action() {
     assert_eq!(snapshot.rows[0].actions, vec!["Show in Finder", "Copy Path"]);
     launcher.send("action 2");
     launcher.wait_for("the launcher to hide", |s| !s.visible);
-    assert_eq!(clipboard(), "/tmp/a");
+    // The extension copies on its own thread, a moment after the launcher hides.
+    wait_until("the path to be copied", || clipboard() == "/tmp/a");
 
     launcher.send("toggle");
     launcher.type_text("file b");

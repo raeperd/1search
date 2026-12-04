@@ -29,7 +29,7 @@ unsafe extern "C" {
     fn CGEventPost(tap: u32, event: &CFType);
 }
 
-pub fn copy(text: &str, kind: Option<&str>) {
+pub fn clipboard(text: &str, kind: Option<&str>, do_paste: bool) {
     autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
         pb.clearContents();
@@ -42,17 +42,17 @@ pub fn copy(text: &str, kind: Option<&str>) {
                 pb.writeObjects(&NSArray::from_retained_slice(&urls));
             }
             Some("image") => {
-                let png = std::fs::read(text).unwrap_or_default();
-                pb.setData_forType(Some(&NSData::with_bytes(&png)), unsafe { NSPasteboardTypePNG });
+                let data = NSData::with_bytes(&std::fs::read(text).unwrap_or_default());
+                pb.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG });
             }
             _ => _ = pb.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString }),
         }
     });
-}
-
-pub fn paste() {
+    if !do_paste {
+        return;
+    }
     let deadline = Instant::now() + Duration::from_secs(1);
-    while dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).keyWindow().is_some())
+    while dispatch2::run_on_main(|m| NSApplication::sharedApplication(m).keyWindow().is_some())
         && Instant::now() < deadline
     {
         thread::sleep(Duration::from_millis(10));
@@ -99,8 +99,7 @@ fn read_pasteboard(pb: &NSPasteboard) -> Option<Value> {
     if !paths.is_empty() {
         return Some(json!({ "text": paths.join("\n"), "kind": "file" }));
     }
-    if let Some(text) = pb.stringForType(unsafe { NSPasteboardTypeString }) {
-        let text = text.to_string();
+    if let Some(text) = pb.stringForType(unsafe { NSPasteboardTypeString }).map(|s| s.to_string()) {
         return (!text.is_empty() && text.chars().count() <= 32_000).then(|| json!({ "text": text, "kind": "text" }));
     }
     let (img, png) = match pb.dataForType(unsafe { NSPasteboardTypePNG }) {
@@ -117,9 +116,8 @@ fn read_pasteboard(pb: &NSPasteboard) -> Option<Value> {
     let file = config::data_dir().join("clipboard").join(format!("{hash:016x}.png"));
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, bytes).ok()?;
-    Some(
-        json!({ "text": file.display().to_string(), "kind": "image", "size": { "width": img.pixelsWide(), "height": img.pixelsHigh() } }),
-    )
+    let size = json!({ "width": img.pixelsWide(), "height": img.pixelsHigh() });
+    Some(json!({ "text": file.display().to_string(), "kind": "image", "size": size }))
 }
 
 pub fn launch_at_login(on: bool) {
@@ -140,22 +138,28 @@ pub fn launch_at_login(on: bool) {
     _ = std::fs::write(file, plist);
 }
 
-pub fn times(path: &Path) -> Option<(f64, f64)> {
+pub fn stat(path: &Path) -> (Option<String>, f64, f64) {
     #[repr(C, packed(4))]
     struct Reply {
         length: u32,
         modified: libc::timespec,
         added: libc::timespec,
     }
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut attr: libc::attrlist = unsafe { std::mem::zeroed() };
+    let (Ok(real), Ok(cpath)) = (path.canonicalize(), std::ffi::CString::new(path.as_os_str().as_bytes())) else {
+        return (None, 0., 0.);
+    };
+    let (mut attr, mut reply): (libc::attrlist, Reply) = unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
     (attr.bitmapcount, attr.commonattr) = (libc::ATTR_BIT_MAP_COUNT, libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME);
-    let mut reply: Reply = unsafe { std::mem::zeroed() };
     let ok = unsafe {
-        libc::getattrlist(path.as_ptr(), (&raw mut attr).cast(), (&raw mut reply).cast(), size_of::<Reply>(), 0)
+        libc::getattrlist(cpath.as_ptr(), (&raw mut attr).cast(), (&raw mut reply).cast(), size_of::<Reply>(), 0)
     };
     let secs = |t: libc::timespec| t.tv_sec as f64 + t.tv_nsec as f64 / 1e9;
-    (ok == 0 && reply.length as usize == size_of::<Reply>()).then(|| (secs(reply.modified), secs(reply.added)))
+    let valid = ok == 0 && reply.length as usize == size_of::<Reply>();
+    if valid {
+        (Some(real.to_string_lossy().into_owned()), secs(reply.modified), secs(reply.added))
+    } else {
+        (None, 0., 0.)
+    }
 }
 
 pub struct Placement {
@@ -175,15 +179,17 @@ impl Placement {
                 (l..l + w).contains(&x) && (t..t + h).contains(&y)
             })
         };
+        let pos_file = config::data_dir().join("position.json");
         let saved = config::bool_or(cfg, "drag_to_move", false)
-            .then(|| serde_json::from_slice::<Value>(&std::fs::read(pos_file()).ok()?).ok())
+            .then(|| serde_json::from_slice::<Value>(&std::fs::read(&pos_file).ok()?).ok())
             .flatten()
             .and_then(|v| Some([v.get("x")?.as_f64()? as f32, v.get("y")?.as_f64()? as f32]));
         let at_saved = saved.and_then(|p| Some((showing(p[0], p[1])?, p)));
         if saved.is_some() && at_saved.is_none() {
-            _ = std::fs::remove_file(pos_file());
+            _ = std::fs::remove_file(pos_file);
         }
-        let (px, py) = MainThreadMarker::new().and_then(primary_height).map_or((0., 0.), |h| {
+        let top_h = MainThreadMarker::new().and_then(|m| Some(NSScreen::screens(m).firstObject()?.frame().size.height));
+        let (px, py) = top_h.map_or((0., 0.), |h| {
             let p = NSEvent::mouseLocation();
             (p.x as f32, (h - p.y) as f32)
         });
@@ -210,7 +216,8 @@ impl Placement {
 
     pub fn hidden(&self) {
         if let Some([x, y]) = self.dragged() {
-            _ = std::fs::write(pos_file(), serde_json::to_vec(&json!({ "x": x, "y": y })).unwrap());
+            let file = config::data_dir().join("position.json");
+            _ = std::fs::write(file, serde_json::to_vec(&json!({ "x": x, "y": y })).unwrap());
         }
     }
 
@@ -218,9 +225,8 @@ impl Placement {
         let (win, top) = window()?;
         let f = win.frame();
         let now = [f.origin.x as f32, (top - f.origin.y - f.size.height) as f32];
-        (config::bool_or(&config::raw(), "drag_to_move", false)
-            && ((now[0] - self.opened[0]).abs() > 1. || (now[1] - self.opened[1]).abs() > 1.))
-            .then_some(now)
+        let moved = (now[0] - self.opened[0]).abs() > 1. || (now[1] - self.opened[1]).abs() > 1.;
+        (config::bool_or(&config::raw(), "drag_to_move", false) && moved).then_some(now)
     }
 }
 
@@ -230,16 +236,8 @@ pub fn drag(x: f32, y: f32) {
     }
 }
 
-fn primary_height(mtm: MainThreadMarker) -> Option<f64> {
-    Some(NSScreen::screens(mtm).firstObject()?.frame().size.height)
-}
-
 fn window() -> Option<(Retained<NSWindow>, f64)> {
     let mtm = MainThreadMarker::new()?;
     let win = NSApplication::sharedApplication(mtm).windows().iter().find(|w| w.title().to_string() == "1search")?;
-    Some((win, primary_height(mtm)?))
-}
-
-fn pos_file() -> PathBuf {
-    config::data_dir().join("position.json")
+    Some((win, NSScreen::screens(mtm).firstObject()?.frame().size.height))
 }

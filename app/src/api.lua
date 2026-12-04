@@ -291,9 +291,9 @@ end
 -- A folder extension's `icon.svg` is the icon of its rows that name none.
 local default_icon = entry:match("/init%.lua$") and api.fs.stat(dir .. "/icon.svg") and dir .. "/icon.svg" or nil
 
--- What Enter and the row actions do, keyed by search seq so a background `run` search keeps the
--- foreground launcher's rows runnable.
-local callbacks, seqs = {}, {}
+-- What Enter and the row actions do, keyed by opaque row id, keeping the last 8 searches runnable
+-- so a background `run` search keeps the foreground launcher's rows alive.
+local callbacks, buckets, next_id = {}, {}, 0
 
 -- The first of `run`, `url` and `copy` the table has; with none, copying the title.
 local function make_action(item, title)
@@ -312,21 +312,19 @@ local function search(seq, query, keyword)
       return native.current() ~= seq
     end,
   })
-  local bucket = {}
-  callbacks[seq], seqs[#seqs + 1] = bucket, seq
-  if #seqs > 8 then
-    callbacks[table.remove(seqs, 1)] = nil
-  end
-  local rows = {}
+  local bucket, rows = {}, {}
   for at, item in ipairs(type(found) == "table" and found or {}) do
     local title, actions, fns = item.title .. "", {}, {}
     fns[0] = make_action(item, title)
     for n, extra in ipairs(item.actions or {}) do
       actions[n], fns[n] = extra.title .. "", make_action(extra, extra.title)
     end
-    bucket[at] = fns
+    next_id = next_id + 1
+    callbacks[next_id], bucket[at] = fns, next_id
     local icon = item.icon or default_icon
     rows[at] = {
+      source = name,
+      id = next_id,
       title = title,
       subtitle = (item.subtitle or "") .. "",
       icon = icon and (icon:sub(1, 1) == "/" and icon or dir .. "/" .. icon),
@@ -334,13 +332,18 @@ local function search(seq, query, keyword)
       score = item.score or 50,
     }
   end
+  buckets[#buckets + 1] = bucket
+  if #buckets > 8 then
+    for _, id in ipairs(table.remove(buckets, 1)) do
+      callbacks[id] = nil
+    end
+  end
   return rows
 end
 
--- Calls action `extra` (0 = primary, 1.. = extra actions) of `row` in search `seq`.
-local function run(seq, row, extra)
-  local fns = callbacks[seq] and callbacks[seq][row]
-  local callback = fns and fns[extra]
+-- Calls action `extra` (0 = primary, 1.. = extra actions) of row `id`.
+local function run(id, extra)
+  local callback = callbacks[id] and callbacks[id][extra]
   if callback then
     callback()
   end

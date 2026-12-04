@@ -24,6 +24,7 @@ pub fn bool_or(r: &Raw, k: &str, d: bool) -> bool {
 pub fn u64_or(r: &Raw, k: &str, d: u64) -> u64 {
     r.get(k).and_then(Value::as_u64).unwrap_or(d)
 }
+
 pub fn scale(r: &Raw) -> f32 {
     match r.get("size").and_then(Value::as_str) {
         Some("large") => 1.1,
@@ -33,13 +34,12 @@ pub fn scale(r: &Raw) -> f32 {
 }
 
 pub fn disabled(r: &Raw) -> Vec<String> {
-    r.get("disabled")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
-        .unwrap_or_default()
+    let a = r.get("disabled").and_then(Value::as_array);
+    a.into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect()
 }
 
 fn valid(field: &str, v: &Value) -> bool {
+    let strs = |a: &Vec<Value>| a.iter().all(Value::is_string);
     match field {
         "hotkey" => v.is_string(),
         "theme" => matches!(v.as_str(), Some("dark" | "light" | "system")),
@@ -47,9 +47,7 @@ fn valid(field: &str, v: &Value) -> bool {
         "window_mode" => matches!(v.as_str(), Some("expanded" | "compact")),
         "keep_query_seconds" => v.as_u64().is_some(),
         "launch_at_login" | "drag_to_move" => v.is_boolean(),
-        "app_dirs" | "hidden" | "favorites" | "disabled" => {
-            v.as_array().is_some_and(|a| a.iter().all(Value::is_string))
-        }
+        "app_dirs" | "hidden" | "favorites" | "disabled" => v.as_array().is_some_and(strs),
         "aliases" => v.as_object().is_some_and(|o| o.values().all(Value::is_string)),
         "hotkeys" => v
             .as_object()
@@ -60,17 +58,14 @@ fn valid(field: &str, v: &Value) -> bool {
 
 pub fn set(field: &str, value: impl serde::Serialize) {
     let value = serde_json::to_value(value).unwrap();
+    let path = data_dir().join("config.json");
+    let Ok(mut file) = std::fs::read(&path).map_or_else(|_| Ok(Raw::new()), |b| serde_json::from_slice::<Raw>(&b))
+    else {
+        return;
+    };
     if !valid(field, &value) {
         return;
     }
-    let path = data_dir().join("config.json");
-    let mut file: Raw = match std::fs::read(&path) {
-        Ok(b) => match serde_json::from_slice(&b) {
-            Ok(f) => f,
-            Err(_) => return,
-        },
-        Err(_) => Raw::new(),
-    };
     file.insert(field.into(), value);
     *CURRENT.write().unwrap() = Arc::new(file.clone());
     _ = std::fs::create_dir_all(path.parent().unwrap());
@@ -88,8 +83,8 @@ pub fn create() -> bool {
 }
 
 fn load() -> Arc<Raw> {
-    let path = data_dir().join("config.json");
-    Arc::new(std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
+    let bytes = std::fs::read(data_dir().join("config.json")).ok();
+    Arc::new(bytes.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
 }
 
 pub fn data_dir() -> PathBuf {

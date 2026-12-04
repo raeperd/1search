@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Clone, Default, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub status: String,
@@ -33,11 +33,8 @@ pub struct Snapshot {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Row {
-    #[serde(default)]
     pub source: String,
-    #[serde(skip)]
-    pub seq: u64,
-    #[serde(skip)]
+    #[serde(default, skip_serializing)]
     pub id: usize,
     pub title: String,
     pub subtitle: String,
@@ -46,7 +43,7 @@ pub struct Row {
     pub score: f64,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Extension {
     pub name: String,
     pub bundled: bool,

@@ -66,19 +66,13 @@ function api.confirm(message)
   return select(2, api.exec("/usr/bin/osascript", script)) == 0
 end
 
--- `how` is nil, as a double click in Finder would; "reveal", selected in a Finder window; or
--- "editor", in the default text editor. A test names another program in NATIVECAST_OPEN, which
--- runs in place of `open` and writes its arguments down.
-local hows = { reveal = "-R", editor = "-t" }
-function api.open(target, how)
+-- Opens a path or a URL as a double click in Finder would. A test names another program in
+-- NATIVECAST_OPEN, which runs in place of `open` and writes its arguments down.
+function api.open(target)
   if target:find("^onesearch://") then
     return link(target)
   end
-  local args = { target }
-  if how then
-    table.insert(args, 1, hows[how] or error("cannot open as " .. tostring(how), 0))
-  end
-  if select(2, api.exec(os.getenv("NATIVECAST_OPEN") or "/usr/bin/open", args)) ~= 0 then
+  if select(2, api.exec(os.getenv("NATIVECAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then
     error("could not open " .. target, 0)
   end
 end

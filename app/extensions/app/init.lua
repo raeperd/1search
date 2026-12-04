@@ -9,6 +9,10 @@ local function backup_dir()
   return onesearch.config.backup_dir or os.getenv("HOME") .. "/Desktop"
 end
 
+-- `open` itself, for the flags `onesearch.open` does not take: -t opens in the default text editor
+-- and -R selects in a Finder window. A test names another program in NATIVECAST_OPEN.
+local open = os.getenv("NATIVECAST_OPEN") or "/usr/bin/open"
+
 local commands = {
   { title = "Open Config File", run = function()
     local file = assert(io.open(config_file, "a"))
@@ -16,7 +20,7 @@ local commands = {
       file:write("{}\n")
     end
     file:close()
-    onesearch.open(config_file, "editor")
+    onesearch.exec(open, { "-t", config_file })
   end },
   { title = "Open Extensions Folder", run = function() onesearch.open(dir .. "/extensions") end },
   { title = "Open Data Folder", run = function() onesearch.open(dir) end },
@@ -31,7 +35,7 @@ local commands = {
     end
     local _, status, err = onesearch.exec("/bin/sh", args)
     assert(status == 0, err)
-    onesearch.open(out, "reveal")
+    onesearch.exec(open, { "-R", out })
   end },
   { title = "Import Backup", run = function()
     local folder, newest = backup_dir(), nil

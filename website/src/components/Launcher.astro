@@ -1,7 +1,7 @@
 ---
-// The launcher window, drawn with the app's sizes and colours, once per example search.
+// The launcher window, drawn with the app's sizes, shapes and colours, once per example search.
 // Radio inputs switch between the searches, so the demo needs no script.
-const tile = "bg-app-line text-app-muted";
+const tile = "bg-rule text-soft";
 const app = (name: string, tone: string) => ({
   glyph: name[0],
   tone,
@@ -29,32 +29,38 @@ const searches = [
           name="search"
           id={`search-${index}`}
           checked={index === 0}
-          class="sr-only [&:checked+label]:border-ink [&:checked+label]:bg-ink [&:checked+label]:text-page [&:checked+label+div]:block [&:focus-visible+label]:outline-2"
+          class="sr-only [&:checked+label]:border-ink [&:checked+label]:bg-ink [&:checked+label]:text-ground [&:checked+label+div]:block [&:focus-visible+label]:outline-2"
         />
         <label
           for={`search-${index}`}
-          class="order-2 cursor-pointer rounded-md border border-rule px-2 py-1 font-mono text-xs outline-offset-2 outline-app-accent hover:border-ink"
+          class="order-2 cursor-pointer rounded-full border border-rule px-2.5 py-1 font-mono text-xs outline-offset-2 outline-accent hover:border-ink"
         >
           {text}
         </label>
-        <div class="order-1 mb-3 hidden basis-full overflow-hidden rounded-xl border border-app-border bg-app font-system shadow-2xl shadow-black/15">
-          <p class="flex items-center border-b border-app-line px-4 py-3 text-xl/7">
-            {text}
-            <span class="ml-0.5 h-6 w-0.5 bg-app-accent motion-safe:animate-caret" />
+        <div class="order-1 mb-3 hidden basis-full overflow-hidden rounded-2xl border border-edge bg-linear-to-b from-ground-top to-ground font-system shadow-2xl shadow-black/15">
+          <p class="m-1.5 flex items-center gap-2.5 rounded-full border border-edge bg-glass px-3.5 py-1.5 text-xl/7">
+            <svg viewBox="0 0 132 132" class="size-4.5 shrink-0 fill-current" aria-hidden="true">
+              <path d="M72 0A66 66 0 1 0 123 99A56 56 0 1 1 72 0Z" />
+            </svg>
+            <span class="flex grow items-center">
+              {text}
+              <span class="ml-0.5 h-6 w-0.5 bg-accent motion-safe:animate-caret" />
+            </span>
+            <span class="size-2 rounded-full bg-accent" />
           </p>
           <ul class="flex h-48 flex-col p-2">
             {rows.map((row, selected) => (
-              <li class:list={["flex h-11 items-center gap-3 rounded-md px-3", selected === 0 && "bg-app-selected"]}>
+              <li class:list={["flex h-11 items-center gap-3 rounded-full px-3", selected === 0 && "bg-selected"]}>
                 <span class:list={["grid size-7 shrink-0 place-items-center rounded-md text-sm", row.tone]}>{row.glyph}</span>
                 <span class="min-w-0 grow">
                   <span class="block truncate text-sm/5">{row.title}</span>
-                  <span class="block truncate text-xs/4 text-app-muted">{row.subtitle}</span>
+                  <span class="block truncate text-xs/4 text-soft">{row.subtitle}</span>
                 </span>
-                <span class="text-xs text-app-muted">{row.source}</span>
+                <span class="text-xs text-soft">{row.source}</span>
               </li>
             ))}
           </ul>
-          <p class="flex justify-between border-t border-app-line px-4 py-1.5 text-xs text-app-muted">
+          <p class="flex justify-between border-t border-rule px-4 py-1.5 text-xs text-soft">
             <span>Ready</span>
             <span>⌘K Actions</span>
           </p>

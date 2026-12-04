@@ -26,7 +26,7 @@ cd 1search
 scripts/package.sh       # builds dist/1search.app and dist/1search.dmg
 open dist/1search.app    # then press Control+Option+Space`;
 const themes = { light: "github-light", dark: "github-dark" } as const;
-const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
+const code = "rounded-2xl border border-edge !bg-glass p-4 text-sm/6";
 ---
 
 <!doctype html>
@@ -40,8 +40,8 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
     <meta property="og:description" content={description} />
     <link rel="icon" type="image/svg+xml" href={icon} />
   </head>
-  <body class="bg-page font-sans text-ink antialiased">
-    <header class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-5 text-sm">
+  <body class="bg-ground bg-linear-to-b from-ground-top to-ground bg-fixed font-sans text-ink antialiased">
+    <header class="mx-auto mt-5 flex w-[calc(100%-2.5rem)] max-w-278 items-center gap-6 rounded-full border border-edge bg-glass py-2 pr-6 pl-3 text-sm">
       <a href="#top" class="mr-auto flex items-center gap-2 font-display text-lg font-semibold">
         <img src={icon} alt="" class="size-7" />1search
       </a>
@@ -55,7 +55,9 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
     <main id="top">
       <div class="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-12 px-5 pt-12 pb-20 lg:grid-cols-[5fr_7fr] lg:pt-20 lg:pb-28">
         <div class="flex flex-col items-start gap-6">
-          <p class="font-mono text-xs text-soft">Open source · macOS on Apple silicon · early build</p>
+          <p class="flex items-center gap-2 font-mono text-xs text-soft">
+            <span class="size-2 rounded-full bg-accent"></span>Open source · macOS on Apple silicon · early build
+          </p>
           <h1 class="font-display text-5xl/[1.02] font-bold tracking-tight text-balance sm:text-6xl/[1.02]">
             Bring your own features.
           </h1>
@@ -64,10 +66,10 @@ const code = "rounded-xl border border-rule !bg-app p-4 text-sm/6";
             features are Lua files you can read and change.
           </p>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <a href="#install" class="rounded-full bg-ink px-5 py-2.5 font-medium text-page hover:opacity-85">
+            <a href="#install" class="rounded-full bg-ink px-5 py-2.5 font-medium text-ground hover:opacity-85">
               Build from source
             </a>
-            <a href={repo} class="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink">
+            <a href={repo} class="font-medium underline decoration-edge underline-offset-4 hover:decoration-ink">
               View on GitHub
             </a>
           </div>

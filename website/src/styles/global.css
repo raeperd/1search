@@ -3,24 +3,23 @@
 @import "@fontsource-variable/instrument-sans";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* The page is monochrome and follows the system theme. Colour lives only inside the launcher,
-   whose app-* tokens are the app's own palette (Palette::new in app/src/main.rs). */
+/* The page follows the system theme and wears the app's own palette (Palette::new in
+   app/src/main.rs): a navy ground, glass surfaces with a sky-blue edge, and one accent. */
 @theme {
   --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
   --font-system: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 
-  --color-page: light-dark(#f4f4f5, #101012);
-  --color-ink: light-dark(#18181b, #f3f4f6);
-  --color-soft: light-dark(#52525b, #a1a1aa);
-  --color-rule: light-dark(#d4d4d8, #2a2a2e);
-  --color-app: light-dark(#fafafa, #1c1c1f);
-  --color-app-border: light-dark(#d4d4d8, #3f3f46);
-  --color-app-line: light-dark(#e4e4e7, #2a2a2e);
-  --color-app-muted: light-dark(#6b7280, #9ca3af);
-  --color-app-accent: light-dark(#2563eb, #60a5fa);
-  --color-app-selected: light-dark(#dbeafe, #2f3a4f);
+  --color-ground-top: light-dark(#f5f8fe, #1e2a4a);
+  --color-ground: light-dark(#e2eaf8, #0b1020);
+  --color-ink: light-dark(#0b1020, #f3f6fc);
+  --color-soft: light-dark(#4a5878, #9fb0d0);
+  --color-rule: light-dark(rgb(11 16 32 / 0.1), rgb(243 246 252 / 0.1));
+  --color-glass: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
+  --color-edge: light-dark(rgb(59 130 246 / 0.5), rgb(96 165 250 / 0.5));
+  --color-accent: light-dark(#3b82f6, #60a5fa);
+  --color-selected: light-dark(rgb(59 130 246 / 0.14), rgb(255 255 255 / 0.1));
 
   --animate-caret: caret 1.1s steps(1) infinite;
   @keyframes caret {

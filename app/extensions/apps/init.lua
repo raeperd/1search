@@ -244,7 +244,10 @@ end
 -- then the favorite actions, Hide from Search, and Reset Ranking once something was learned.
 local function actions(app, pid)
   local list = {
-    { title = "Show in Finder", run = function() onesearch.open(app.path, "reveal") end },
+    { title = "Show in Finder", run = function()
+      -- -R selects the app in a Finder window. A test names another program in NATIVECAST_OPEN.
+      onesearch.exec(os.getenv("NATIVECAST_OPEN") or "/usr/bin/open", { "-R", app.path })
+    end },
     { title = "Copy Path", copy = app.path },
   }
   local function add(title, run)

@@ -93,7 +93,7 @@ impl Engine {
             next_seq: AtomicU64::new(0),
             current: Arc::new(AtomicU64::new(0)),
         });
-        let (watcher, disabled) = (engine.clone(), config::current().disabled.clone());
+        let (watcher, disabled) = (engine.clone(), config::disabled(&config::raw()));
         thread::spawn(move || {
             let mut names: Vec<String> = [Some(&watcher.dir), watcher.bundled.as_ref()]
                 .into_iter()
@@ -254,7 +254,7 @@ impl Engine {
         };
         let (disabled, dir) = (Mutex::new(disabled), self.dir.clone());
         config::watch(move || {
-            let (now, mut before) = (config::current().disabled.clone(), disabled.lock().unwrap());
+            let (now, mut before) = (config::disabled(&config::raw()), disabled.lock().unwrap());
             for n in now.iter().chain(before.iter()).filter(|n| now.contains(n) != before.contains(n)) {
                 _ = tx.send(dir.join(n));
             }
@@ -272,7 +272,7 @@ impl Engine {
     }
 
     fn reload(&self, name: &str) {
-        if config::current().disabled.iter().any(|d| d == name) {
+        if config::disabled(&config::raw()).iter().any(|d| d == name) {
             if self.extensions.lock().unwrap().remove(name).is_some() {
                 crate::emit(Event::Status(format!("Disabled {name}")));
             }

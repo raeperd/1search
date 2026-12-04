@@ -18,14 +18,15 @@ use objc2_core_foundation::{CFRetained, CFType};
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
 use serde_json::json;
 
-use crate::config;
-use crate::extensions::Engine;
+use crate::{config, extensions::Engine};
 
-const COMMAND: u64 = 1 << 20;
-const HID_EVENT_TAP: u32 = 0;
-const PRIVATE: [&str; 2] = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut CFType;
+    fn CGEventSetFlags(event: &CFType, flags: u64);
+    fn CGEventPost(tap: u32, event: &CFType);
+}
 
-/// Replaces the clipboard with `text`: plain text, newline-separated file paths (`"file"`), or a PNG path (`"image"`).
 pub fn copy(text: &str, kind: Option<&str>) {
     autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
@@ -47,7 +48,6 @@ pub fn copy(text: &str, kind: Option<&str>) {
     });
 }
 
-/// Waits for the launcher to give up the keyboard, then sends Cmd+V.
 pub fn paste() {
     let deadline = Instant::now() + Duration::from_secs(1);
     while dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).keyWindow().is_some())
@@ -56,24 +56,16 @@ pub fn paste() {
         thread::sleep(Duration::from_millis(10));
     }
     for down in [true, false] {
-        // Key code 9 is V on an ANSI keyboard.
-        let Some(event) = NonNull::new(unsafe { CGEventCreateKeyboardEvent(ptr::null(), 9, down) }) else { return };
-        let event = unsafe { CFRetained::from_raw(event) };
+        // Key code 9 is V on an ANSI keyboard; 1 << 20 is Command; tap 0 is HID.
+        let Some(ev) = NonNull::new(unsafe { CGEventCreateKeyboardEvent(ptr::null(), 9, down) }) else { return };
+        let ev = unsafe { CFRetained::from_raw(ev) };
         unsafe {
-            CGEventSetFlags(&event, COMMAND);
-            CGEventPost(HID_EVENT_TAP, &event);
+            CGEventSetFlags(&ev, 1 << 20);
+            CGEventPost(0, &ev);
         }
     }
 }
 
-#[link(name = "CoreGraphics", kind = "framework")]
-unsafe extern "C" {
-    fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut CFType;
-    fn CGEventSetFlags(event: &CFType, flags: u64);
-    fn CGEventPost(tap: u32, event: &CFType);
-}
-
-/// Polls the pasteboard twice a second and forwards each new copy to extensions with a `copied` hook.
 pub fn watch_clipboard(engine: Arc<Engine>) {
     thread::spawn(move || {
         let pb = NSPasteboard::generalPasteboard();
@@ -81,19 +73,19 @@ pub fn watch_clipboard(engine: Arc<Engine>) {
         loop {
             thread::sleep(Duration::from_millis(500));
             let count = pb.changeCount();
-            if count == seen {
-                continue;
-            }
-            seen = count;
-            if config::raw().get("clipboard_history").and_then(serde_json::Value::as_bool).unwrap_or(true) {
-                engine.copied(|| autoreleasepool(|_| read_pasteboard(&pb)));
+            if count != seen {
+                seen = count;
+                if config::raw().get("clipboard_history").and_then(serde_json::Value::as_bool).unwrap_or(true) {
+                    engine.copied(|| autoreleasepool(|_| read_pasteboard(&pb)));
+                }
             }
         }
     });
 }
 
 fn read_pasteboard(pb: &NSPasteboard) -> Option<serde_json::Value> {
-    if pb.types()?.iter().any(|k| PRIVATE.contains(&k.to_string().as_str())) {
+    let concealed = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
+    if pb.types()?.iter().any(|k| concealed.contains(&k.to_string().as_str())) {
         return None;
     }
     let paths: Vec<String> = pb
@@ -110,13 +102,13 @@ fn read_pasteboard(pb: &NSPasteboard) -> Option<serde_json::Value> {
         let text = text.to_string();
         return (!text.is_empty() && text.chars().count() <= 32_000).then(|| json!({ "text": text, "kind": "text" }));
     }
-    let (image, png) = match pb.dataForType(unsafe { NSPasteboardTypePNG }) {
+    let (img, png) = match pb.dataForType(unsafe { NSPasteboardTypePNG }) {
         Some(png) => (NSBitmapImageRep::imageRepWithData(&png)?, png),
         None => {
-            let image = NSBitmapImageRep::imageRepWithData(&*pb.dataForType(unsafe { NSPasteboardTypeTIFF })?)?;
+            let img = NSBitmapImageRep::imageRepWithData(&*pb.dataForType(unsafe { NSPasteboardTypeTIFF })?)?;
             let png =
-                unsafe { image.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
-            (image, png)
+                unsafe { img.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+            (img, png)
         }
     };
     let bytes = png.to_vec();
@@ -125,11 +117,10 @@ fn read_pasteboard(pb: &NSPasteboard) -> Option<serde_json::Value> {
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, bytes).ok()?;
     Some(
-        json!({ "text": file.display().to_string(), "kind": "image", "size": { "width": image.pixelsWide(), "height": image.pixelsHigh() } }),
+        json!({ "text": file.display().to_string(), "kind": "image", "size": { "width": img.pixelsWide(), "height": img.pixelsHigh() } }),
     )
 }
 
-/// Writes or removes the LaunchAgent plist for `launch_at_login`.
 pub fn launch_at_login(on: bool) {
     let dir = std::env::var_os("NATIVECAST_LAUNCH_AGENTS_DIR")
         .map(PathBuf::from)
@@ -139,27 +130,15 @@ pub fn launch_at_login(on: bool) {
         _ = std::fs::remove_file(file);
         return;
     }
-    let exe = std::env::current_exe()
-        .expect("own executable")
-        .display()
-        .to_string()
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
+    let exe = std::env::current_exe().expect("own executable").display().to_string();
+    let exe = exe.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let plist = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
-         <plist version=\"1.0\"><dict>\n\
-           <key>Label</key><string>dev.1search.app</string>\n\
-           <key>ProgramArguments</key><array><string>{exe}</string></array>\n\
-           <key>RunAtLoad</key><true/>\n\
-         </dict></plist>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>dev.1search.app</string><key>ProgramArguments</key><array><string>{exe}</string></array><key>RunAtLoad</key><true/></dict></plist>\n"
     );
     _ = std::fs::create_dir_all(&dir);
     _ = std::fs::write(file, plist);
 }
 
-/// Returns `(modified, added)` timestamps in seconds since 1970 via `getattrlist`.
 pub fn times(path: &Path) -> Option<(f64, f64)> {
     #[repr(C, packed(4))]
     struct Reply {
@@ -168,27 +147,13 @@ pub fn times(path: &Path) -> Option<(f64, f64)> {
         added: libc::timespec,
     }
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut attr = libc::attrlist {
-        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
-        reserved: 0,
-        commonattr: libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME,
-        volattr: 0,
-        dirattr: 0,
-        fileattr: 0,
-        forkattr: 0,
-    };
-    let zero = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    let mut reply = Reply { length: 0, modified: zero, added: zero };
+    let mut attr: libc::attrlist = unsafe { std::mem::zeroed() };
+    attr.bitmapcount = libc::ATTR_BIT_MAP_COUNT;
+    attr.commonattr = libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME;
+    let mut reply: Reply = unsafe { std::mem::zeroed() };
     let ok = unsafe {
-        libc::getattrlist(
-            path.as_ptr(),
-            (&raw mut attr).cast(),
-            (&raw mut reply).cast(),
-            std::mem::size_of::<Reply>(),
-            0,
-        )
+        libc::getattrlist(path.as_ptr(), (&raw mut attr).cast(), (&raw mut reply).cast(), size_of::<Reply>(), 0)
     };
     let secs = |t: libc::timespec| t.tv_sec as f64 + t.tv_nsec as f64 / 1e9;
-    (ok == 0 && reply.length as usize == std::mem::size_of::<Reply>())
-        .then(|| (secs(reply.modified), secs(reply.added)))
+    (ok == 0 && reply.length as usize == size_of::<Reply>()).then(|| (secs(reply.modified), secs(reply.added)))
 }

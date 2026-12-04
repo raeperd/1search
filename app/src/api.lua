@@ -264,16 +264,17 @@ end
 -- A folder extension's `icon.svg` is the icon of its rows that name none.
 local default_icon = entry:match("/init%.lua$") and api.fs.stat(dir .. "/icon.svg") and dir .. "/icon.svg" or nil
 
--- What Enter and the row actions do, for the rows of the latest search this extension answered.
-local callbacks = {}
+-- What Enter and the row actions do, keyed by search seq so a background `run` search keeps the
+-- foreground launcher's rows runnable.
+local callbacks, seqs = {}, {}
 
 -- The first of `run`, `url` and `copy` the table has; with none, copying the title.
-local function action(item, title)
+local function action(bucket, item, title)
   local url, text = item.url, item.copy or title
-  callbacks[#callbacks + 1] = item.run
+  bucket[#bucket + 1] = item.run
     or url and function() api.open(url) end
     or function() api.clipboard.write(text) end
-  return #callbacks
+  return #bucket
 end
 
 -- The rows the extension lists for `query`, as the launcher takes them: a row that names no
@@ -285,12 +286,16 @@ local function search(seq, query, keyword)
       return current() ~= seq
     end,
   })
-  callbacks = { seq = seq }
+  local bucket = {}
+  callbacks[seq], seqs[#seqs + 1] = bucket, seq
+  if #seqs > 8 then
+    callbacks[table.remove(seqs, 1)] = nil
+  end
   local rows = {}
   for at, item in ipairs(type(found) == "table" and found or {}) do
     local title, actions = item.title .. "", {}
     for n, extra in ipairs(item.actions or {}) do
-      actions[n] = { title = extra.title .. "", action = action(extra, extra.title) }
+      actions[n] = { title = extra.title .. "", action = action(bucket, extra, extra.title) }
     end
     local icon = item.icon or default_icon
     rows[at] = {
@@ -298,16 +303,17 @@ local function search(seq, query, keyword)
       subtitle = (item.subtitle or "") .. "",
       icon = icon and (icon:sub(1, 1) == "/" and icon or dir .. "/" .. icon),
       score = item.score or 50,
-      action = action(item, title),
+      action = action(bucket, item, title),
       actions = actions,
     }
   end
   return rows
 end
 
--- Calls the callback at `index` of search `seq`; false when a newer search has replaced its rows.
+-- Calls the callback at `index` of search `seq`; false when a newer search has dropped it.
 local function run(seq, index)
-  local callback = callbacks.seq == seq and callbacks[index]
+  local bucket = callbacks[seq]
+  local callback = bucket and bucket[index]
   if callback then
     callback()
   end

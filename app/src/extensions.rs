@@ -23,7 +23,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(50);
 /// A row as src/api.lua hands it over, from what an extension's `search` returned.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub struct Row {
     /// The extension the row came from, and the search it answered.
     #[serde(skip)]
@@ -42,7 +42,7 @@ pub struct Row {
     pub score: f64,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub struct RowAction {
     pub title: String,
     pub action: usize,
@@ -69,8 +69,8 @@ struct Declared {
 }
 
 enum Job {
-    Search { seq: u64, query: String, keyword: bool, rows: mpsc::Sender<Row> },
-    Query { seq: u64, query: String, reply: mpsc::Sender<String> },
+    Search { seq: u64, cancellable: bool, query: String, keyword: bool, rows: mpsc::Sender<Vec<Row>> },
+    Query { seq: u64, cancellable: bool, query: String, reply: mpsc::Sender<String> },
     Run { seq: u64, index: usize },
     Copied(serde_json::Value),
 }
@@ -80,7 +80,8 @@ pub struct Engine {
     /// Extensions that ship with the app; a user extension with the same name replaces one.
     bundled: Option<PathBuf>,
     extensions: Mutex<BTreeMap<String, Extension>>,
-    /// The seq of the latest search; anything older is cancelled.
+    next_seq: AtomicU64,
+    /// The seq of the latest foreground search; anything older is cancelled.
     current: Arc<AtomicU64>,
 }
 
@@ -91,8 +92,13 @@ impl Engine {
         let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
             .map(PathBuf::from)
             .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("../Resources/extensions")));
-        let engine =
-            Arc::new(Self { dir, bundled, extensions: Mutex::default(), current: Arc::new(AtomicU64::new(0)) });
+        let engine = Arc::new(Self {
+            dir,
+            bundled,
+            extensions: Mutex::default(),
+            next_seq: AtomicU64::new(0),
+            current: Arc::new(AtomicU64::new(0)),
+        });
         let watcher_engine = engine.clone();
         // Taken before the first loads, so a change saved while they run is applied after them.
         let disabled = crate::config::current().disabled.clone();
@@ -116,47 +122,82 @@ impl Engine {
         engine
     }
 
-    pub fn search(self: &Arc<Self>, seq: u64, query: String) {
+    pub fn is_current(&self, seq: u64) -> bool {
+        self.current.load(Ordering::SeqCst) == seq
+    }
+
+    pub fn search(self: &Arc<Self>, query: String) {
+        let seq = self.next_seq.fetch_add(1, Ordering::SeqCst) + 1;
         self.current.store(seq, Ordering::SeqCst);
         let engine = self.clone();
         thread::spawn(move || {
-            crate::emit(Event::SearchStarted(seq));
-            let extensions: Vec<(String, Extension)> =
-                engine.extensions.lock().unwrap().iter().map(|(name, ext)| (name.clone(), ext.clone())).collect();
-            let mut query = query;
-            for (_, extension) in extensions.iter().filter(|(_, ext)| ext.declared.query) {
-                let (reply, replies) = mpsc::channel();
-                _ = extension.jobs.send(Job::Query { seq, query: query.clone(), reply });
-                if let Ok(changed) = replies.recv() {
-                    query = changed;
+            if !engine.is_current(seq) {
+                return;
+            }
+            crate::emit(Event::Results { seq, rows: Vec::new(), searching: true, reset: true });
+            let mut rows = Vec::new();
+            for batch in engine.dispatch_search(seq, query, true) {
+                if !engine.is_current(seq) {
+                    return;
+                }
+                if !batch.is_empty() {
+                    batch.into_iter().for_each(|row| insert_row(&mut rows, row));
+                    crate::emit(Event::Results { seq, rows: rows.clone(), searching: true, reset: false });
                 }
             }
-            let (first, rest) = query.split_once(' ').unwrap_or((&query, ""));
-            let keyword =
-                extensions.iter().any(|(_, ext)| ext.declared.keyword.as_deref() == Some(first)).then_some(first);
-            // The `q` an extension's `search` gets: without its keyword, and without spaces at either end.
-            let text = if keyword.is_some() { rest.trim() } else { query.trim() };
-            let (rows, results) = mpsc::channel();
-            for (_, extension) in &extensions {
-                let runs = match keyword {
-                    Some(keyword) => extension.declared.keyword.as_deref() == Some(keyword),
-                    None => !text.is_empty() || extension.declared.empty,
-                };
-                if runs {
-                    _ = extension.jobs.send(Job::Search {
-                        seq,
-                        query: text.to_string(),
-                        keyword: keyword.is_some(),
-                        rows: rows.clone(),
-                    });
-                }
+            if engine.is_current(seq) {
+                crate::emit(Event::Results { seq, rows, searching: false, reset: false });
             }
-            drop(rows);
-            for row in results {
-                crate::emit(Event::Row(seq, row));
-            }
-            crate::emit(Event::SearchDone(seq));
         });
+    }
+
+    /// Runs `query` in the background and performs its top row, without showing the launcher or
+    /// cancelling its search.
+    pub fn run_top(self: &Arc<Self>, query: String) {
+        let seq = self.next_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let engine = self.clone();
+        thread::spawn(move || {
+            let mut rows = Vec::new();
+            for batch in engine.dispatch_search(seq, query, false) {
+                batch.into_iter().for_each(|row| insert_row(&mut rows, row));
+            }
+            if let Some(top) = rows.into_iter().next() {
+                engine.run(&top.source, top.seq, top.action);
+            }
+        });
+    }
+
+    fn dispatch_search(&self, seq: u64, mut query: String, cancellable: bool) -> mpsc::Receiver<Vec<Row>> {
+        let extensions: Vec<(String, Extension)> =
+            self.extensions.lock().unwrap().iter().map(|(name, ext)| (name.clone(), ext.clone())).collect();
+        for (_, extension) in extensions.iter().filter(|(_, ext)| ext.declared.query) {
+            let (reply, replies) = mpsc::channel();
+            _ = extension.jobs.send(Job::Query { seq, cancellable, query: query.clone(), reply });
+            if let Ok(changed) = replies.recv() {
+                query = changed;
+            }
+        }
+        let (first, rest) = query.split_once(' ').unwrap_or((&query, ""));
+        let keyword = extensions.iter().any(|(_, ext)| ext.declared.keyword.as_deref() == Some(first)).then_some(first);
+        // The `q` an extension's `search` gets: without its keyword, and without spaces at either end.
+        let text = if keyword.is_some() { rest.trim() } else { query.trim() };
+        let (rows, results) = mpsc::channel();
+        for (_, extension) in &extensions {
+            let runs = match keyword {
+                Some(keyword) => extension.declared.keyword.as_deref() == Some(keyword),
+                None => !text.is_empty() || extension.declared.empty,
+            };
+            if runs {
+                _ = extension.jobs.send(Job::Search {
+                    seq,
+                    cancellable,
+                    query: text.to_string(),
+                    keyword: keyword.is_some(),
+                    rows: rows.clone(),
+                });
+            }
+        }
+        results
     }
 
     pub fn loaded(&self) -> Vec<snapshot::Extension> {
@@ -328,30 +369,34 @@ fn run(
     };
     for job in queue {
         match job {
-            Job::Search { seq, query, keyword, rows } => {
+            Job::Search { seq, cancellable, query, keyword, rows } => {
                 let Some(search) = &search else { continue };
-                if current.load(Ordering::SeqCst) != seq {
+                if cancellable && current.load(Ordering::SeqCst) != seq {
                     continue;
                 }
-                call.set(Some(Call::new(Some(seq), TIMEOUT)));
+                call.set(Some(Call::new(cancellable.then_some(seq), TIMEOUT)));
                 let found = search.call((seq, query, keyword)).and_then(|found| lua.from_value::<Vec<Row>>(found));
                 call.set(None);
                 match found {
                     Ok(found) => {
-                        found.into_iter().for_each(|row| _ = rows.send(Row { source: name.to_string(), seq, ..row }))
+                        let batch = found.into_iter().map(|row| Row { source: name.to_string(), seq, ..row }).collect();
+                        _ = rows.send(batch);
                     }
-                    Err(error) => report(seq, error),
+                    Err(error) if cancellable => report(seq, error),
+                    Err(_) => {}
                 }
             }
-            Job::Query { seq, query, reply } => {
+            Job::Query { seq, cancellable, query, reply } => {
                 let Some(hook) = &query_hook else { continue };
-                call.set(Some(Call::new(Some(seq), TIMEOUT)));
+                call.set(Some(Call::new(cancellable.then_some(seq), TIMEOUT)));
                 let result = hook.call::<Option<String>>(query.clone());
                 call.set(None);
                 match result {
                     Ok(changed) => _ = reply.send(changed.unwrap_or(query)),
                     Err(error) => {
-                        report(seq, error);
+                        if cancellable {
+                            report(seq, error);
+                        }
                         _ = reply.send(query);
                     }
                 }
@@ -577,6 +622,13 @@ fn install_api<R: mlua::FromLuaMulti>(
     let loaded = lua.load(include_str!("api.lua")).set_name("=api.lua").call((name, entry, link, current));
     load_call.set(None);
     loaded
+}
+
+/// Inserts a row in display order: highest score first, equal scores by source name, and one
+/// source's rows keep the order it gave them.
+fn insert_row(rows: &mut Vec<Row>, row: Row) {
+    let at = rows.partition_point(|r| r.score > row.score || (r.score == row.score && r.source <= row.source));
+    rows.insert(at, row);
 }
 
 fn first_line(error: &mlua::Error) -> String {

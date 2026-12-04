@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="15" fill="#1c1c1f" />
-  <rect x="26" y="14" width="27" height="27" rx="7" fill="#969696" />
-  <rect x="13" y="24" width="27" height="27" rx="7" fill="#fff" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#020617"/></linearGradient></defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="192" y="382" width="900" height="260" rx="130" fill="#fff"/>
+  <rect x="462" y="492" width="600" height="40" rx="20" fill="#cbd5e1"/>
+  <mask id="cut"><rect x="100" y="100" width="824" height="824" fill="#fff"/><circle cx="368" cy="495" r="71" fill="#000"/></mask>
+  <circle cx="336" cy="512" r="84" fill="#111a36" mask="url(#cut)"/>
 </svg>

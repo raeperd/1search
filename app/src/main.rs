@@ -639,16 +639,26 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         "Search applications and extensions…".to_string()
     };
     cx.zoom(launcher.scale);
-    let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
-        Palette::new(dark);
+    let Palette {
+        background,
+        deep,
+        border,
+        line,
+        text: foreground,
+        muted,
+        placeholder,
+        selected,
+        bar: bar_fill,
+        on_bar,
+    } = Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);
     let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
         .key("query")
         .label("Search")
         .single_line()
         .grow(1.)
-        .color(foreground)
-        .caret(accent, accent.alpha(0.3))
+        .color(on_bar)
+        .caret(on_bar, on_bar.alpha(0.3))
         .placeholder(hint, placeholder)
         .on_edit(|launcher: &mut Launcher| &mut launcher.input)
         .on_input_key(Launcher::on_key)
@@ -681,14 +691,14 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
             .py(4.)
             .fill(background)
             .border(1., border)
-            .radius(8.);
+            .radius(20.);
         body = body.child(actions.iter().enumerate().fold(menu, |menu, (index, action)| {
             menu.child(
                 row()
                     .w_full()
                     .h(32.)
-                    .px(8.)
-                    .radius(6.)
+                    .px(12.)
+                    .radius(16.)
                     .center_y()
                     .fill(if index == chosen { selected } else { Color::TRANSPARENT })
                     .child(
@@ -707,16 +717,26 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     if actions.is_some() {
         status = status.child(text("⌘K Actions").font(small).color(muted));
     }
-    let window = col().w_full().h_full().fill(background).border(1., border).radius(12.);
+    let window = col().w_full().h_full().fill(background).gradient(background, deep).border(1., border).radius(12.);
+    // The app icon's crescent: a disc with a smaller disc of the bar's colour over its upper right.
+    let crescent = el()
+        .size(20., 20.)
+        .mx(4.)
+        .radius(10.)
+        .fill(on_bar)
+        .child(el().absolute(5.4, -0.5).size(16.9, 16.9).radius(8.45).fill(bar_fill));
+    // The app icon's bar: one solid pill that holds the crescent and the search field.
+    let pill =
+        row().grow(1.).h(40.).px(12.).gap(12.).radius(20.).center_y().fill(bar_fill).child(crescent).child(field);
     // With `drag_to_move`, pressing the bar around the field moves the window; the field keeps its presses.
-    let mut bar = row().w_full().px(16.).py(12.);
+    let mut bar = row().w_full().px(8.).py(6.);
     if config::current().drag_to_move {
         bar = bar.window_drag();
     }
     if !launcher.expanded {
-        return window.child(bar.child(field));
+        return window.child(bar.child(pill));
     }
-    window.child(bar.border_sides([0., 0., 1., 0.], line).child(field)).child(body).child(status)
+    window.child(bar.child(pill)).child(body).child(status)
 }
 
 fn result_row(launcher: &Launcher, index: usize) -> El {
@@ -732,7 +752,7 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .h(44.)
         .px(12.)
         .gap(12.)
-        .radius(6.)
+        .radius(22.)
         .center_y()
         .fill(if index == launcher.results.selected() { selected } else { Color::TRANSPARENT })
         .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
@@ -747,25 +767,29 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .child(text(item.source.clone()).font(small).color(muted))
 }
 
+/// The app icon's colours. The window runs from `background` down to `deep`, and the search bar is
+/// the one solid `bar`: white on the dark ground, navy on the light one, with `on_bar` for its text.
 struct Palette {
     background: Color,
+    deep: Color,
     border: Color,
     line: Color,
     text: Color,
     muted: Color,
     placeholder: Color,
-    accent: Color,
     selected: Color,
+    bar: Color,
+    on_bar: Color,
 }
 
 impl Palette {
     fn new(dark: bool) -> Self {
-        let [background, border, line, text, muted, placeholder, accent, selected] = if dark {
-            [0x1c1c1f, 0x3f3f46, 0x2a2a2e, 0xf3f4f6, 0x9ca3af, 0x6b7280, 0x60a5fa, 0x2f3a4f]
+        let [background, deep, border, line, text, muted, placeholder, selected, bar, on_bar] = if dark {
+            [0x0f172a, 0x020617, 0x1e293b, 0x1e293b, 0xf8fafc, 0xcbd5e1, 0x64748b, 0x1e293b, 0xffffff, 0x111a36]
         } else {
-            [0xfafafa, 0xd4d4d8, 0xe4e4e7, 0x18181b, 0x6b7280, 0x9ca3af, 0x2563eb, 0xdbeafe]
+            [0xf8fafc, 0xe2e8f0, 0xcbd5e1, 0xcbd5e1, 0x111a36, 0x475569, 0xcbd5e1, 0xcbd5e1, 0x111a36, 0xffffff]
         }
         .map(rgb);
-        Self { background, border, line, text, muted, placeholder, accent, selected }
+        Self { background, deep, border, line, text, muted, placeholder, selected, bar, on_bar }
     }
 }

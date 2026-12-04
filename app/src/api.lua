@@ -35,8 +35,14 @@ local api = {
   exec = native.exec,
   http = { get = native.http_get },
   json = { decode = native.json_decode, encode = native.json_encode },
-  clipboard = { write = native.copy },
-  paste = native.paste,
+  clipboard = {
+    write = function(t, k)
+      native.clipboard(t, k, false)
+    end,
+  },
+  paste = function(t, k)
+    native.clipboard(t, k, true)
+  end,
   fs = {
     stat = function(path)
       local real, modified, added = native.fs_stat(expand(path))

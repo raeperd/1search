@@ -3,7 +3,6 @@
 mod config;
 mod extensions;
 mod mac;
-mod placement;
 mod snapshot;
 
 use std::cell::Cell;
@@ -20,7 +19,7 @@ use rune::{
 use serde_json::Value;
 
 use extensions::Engine;
-use placement::Placement;
+use mac::Placement;
 use snapshot::{Row, Snapshot};
 
 const ICON: f32 = 28.;
@@ -30,6 +29,7 @@ pub enum Event {
     RunFinished,
     SearchError(u64, String),
     Results(u64, Vec<Row>, bool, bool),
+    Config,
     Hide,
     Link(String),
 }
@@ -86,8 +86,10 @@ fn main() {
             ..AppSpec::new("1search", (640., 420.), || unreachable!(), view)
         };
         let app = App::new(spec).windowless();
-        let (me, from_engine, reload) = (app.handle(), app.handle(), app.handle());
+        let (me, from_engine) = (app.handle(), app.handle());
         _ = SEND.set(Box::new(move |ev| from_engine.update(move |l, tx| l.on_event(ev, tx))));
+        let controlled = std::env::var_os("NATIVECAST_CONTROL").is_some();
+        let first_run = (!controlled || std::env::var_os("NATIVECAST_FIRST_RUN").is_some()) && config::create();
         let engine = Engine::start();
         mac::watch_clipboard(engine.clone());
         let state = Launcher {
@@ -100,8 +102,6 @@ fn main() {
             scale: 1.,
             s: State::default(),
         };
-        config::watch(move || reload.update(|l, _| l.apply_config()));
-        let controlled = std::env::var_os("NATIVECAST_CONTROL").is_some();
         if controlled {
             let control = me.clone();
             std::thread::spawn(move || {
@@ -110,12 +110,13 @@ fn main() {
                 }
             });
         }
-        if (!controlled || std::env::var_os("NATIVECAST_FIRST_RUN").is_some()) && config::create() {
-            me.update(|l, _| {
+        me.update(move |l, _| {
+            l.apply_config();
+            if first_run {
                 l.s.welcome = true;
                 l.show();
-            });
-        }
+            }
+        });
         let app = app
             .init(move || state)
             .on_focus(|l, focused, _| l.s.active = focused)
@@ -245,6 +246,7 @@ impl Launcher {
             Event::SearchError(seq, msg) if self.engine.is_current(seq) => self.set_status(msg, true),
             Event::Status(msg) => self.set_status(msg, false),
             Event::RunFinished => self.s.runs_finished += 1,
+            Event::Config => self.apply_config(),
             Event::Hide => self.hide(),
             Event::Link(url) => self.open_url(&url),
             Event::Results(..) | Event::SearchError(..) => {}
@@ -411,7 +413,7 @@ impl Launcher {
                 None => bad(),
             },
             "drag" => match arg.split(' ').map(str::parse).collect::<Result<Vec<f32>, _>>().as_deref() {
-                Ok([x, y]) => placement::drag(*x, *y),
+                Ok([x, y]) => mac::drag(*x, *y),
                 _ => bad(),
             },
             "open" => self.open_url(arg),
@@ -453,7 +455,7 @@ impl Launcher {
             scale: self.scale,
             expanded: self.expanded,
             layout: self.s.layout.clone(),
-            position: self.s.placed.as_ref().map(Placement::top_left),
+            position: self.s.placed.as_ref().map(|p| p.at),
             welcome: self.s.welcome,
             theme: if self.dark.get() { "dark" } else { "light" }.into(),
             hotkey: self.s.hotkey.clone(),

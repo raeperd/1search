@@ -1,43 +1,39 @@
 // Settings in <data dir>/config.json: one shared JSON map, loaded once and reloaded on file changes.
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, RwLock, mpsc};
-use std::time::Duration;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, RwLock};
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 pub type Raw = Map<String, Value>;
 
 static CURRENT: LazyLock<RwLock<Arc<Raw>>> = LazyLock::new(|| RwLock::new(load()));
-static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
 
 pub fn raw() -> Arc<Raw> {
     CURRENT.read().unwrap().clone()
 }
-
-pub fn str_or<'a>(raw: &'a Raw, key: &str, default: &'a str) -> &'a str {
-    raw.get(key).and_then(Value::as_str).unwrap_or(default)
+pub fn reload() {
+    *CURRENT.write().unwrap() = load();
 }
-
-pub fn bool_or(raw: &Raw, key: &str, default: bool) -> bool {
-    raw.get(key).and_then(Value::as_bool).unwrap_or(default)
+pub fn str_or<'a>(r: &'a Raw, k: &str, d: &'a str) -> &'a str {
+    r.get(k).and_then(Value::as_str).unwrap_or(d)
 }
-
-pub fn u64_or(raw: &Raw, key: &str, default: u64) -> u64 {
-    raw.get(key).and_then(Value::as_u64).unwrap_or(default)
+pub fn bool_or(r: &Raw, k: &str, d: bool) -> bool {
+    r.get(k).and_then(Value::as_bool).unwrap_or(d)
 }
-
-pub fn scale(raw: &Raw) -> f32 {
-    match raw.get("size").and_then(Value::as_str) {
+pub fn u64_or(r: &Raw, k: &str, d: u64) -> u64 {
+    r.get(k).and_then(Value::as_u64).unwrap_or(d)
+}
+pub fn scale(r: &Raw) -> f32 {
+    match r.get("size").and_then(Value::as_str) {
         Some("large") => 1.1,
         Some("larger") => 1.2,
         _ => 1.,
     }
 }
 
-pub fn disabled(raw: &Raw) -> Vec<String> {
-    raw.get("disabled")
+pub fn disabled(r: &Raw) -> Vec<String> {
+    r.get("disabled")
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
         .unwrap_or_default()
@@ -67,7 +63,7 @@ pub fn set(field: &str, value: impl serde::Serialize) {
     if !valid(field, &value) {
         return;
     }
-    let path = path();
+    let path = data_dir().join("config.json");
     let mut file: Raw = match std::fs::read(&path) {
         Ok(b) => match serde_json::from_slice(&b) {
             Ok(f) => f,
@@ -81,67 +77,19 @@ pub fn set(field: &str, value: impl serde::Serialize) {
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }
 
-pub fn watch_dir(dir: &Path, recursive: bool, tx: mpsc::Sender<PathBuf>) -> notify::Result<RecommendedWatcher> {
-    let mut watcher = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
-        if let Ok(ev) = ev {
-            ev.paths.into_iter().for_each(|p| _ = tx.send(p));
-        }
-    })?;
-    watcher.watch(dir, if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive })?;
-    Ok(watcher)
-}
-
-pub fn debounce<T>(rx: &mpsc::Receiver<T>) -> Option<Vec<T>> {
-    let mut items = vec![rx.recv().ok()?];
-    while let Ok(item) = rx.recv_timeout(Duration::from_millis(50)) {
-        items.push(item);
-    }
-    Some(items)
-}
-
-pub fn watch(changed: impl Fn() + Send + 'static) {
-    let mut watchers = WATCHERS.lock().unwrap();
-    changed();
-    watchers.push(Box::new(changed));
-    if watchers.len() > 1 {
-        return;
-    }
-    std::thread::spawn(|| {
-        let path = path();
-        let dir = path.parent().unwrap();
-        _ = std::fs::create_dir_all(dir);
-        let (tx, rx) = mpsc::channel();
-        let Ok(_watcher) = watch_dir(dir, false, tx) else { return };
-        while let Some(paths) = debounce(&rx) {
-            if paths.iter().any(|p| p.file_name() == path.file_name()) {
-                *CURRENT.write().unwrap() = load();
-                WATCHERS.lock().unwrap().iter().for_each(|f| f());
-            }
-        }
-    });
-}
-
 pub fn create() -> bool {
-    let path = path();
+    let path = data_dir().join("config.json");
     if path.exists() {
         return false;
     }
-    let defaults = json!({
-        "hotkey": "ctrl+alt+space", "theme": "dark", "size": "default", "window_mode": "expanded",
-        "keep_query_seconds": 0, "launch_at_login": false, "drag_to_move": false,
-        "app_dirs": [], "aliases": {}, "hidden": [], "favorites": [], "hotkeys": {}, "disabled": []
-    });
     _ = std::fs::create_dir_all(path.parent().unwrap());
-    _ = std::fs::write(&path, serde_json::to_string_pretty(&defaults).unwrap());
+    _ = std::fs::write(&path, "{\n  \"hotkey\": \"ctrl+alt+space\"\n}\n");
     true
 }
 
 fn load() -> Arc<Raw> {
-    Arc::new(std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
-}
-
-pub fn path() -> PathBuf {
-    data_dir().join("config.json")
+    let path = data_dir().join("config.json");
+    Arc::new(std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
 }
 
 pub fn data_dir() -> PathBuf {

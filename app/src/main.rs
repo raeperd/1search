@@ -25,9 +25,8 @@ use snapshot::{Row, Snapshot};
 const ICON: f32 = 28.;
 
 pub enum Event {
-    Status(String),
+    Status(Option<u64>, String),
     RunFinished,
-    SearchError(u64, String),
     Results(u64, Vec<Row>, bool, bool),
     Config,
     Hide,
@@ -243,13 +242,14 @@ impl Launcher {
                     }
                 }
             }
-            Event::SearchError(seq, msg) if self.engine.is_current(seq) => self.set_status(msg, true),
-            Event::Status(msg) => self.set_status(msg, false),
+            Event::Status(seq, msg) if seq.is_none_or(|s| self.engine.is_current(s)) => {
+                self.set_status(msg, seq.is_some());
+            }
             Event::RunFinished => self.s.runs_finished += 1,
             Event::Config => self.apply_config(),
             Event::Hide => self.hide(),
             Event::Link(url) => self.open_url(&url),
-            Event::Results(..) | Event::SearchError(..) => {}
+            Event::Results(..) | Event::Status(..) => {}
         }
     }
 
@@ -380,7 +380,7 @@ impl Launcher {
         let Some(row) = self.s.rows.get(self.s.selected).filter(|r| self.expanded && extra <= r.actions.len()) else {
             return;
         };
-        self.engine.run(&row.source, row.seq, row.id, extra);
+        self.engine.run(&row.source, row.id, extra);
         self.hide();
     }
 

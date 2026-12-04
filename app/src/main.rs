@@ -7,7 +7,6 @@ mod extensions;
 mod login;
 mod mac;
 mod placement;
-mod results;
 mod snapshot;
 
 use std::cell::Cell;
@@ -23,9 +22,8 @@ use rune::{
 };
 
 use config::{Hotkey, Theme, WindowMode};
-use extensions::{Engine, Row};
+use extensions::{Engine, Row, RowAction};
 use placement::Placement;
-use results::{Change, Results};
 use snapshot::Snapshot;
 
 const ICON: f32 = 28.;
@@ -36,9 +34,13 @@ pub enum Event {
     RunFinished,
     /// An extension's error in the search with this seq; the next search clears it.
     SearchError(u64, String),
-    SearchStarted(u64),
-    Row(u64, Row),
-    SearchDone(u64),
+    /// Rows of search `seq`, sorted in display order. `reset` starts a new search.
+    Results {
+        seq: u64,
+        rows: Vec<Row>,
+        searching: bool,
+        reset: bool,
+    },
     /// `onesearch.paste` hides the launcher before it sends Cmd+V.
     Hide,
     /// `onesearch.open` with a `onesearch://` link, handled here rather than by whichever copy
@@ -62,7 +64,9 @@ struct Launcher {
     /// The text of the latest search, with the text an input method is still composing.
     query: String,
     /// The rows of the latest search, as listed.
-    results: Results,
+    rows: Vec<Row>,
+    selected: usize,
+    searching: bool,
     images: Option<ImageCache>,
     icons: HashMap<String, Image>,
     status: String,
@@ -121,7 +125,9 @@ fn main() {
             engine,
             input: TextEdit::new(""),
             query: String::new(),
-            results: Results::default(),
+            rows: Vec::new(),
+            selected: 0,
+            searching: false,
             images: None,
             icons: HashMap::new(),
             status: "Loading extensions…".to_string(),
@@ -227,9 +233,7 @@ impl Launcher {
     fn press(&mut self, hotkey: &Hotkey) {
         match hotkey {
             Hotkey::Search(text) => self.search_for(text),
-            // Searched in the background, without showing the launcher; `on_event` performs the
-            // top row once the search is done.
-            Hotkey::Run { run } => self.engine.search(self.results.begin_run(), run.clone()),
+            Hotkey::Run { run } => self.engine.run_top(run.clone()),
         }
     }
 
@@ -264,57 +268,56 @@ impl Launcher {
     }
 
     fn on_event(&mut self, event: Event, tx: &mut Tx) {
-        match self.results.handle(event, self.menu.is_some()) {
-            Change::Started => {
-                self.layout.clear();
-                tx.scroll_to("results", 0., 0.);
-            }
-            Change::Row(index) => {
-                if config::current().window_mode == WindowMode::Expanded {
+        match event {
+            Event::Results { seq, rows, searching, reset } if self.engine.is_current(seq) => {
+                if reset {
+                    self.rows.clear();
+                    self.selected = 0;
+                    self.layout.clear();
+                    tx.scroll_to("results", 0., 0.);
+                    return;
+                }
+                let pinned = (self.selected > 0 || self.menu.is_some())
+                    .then(|| self.rows.get(self.selected).map(|r| (r.source.clone(), r.action)))
+                    .flatten();
+                if let Some(images) = &self.images {
+                    for icon in rows.iter().filter_map(|row| row.icon.as_ref()) {
+                        self.icons.entry(icon.clone()).or_insert_with(|| match icon.ends_with(".app") {
+                            true => images.app_icon(icon, ICON),
+                            false => images.file(icon, ICON, 2.),
+                        });
+                    }
+                }
+                if !rows.is_empty() && config::current().window_mode == WindowMode::Expanded {
                     self.set_expanded(true);
                 }
-                if let (Some(images), Some(icon)) = (&self.images, &self.results.rows()[index].icon) {
-                    self.icons.entry(icon.clone()).or_insert_with(|| match icon.ends_with(".app") {
-                        true => images.app_icon(icon, ICON),
-                        false => images.file(icon, ICON, 2.),
-                    });
+                self.rows = rows;
+                self.searching = searching;
+                if let Some((source, action)) = pinned {
+                    self.selected =
+                        self.rows.iter().position(|r| r.source == source && r.action == action).unwrap_or(0);
+                }
+                if !searching && self.query.is_empty() {
+                    self.empty_rows = !self.rows.is_empty();
+                    if !self.empty_rows && config::current().window_mode == WindowMode::Expanded {
+                        self.set_expanded(false);
+                    }
                 }
             }
-            Change::Done if self.query.is_empty() => {
-                self.empty_rows = !self.results.rows().is_empty();
-                if !self.empty_rows && config::current().window_mode == WindowMode::Expanded {
-                    self.set_expanded(false);
-                }
-            }
-            Change::Error(message) => {
+            Event::SearchError(seq, message) if self.engine.is_current(seq) => {
                 self.status = message;
                 self.search_error = true;
                 self.status_events += 1;
             }
-            Change::Ran(top) => {
-                // The top row, as Enter would.
-                if let Some(top) = &top {
-                    self.engine.run(&top.source, top.seq, top.action);
-                }
-                // This search cancelled the launcher's own, and extensions now run only its rows'
-                // callbacks: an open launcher searches again, a hidden one forgets its kept search.
-                if self.visible {
-                    self.search(self.typed());
-                } else {
-                    self.hidden_at = None;
-                }
-            }
-            Change::Done | Change::Nothing => {}
-            Change::Other(Event::Status(message)) => {
+            Event::Status(message) => {
                 self.status = message;
                 self.search_error = false;
                 self.status_events += 1;
             }
-            Change::Other(Event::RunFinished) => self.runs_finished += 1,
-            Change::Other(Event::Hide) => self.hide(),
-            Change::Other(Event::Link(url)) => self.open_url(&url),
-            Change::Other(Event::SearchError(..) | Event::SearchStarted(_) | Event::Row(..) | Event::SearchDone(_)) => {
-            }
+            Event::RunFinished => self.runs_finished += 1,
+            Event::Hide => self.hide(),
+            Event::Link(url) => self.open_url(&url),
+            Event::Results { .. } | Event::SearchError(..) => {}
         }
     }
 
@@ -348,7 +351,8 @@ impl Launcher {
         if std::mem::take(&mut self.search_error) {
             self.status = "Ready".to_string();
         }
-        self.engine.search(self.results.begin(), self.query.clone());
+        self.searching = true;
+        self.engine.search(self.query.clone());
     }
 
     fn toggle(&mut self) {
@@ -359,7 +363,8 @@ impl Launcher {
         let config = config::current();
         let keep = Duration::from_secs(config.keep_query_seconds);
         if self.hidden_at.is_none_or(|hidden_at| hidden_at.elapsed() >= keep) {
-            self.results.clear();
+            self.rows.clear();
+            self.selected = 0;
             self.input.replace_text("");
             self.search(String::new());
         }
@@ -409,7 +414,7 @@ impl Launcher {
         };
         if let Some(chosen) = self.menu {
             if event.key == Key::Down || ctrl("n") {
-                let last = self.results.actions().map_or(0, |actions| actions.len() - 1);
+                let last = self.actions().map_or(0, |actions| actions.len() - 1);
                 self.menu = Some((chosen + 1).min(last));
             } else if event.key == Key::Up || ctrl("p") {
                 self.menu = Some(chosen.saturating_sub(1));
@@ -424,29 +429,29 @@ impl Launcher {
         }
         if event.key == Key::Down || ctrl("n") {
             self.set_expanded(true);
-            if self.results.selected() + 1 < self.results.rows().len() {
-                self.select(self.results.selected() + 1, tx);
+            if self.selected + 1 < self.rows.len() {
+                self.select(self.selected + 1, tx);
             }
         } else if event.key == Key::Up || ctrl("p") {
-            self.select(self.results.selected().saturating_sub(1), tx);
+            self.select(self.selected.saturating_sub(1), tx);
         } else if event.key == Key::Escape {
             if self.input.text.is_empty() { self.hide() } else { self.input.replace_text("") }
         } else if event.key == Key::Enter && event.mods.cmd {
             self.perform(Some(1));
         } else if event.is_command('k') {
-            if self.expanded && self.results.actions().is_some() {
+            if self.expanded && self.actions().is_some() {
                 self.menu = Some(0);
             }
         } else if event.is_command(',') {
             // The `app` extension's row of that name opens the config file.
             self.hide();
-            self.press(&Hotkey::Run { run: "1search Settings".to_string() });
+            self.engine.run_top("1search Settings".to_string());
         } else if let Some(digit) = match event.key {
             Key::Command(c) if self.input.text.is_empty() => c.to_digit(10).filter(|&d| d > 0),
             _ => None,
         } {
-            if (digit as usize) <= self.results.rows().len() {
-                self.results.select(digit as usize - 1);
+            if (digit as usize) <= self.rows.len() {
+                self.selected = digit as usize - 1;
                 self.perform(None);
             }
         } else {
@@ -455,8 +460,12 @@ impl Launcher {
         true
     }
 
+    fn actions(&self) -> Option<&[RowAction]> {
+        self.rows.get(self.selected).map(|row| row.actions.as_slice()).filter(|actions| !actions.is_empty())
+    }
+
     fn select(&mut self, index: usize, tx: &mut Tx) {
-        self.results.select(index);
+        self.selected = index;
         self.menu = None;
         tx.scroll_into_view(format!("row-{index}"));
     }
@@ -464,7 +473,7 @@ impl Launcher {
     /// Does the selected row's action, or with `extra` its n-th extra action counting from 1, then hides.
     fn perform(&mut self, extra: Option<usize>) {
         // A compact launcher shows no rows, so it has none to act on.
-        let Some(row) = self.results.rows().get(self.results.selected()).filter(|_| self.expanded) else { return };
+        let Some(row) = self.rows.get(self.selected).filter(|_| self.expanded) else { return };
         let action = match extra {
             None => row.action,
             Some(n) => match n.checked_sub(1).and_then(|index| row.actions.get(index)) {
@@ -491,13 +500,13 @@ impl Launcher {
             "compose" => _ = self.input.ime(&Ime::Preedit(argument.to_string(), None, Vec::new())),
             "commit" => _ = self.input.finish_composition(),
             "next" => {
-                if self.results.selected() + 1 < self.results.rows().len() {
-                    self.select(self.results.selected() + 1, tx)
+                if self.selected + 1 < self.rows.len() {
+                    self.select(self.selected + 1, tx)
                 }
             }
             "enter" => self.perform(None),
             "action" => match argument.parse() {
-                Ok(n) if (1..=self.results.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(Some(n)),
+                Ok(n) if (1..=self.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(Some(n)),
                 _ => bad(),
             },
             "toggle" => self.toggle(),
@@ -528,12 +537,11 @@ impl Launcher {
                     runs_finished: self.runs_finished,
                     query: self.typed(),
                     composing: self.input.is_composing(),
-                    searching: self.results.searching(),
+                    searching: self.searching,
                     visible: self.visible,
                     active: self.visible.then_some(self.active),
                     rows: self
-                        .results
-                        .rows()
+                        .rows
                         .iter()
                         .map(|row| {
                             // An extension's icon counts as soon as it is named; an application's once it is drawn.
@@ -551,9 +559,9 @@ impl Launcher {
                             }
                         })
                         .collect(),
-                    selected: self.results.selected(),
+                    selected: self.selected,
                     menu: self.menu,
-                    actions_hint: self.results.actions().is_some(),
+                    actions_hint: self.actions().is_some(),
                     scale: self.scale,
                     expanded: self.expanded,
                     layout: self.layout.clone(),
@@ -666,7 +674,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     // Only the rows near the viewport are built, as GPUI's uniform_list does.
     let results = col().key("results").w_full().grow(1.).px(8.).scroll(ScrollSpec::default()).child(
         col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
-            launcher.results.rows().len(),
+            launcher.rows.len(),
             44.,
             |_: &Launcher, index| format!("row-{index}").into(),
             |launcher, index| {
@@ -680,7 +688,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         ),
     );
     let mut body = col().w_full().grow(1.).min_h(0.).py(8.).child(results);
-    let actions = launcher.results.actions();
+    let actions = launcher.actions();
     if let (Some(chosen), Some(actions)) = (launcher.menu, actions) {
         let menu = col()
             .key("actions")
@@ -739,7 +747,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
 }
 
 fn result_row(launcher: &Launcher, index: usize) -> El {
-    let item = &launcher.results.rows()[index];
+    let item = &launcher.rows[index];
     let Palette { text: foreground, muted, selected, .. } = Palette::new(launcher.dark.get());
     let small = TextStyle::new(12., 400.).lh(16.);
     let mut icon = el().size(ICON, ICON);
@@ -753,7 +761,7 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .gap(12.)
         .radius(22.)
         .center_y()
-        .fill(if index == launcher.results.selected() { selected } else { Color::TRANSPARENT })
+        .fill(if index == launcher.selected { selected } else { Color::TRANSPARENT })
         .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
         .child(icon)
         .child(

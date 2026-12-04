@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="15" fill="#1c1c1f" />
-  <rect x="26" y="14" width="27" height="27" rx="7" fill="#969696" />
-  <rect x="13" y="24" width="27" height="27" rx="7" fill="#fff" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2a4a"/><stop offset="1" stop-color="#0b1020"/></linearGradient></defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)" />
+  <rect x="192" y="402" width="640" height="220" rx="110" fill="#fff" />
+  <mask id="moon"><rect width="1024" height="1024" fill="#fff" /><circle cx="343" cy="498" r="60" fill="#000" /></mask>
+  <circle cx="316" cy="512" r="70" fill="#2563eb" mask="url(#moon)" />
 </svg>

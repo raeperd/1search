@@ -18,7 +18,160 @@ local function expanding(native)
     return native(expand(path), ...)
   end
 end
-api.fs.list, api.fs.stat, api.plist.read = expanding(api.fs.list), expanding(api.fs.stat), expanding(api.plist.read)
+api.fs.stat, api.plist.read = expanding(api.fs.stat), expanding(api.plist.read)
+
+-- macOS stores Hangul file names decomposed (NFD); the search text is composed (NFC).
+local function nfc(text)
+  if not text:find("\225") then
+    return text
+  end
+  local out = {}
+  for _, cp in utf8.codes(text) do
+    local prev = out[#out]
+    if prev and prev >= 0x1100 and prev <= 0x1112 and cp >= 0x1161 and cp <= 0x1175 then
+      out[#out] = 0xAC00 + (prev - 0x1100) * 588 + (cp - 0x1161) * 28
+    elseif prev and prev >= 0xAC00 and prev <= 0xD7A3 and (prev - 0xAC00) % 28 == 0 and cp >= 0x11A8 and cp <= 0x11C2 then
+      out[#out] = prev + (cp - 0x11A7)
+    else
+      out[#out + 1] = cp
+    end
+  end
+  return utf8.char(table.unpack(out))
+end
+
+local raw_list = api.fs.list
+function api.fs.list(dir, order)
+  if order and order ~= "newest" then
+    error("fs.list cannot order by " .. string.format("%q", order), 0)
+  end
+  local path = expand(dir)
+  local names = raw_list(path)
+  for at, file in ipairs(names) do
+    names[at] = nfc(file)
+  end
+  table.sort(names)
+  if order == "newest" then
+    local times, at = {}, {}
+    for i, file in ipairs(names) do
+      local stat = api.fs.stat(path .. "/" .. file)
+      times[file], at[file] = stat and stat.modified or -math.huge, i
+    end
+    table.sort(names, function(a, b)
+      if times[a] ~= times[b] then
+        return times[a] > times[b]
+      end
+      return at[a] < at[b]
+    end)
+  end
+  return names
+end
+
+local INITIALS = {
+  "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
+}
+
+local function is_alnum(cp)
+  return (cp >= 0x30 and cp <= 0x39)
+    or (cp >= 0x41 and cp <= 0x5A)
+    or (cp >= 0x61 and cp <= 0x7A)
+    or (cp >= 0x80 and not (cp >= 0x2000 and cp <= 0x206F) and cp ~= 0x00A0)
+end
+
+local function score_spelling(needle, wanted, spelling)
+  local lower = spelling:lower()
+  if lower == needle then
+    return 100
+  end
+  if lower:sub(1, #needle) == needle then
+    return 80
+  end
+  -- A word starts after anything but a letter, a digit or an apostrophe, and at a change to upper case.
+  local starts, initials, prev = {}, {}, 0x20
+  for pos, cp in utf8.codes(spelling) do
+    local prev_lower = prev >= 0x61 and prev <= 0x7A
+    local curr_upper = cp >= 0x41 and cp <= 0x5A
+    if (not is_alnum(prev) and prev ~= 0x27 and prev ~= 0x2019) or (prev_lower and curr_upper) then
+      starts[#starts + 1] = pos
+      if is_alnum(cp) then
+        initials[#initials + 1] = utf8.char(cp):lower()
+      end
+    end
+    prev = cp
+  end
+  -- The text may run on past the word it starts in: `aird` matches `Toggle AirDrop` at `Air`.
+  for _, pos in ipairs(starts) do
+    if lower:sub(pos, pos + #needle - 1) == needle then
+      return 60
+    end
+  end
+  if table.concat(initials):sub(1, #needle) == needle then
+    return 50
+  end
+  if lower:find(needle, 1, true) then
+    return 40
+  end
+  local k = 1
+  for _, cp in utf8.codes(lower) do
+    if cp == wanted[k] then
+      k = k + 1
+      if k > #wanted then
+        return 20
+      end
+    end
+  end
+end
+
+-- The tier of the best match of `query` in `name`, or at the start of a word of one of `phrases`.
+-- The letters in order (20) count only when `loose` is true.
+function api.match(query, name, phrases, loose)
+  local needle = nfc(query):lower()
+  local wanted = {}
+  for _, cp in utf8.codes(needle) do
+    wanted[#wanted + 1] = cp
+  end
+  local composed = nfc(name)
+  local best = score_spelling(needle, wanted, composed)
+  -- A Hangul name is also matched by its initial consonants (`카카오톡` -> `ㅋㅋㅇㅌ`).
+  if composed:find("[\234-\237]") then
+    local parts, changed = {}, false
+    for _, cp in utf8.codes(composed) do
+      if cp >= 0xAC00 and cp <= 0xD7A3 then
+        parts[#parts + 1] = INITIALS[(cp - 0xAC00) // 588 + 1]
+        changed = true
+      else
+        parts[#parts + 1] = utf8.char(cp)
+      end
+    end
+    if changed then
+      local s = score_spelling(needle, wanted, table.concat(parts))
+      if s and (not best or s > best) then
+        best = s
+      end
+    end
+  end
+  if (not best or best < 55) and phrases then
+    for _, phrase in ipairs(phrases) do
+      local lower = phrase:lower():match("^%s*(.*)")
+      if lower:sub(1, #needle) == needle then
+        best = 55
+        break
+      end
+      for pos in lower:gmatch("%s+()") do
+        if lower:sub(pos, pos + #needle - 1) == needle then
+          best = 55
+          break
+        end
+      end
+      if best == 55 then
+        break
+      end
+    end
+  end
+  if best and (best > 20 or loose == true) then
+    return best
+  end
+  return nil
+end
 
 -- A file that cannot be read or parsed is an error, so `set` never writes over it.
 local store = api.dir .. "/data/" .. name:gsub("%.lua$", "") .. ".json"

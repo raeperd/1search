@@ -29,28 +29,33 @@ const searches = [
           name="search"
           id={`search-${index}`}
           checked={index === 0}
-          class="sr-only [&:checked+label]:border-ink [&:checked+label]:bg-ink [&:checked+label]:text-page [&:checked+label+div]:block [&:focus-visible+label]:outline-2"
+          class="sr-only [&:checked+label]:border-app-accent [&:checked+label]:bg-app-accent [&:checked+label]:text-white [&:checked+label+div]:block [&:focus-visible+label]:outline-2"
         />
         <label
           for={`search-${index}`}
-          class="order-2 cursor-pointer rounded-md border border-rule px-2 py-1 font-mono text-xs outline-offset-2 outline-app-accent hover:border-ink"
+          class="order-2 cursor-pointer rounded-full border border-rule px-3 py-1 font-mono text-xs outline-offset-2 outline-app-accent hover:border-app-accent"
         >
           {text}
         </label>
-        <div class="order-1 mb-3 hidden basis-full overflow-hidden rounded-xl border border-app-border bg-app font-system shadow-2xl shadow-black/15">
-          <p class="flex items-center border-b border-app-line px-4 py-3 text-xl/7">
-            {text}
-            <span class="ml-0.5 h-6 w-0.5 bg-app-accent motion-safe:animate-caret" />
-          </p>
+        <div class="order-1 mb-3 hidden basis-full overflow-hidden rounded-[26px] border border-app-border bg-linear-to-b from-app-top to-app font-system shadow-2xl shadow-black/15">
+          <div class="border-b border-app-line p-2">
+            <p class="flex h-9 items-center gap-[9px] rounded-full bg-app-field pr-4 pl-[9px] text-xl/7 text-app-ink">
+              <span class="relative size-[22px] shrink-0 rounded-full bg-app-accent">
+                <span class="absolute -top-[0.7px] left-[5.7px] size-[19px] rounded-full bg-app-field" />
+              </span>
+              {text}
+              <span class="-ml-2 h-6 w-0.5 bg-app-accent motion-safe:animate-caret" />
+            </p>
+          </div>
           <ul class="flex h-48 flex-col p-2">
             {rows.map((row, selected) => (
-              <li class:list={["flex h-11 items-center gap-3 rounded-md px-3", selected === 0 && "bg-app-selected"]}>
+              <li class:list={["group flex h-11 items-center gap-3 rounded-full px-3", selected === 0 && "selected bg-app-accent text-white"]}>
                 <span class:list={["grid size-7 shrink-0 place-items-center rounded-md text-sm", row.tone]}>{row.glyph}</span>
                 <span class="min-w-0 grow">
                   <span class="block truncate text-sm/5">{row.title}</span>
-                  <span class="block truncate text-xs/4 text-app-muted">{row.subtitle}</span>
+                  <span class="block truncate text-xs/4 text-app-muted group-[.selected]:text-white/85">{row.subtitle}</span>
                 </span>
-                <span class="text-xs text-app-muted">{row.source}</span>
+                <span class="text-xs text-app-muted group-[.selected]:text-white/85">{row.source}</span>
               </li>
             ))}
           </ul>

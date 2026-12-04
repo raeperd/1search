@@ -30,6 +30,8 @@ use results::{Change, Results};
 use snapshot::Snapshot;
 
 const ICON: f32 = 28.;
+/// The window's corner radius: the search field's 18 plus the 8 around it, so the two curves are concentric.
+const RADIUS: f32 = 26.;
 
 pub enum Event {
     Status(String),
@@ -172,7 +174,7 @@ fn main() {
             .on_open_url(|launcher, url, _| launcher.open_url(url));
         // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
         let panel =
-            WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
+            WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(RADIUS).level(101));
         vec![WindowSpec::from_app("launcher", app).configured_options(panel).into()] as Vec<rune::AnyWindowSpec>
     });
 }
@@ -639,15 +641,15 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         "Search applications and extensions…".to_string()
     };
     cx.zoom(launcher.scale);
-    let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
+    let Palette { top, background, border, line, text: foreground, muted, field: white, ink, placeholder, accent } =
         Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);
-    let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
+    let text_field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
         .key("query")
         .label("Search")
         .single_line()
         .grow(1.)
-        .color(foreground)
+        .color(ink)
         .caret(accent, accent.alpha(0.3))
         .placeholder(hint, placeholder)
         .on_edit(|launcher: &mut Launcher| &mut launcher.input)
@@ -681,18 +683,21 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
             .py(4.)
             .fill(background)
             .border(1., border)
-            .radius(8.);
+            .radius(20.);
         body = body.child(actions.iter().enumerate().fold(menu, |menu, (index, action)| {
             menu.child(
                 row()
                     .w_full()
                     .h(32.)
                     .px(8.)
-                    .radius(6.)
+                    .radius(16.)
                     .center_y()
-                    .fill(if index == chosen { selected } else { Color::TRANSPARENT })
+                    .fill(if index == chosen { accent } else { Color::TRANSPARENT })
                     .child(
-                        text(action.title.clone()).font(TextStyle::new(14., 400.).lh(20.)).color(foreground).truncate(),
+                        text(action.title.clone())
+                            .font(TextStyle::new(14., 400.).lh(20.))
+                            .color(if index == chosen { white } else { foreground })
+                            .truncate(),
                     ),
             )
         }));
@@ -707,9 +712,19 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     if actions.is_some() {
         status = status.child(text("⌘K Actions").font(small).color(muted));
     }
-    let window = col().w_full().h_full().fill(background).border(1., border).radius(12.);
+    let window = col().w_full().h_full().fill(background).gradient(top, background).border(1., border).radius(RADIUS);
+    // The field is the icon's white bar, and the crescent in it a blue disc with a white disc over its upper right.
+    let field = row().grow(1.).h(36.).pl(9.).pr(16.).gap(9.).radius(18.).center_y().fill(white);
+    let field = field
+        .child(el().size(22., 22.).radius(11.).fill(accent).child(el().size(19., 19.).radius(9.5).fill(white).pin(
+            Some(5.7),
+            Some(-0.7),
+            None,
+            None,
+        )))
+        .child(text_field);
     // With `drag_to_move`, pressing the bar around the field moves the window; the field keeps its presses.
-    let mut bar = row().w_full().px(16.).py(12.);
+    let mut bar = row().w_full().px(8.).py(8.);
     if config::current().drag_to_move {
         bar = bar.window_drag();
     }
@@ -721,7 +736,9 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
 
 fn result_row(launcher: &Launcher, index: usize) -> El {
     let item = &launcher.results.rows()[index];
-    let Palette { text: foreground, muted, selected, .. } = Palette::new(launcher.dark.get());
+    let Palette { text: foreground, muted, field: white, accent, .. } = Palette::new(launcher.dark.get());
+    let selected = index == launcher.results.selected();
+    let (foreground, muted) = if selected { (white, white.alpha(0.85)) } else { (foreground, muted) };
     let small = TextStyle::new(12., 400.).lh(16.);
     let mut icon = el().size(ICON, ICON);
     if let Some((_, image)) = launcher.icon(item).filter(|(_, image)| image.size().is_some()) {
@@ -732,9 +749,9 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .h(44.)
         .px(12.)
         .gap(12.)
-        .radius(6.)
+        .radius(22.)
         .center_y()
-        .fill(if index == launcher.results.selected() { selected } else { Color::TRANSPARENT })
+        .fill(if selected { accent } else { Color::TRANSPARENT })
         .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
         .child(icon)
         .child(
@@ -747,25 +764,31 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .child(text(item.source.clone()).font(small).color(muted))
 }
 
+/// The app icon's colours: a navy ground from `top` down to `background`, a white search field
+/// and one blue, which draws the caret, the selection and the crescent.
 struct Palette {
+    top: Color,
     background: Color,
     border: Color,
     line: Color,
     text: Color,
     muted: Color,
+    field: Color,
+    /// The text on the field, which is white in both appearances, so this is navy in both.
+    ink: Color,
     placeholder: Color,
     accent: Color,
-    selected: Color,
 }
 
 impl Palette {
     fn new(dark: bool) -> Self {
-        let [background, border, line, text, muted, placeholder, accent, selected] = if dark {
-            [0x1c1c1f, 0x3f3f46, 0x2a2a2e, 0xf3f4f6, 0x9ca3af, 0x6b7280, 0x60a5fa, 0x2f3a4f]
+        let [top, background, border, line, text, muted] = if dark {
+            [0x1e2a4a, 0x0b1020, 0x34446b, 0x2a3757, 0xeef2ff, 0x9aa7c7]
         } else {
-            [0xfafafa, 0xd4d4d8, 0xe4e4e7, 0x18181b, 0x6b7280, 0x9ca3af, 0x2563eb, 0xdbeafe]
+            [0xe9eefb, 0xd6e0f5, 0xb4c1de, 0xc3cfe8, 0x0b1020, 0x4d5a7a]
         }
         .map(rgb);
-        Self { background, border, line, text, muted, placeholder, accent, selected }
+        let [field, ink, placeholder, accent] = [0xffffff, 0x0b1020, 0x8a94ab, 0x2563eb].map(rgb);
+        Self { top, background, border, line, text, muted, field, ink, placeholder, accent }
     }
 }

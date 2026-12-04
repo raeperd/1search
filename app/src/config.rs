@@ -1,5 +1,5 @@
-// The settings file: config.json in the data folder. Loaded once into a shared value and reloaded
-// whenever the file changes. Extensions own keys `Config` does not name, read via `raw()`.
+// Settings in <data dir>/config.json: loaded once and reloaded on file changes. Extensions own
+// keys `Config` does not name and read/write the raw JSON map via `raw()` / `set()`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -9,57 +9,52 @@ use std::time::Duration;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 
-fn default_hotkey() -> String {
-    // Not Option+Space, which other launchers often take.
-    "ctrl+alt+space".to_string()
-}
-
 #[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
-    #[serde(default = "default_hotkey")]
     pub hotkey: String,
-    #[serde(default)]
     pub theme: Theme,
-    #[serde(default)]
     pub app_dirs: Vec<String>,
-    #[serde(default)]
     pub aliases: BTreeMap<String, String>,
-    #[serde(default)]
     pub hidden: Vec<String>,
-    #[serde(default)]
     pub favorites: Vec<String>,
-    #[serde(default)]
     pub hotkeys: BTreeMap<String, Hotkey>,
-    #[serde(default)]
     pub size: Size,
-    #[serde(default)]
     pub keep_query_seconds: u64,
-    #[serde(default)]
     pub disabled: Vec<String>,
-    #[serde(default)]
     pub window_mode: WindowMode,
-    #[serde(default)]
     pub launch_at_login: bool,
-    #[serde(default)]
     pub drag_to_move: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        serde_json::from_str("{}").unwrap()
+        Self {
+            hotkey: "ctrl+alt+space".into(),
+            theme: Theme::Dark,
+            app_dirs: Vec::new(),
+            aliases: BTreeMap::new(),
+            hidden: Vec::new(),
+            favorites: Vec::new(),
+            hotkeys: BTreeMap::new(),
+            size: Size::Default,
+            keep_query_seconds: 0,
+            disabled: Vec::new(),
+            window_mode: WindowMode::Expanded,
+            launch_at_login: false,
+            drag_to_move: false,
+        }
     }
 }
 
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
-    #[default]
     Dark,
     Light,
     System,
 }
 
-/// `"clip "` opens the launcher with that search; `{ "run": "lock screen" }` runs its top row.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Hotkey {
@@ -67,18 +62,16 @@ pub enum Hotkey {
     Run { run: String },
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowMode {
-    #[default]
     Expanded,
     Compact,
 }
 
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
-    #[default]
     Default,
     Large,
     Larger,
@@ -96,23 +89,18 @@ impl Size {
 
 pub type Raw = serde_json::Map<String, serde_json::Value>;
 
-struct Loaded {
-    config: Arc<Config>,
-    raw: Arc<Raw>,
-}
-
-static CURRENT: LazyLock<RwLock<Loaded>> = LazyLock::new(|| RwLock::new(load()));
+static CURRENT: LazyLock<RwLock<(Arc<Config>, Arc<Raw>)>> = LazyLock::new(|| RwLock::new(load()));
 static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
 
 pub fn current() -> Arc<Config> {
-    CURRENT.read().unwrap().config.clone()
+    CURRENT.read().unwrap().0.clone()
 }
 
 pub fn raw() -> Arc<Raw> {
-    CURRENT.read().unwrap().raw.clone()
+    CURRENT.read().unwrap().1.clone()
 }
 
-/// Sets one field in the config file and applies it at once. Bad types and unparseable files are left alone.
+/// Sets one field in config.json and applies it immediately; invalid types or broken files are untouched.
 pub fn set(field: &str, value: impl serde::Serialize) {
     let path = path();
     let mut file: Raw = match std::fs::read(&path) {
@@ -124,24 +112,21 @@ pub fn set(field: &str, value: impl serde::Serialize) {
     };
     file.insert(field.to_string(), serde_json::to_value(value).unwrap());
     let Ok(config) = serde_json::from_value(file.clone().into()) else { return };
-    *CURRENT.write().unwrap() = Loaded { config: Arc::new(config), raw: Arc::new(file.clone()) };
+    *CURRENT.write().unwrap() = (Arc::new(config), Arc::new(file.clone()));
     _ = std::fs::create_dir_all(path.parent().unwrap());
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }
 
-/// Watches `dir` and forwards every touched path to `tx`.
 pub fn watch_dir(dir: &Path, recursive: bool, tx: mpsc::Sender<PathBuf>) -> notify::Result<RecommendedWatcher> {
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if let Ok(event) = event {
-            event.paths.into_iter().for_each(|path| _ = tx.send(path));
+    let mut watcher = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
+        if let Ok(ev) = ev {
+            ev.paths.into_iter().for_each(|p| _ = tx.send(p));
         }
     })?;
-    let mode = if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
-    watcher.watch(dir, mode)?;
+    watcher.watch(dir, if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive })?;
     Ok(watcher)
 }
 
-/// Waits for one item on `rx` and collects any more arriving within 50 ms.
 pub fn debounce<T>(rx: &mpsc::Receiver<T>) -> Option<Vec<T>> {
     let mut items = vec![rx.recv().ok()?];
     while let Ok(item) = rx.recv_timeout(Duration::from_millis(50)) {
@@ -150,7 +135,6 @@ pub fn debounce<T>(rx: &mpsc::Receiver<T>) -> Option<Vec<T>> {
     Some(items)
 }
 
-/// Calls `changed` now, then reloads on every change to `config.json`.
 pub fn watch(changed: impl Fn() + Send + 'static) {
     let mut watchers = WATCHERS.lock().unwrap();
     changed();
@@ -167,13 +151,12 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
         while let Some(paths) = debounce(&rx) {
             if paths.iter().any(|p| p.file_name() == path.file_name()) {
                 *CURRENT.write().unwrap() = load();
-                WATCHERS.lock().unwrap().iter().for_each(|changed| changed());
+                WATCHERS.lock().unwrap().iter().for_each(|f| f());
             }
         }
     });
 }
 
-/// Writes the file with the defaults when it is missing, and says whether it was.
 pub fn create() -> bool {
     let path = path();
     if path.exists() {
@@ -184,10 +167,10 @@ pub fn create() -> bool {
     true
 }
 
-fn load() -> Loaded {
-    let raw: Raw = std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+fn load() -> (Arc<Config>, Arc<Raw>) {
+    let raw: Raw = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let config = serde_json::from_value(raw.clone().into()).unwrap_or_default();
-    Loaded { config: Arc::new(config), raw: Arc::new(raw) }
+    (Arc::new(config), Arc::new(raw))
 }
 
 pub fn path() -> PathBuf {

@@ -115,7 +115,7 @@ impl Engine {
             if !engine.is_current(seq) {
                 return;
             }
-            crate::emit(Event::Results { seq, rows: Vec::new(), searching: true, reset: true });
+            crate::emit(Event::Results(seq, Vec::new(), true, true));
             let mut rows = Vec::new();
             for batch in engine.dispatch_search(seq, query, true) {
                 if !engine.is_current(seq) {
@@ -123,11 +123,11 @@ impl Engine {
                 }
                 if !batch.is_empty() {
                     batch.into_iter().for_each(|row| insert_row(&mut rows, row));
-                    crate::emit(Event::Results { seq, rows: rows.clone(), searching: true, reset: false });
+                    crate::emit(Event::Results(seq, rows.clone(), true, false));
                 }
             }
             if engine.is_current(seq) {
-                crate::emit(Event::Results { seq, rows, searching: false, reset: false });
+                crate::emit(Event::Results(seq, rows, false, false));
             }
         });
     }
@@ -264,18 +264,14 @@ impl Engine {
 }
 
 #[derive(Clone, Copy)]
-struct Call {
-    seq: Option<u64>,
-    deadline: Instant,
-    limit: Duration,
-}
+struct Call(Option<u64>, Instant, Duration);
 
 impl Call {
     fn new(seq: Option<u64>, limit: Duration) -> Self {
-        Self { seq, deadline: Instant::now() + limit, limit }
+        Self(seq, Instant::now() + limit, limit)
     }
-    fn timed_out(&self) -> mlua::Error {
-        mlua::Error::runtime(format!("timed out after {}s", self.limit.as_secs()))
+    fn timed_out(self) -> mlua::Error {
+        mlua::Error::runtime(format!("timed out after {}s", self.2.as_secs()))
     }
 }
 
@@ -290,12 +286,12 @@ fn run(
     let call: Rc<Cell<Option<Call>>> = Rc::new(Cell::new(None));
     let cancelled = {
         let current = current.clone();
-        move |c: &Call| c.seq.is_some_and(|seq| current.load(Ordering::SeqCst) != seq)
+        move |c: &Call| c.0.is_some_and(|seq| current.load(Ordering::SeqCst) != seq)
     };
     let (hook_call, hook_cancelled) = (call.clone(), cancelled.clone());
     lua.set_hook(HookTriggers::new().every_nth_instruction(1000), move |_, _| match hook_call.get() {
         Some(c) if hook_cancelled(&c) => Err(mlua::Error::runtime("cancelled")),
-        Some(c) if Instant::now() > c.deadline => Err(c.timed_out()),
+        Some(c) if Instant::now() > c.1 => Err(c.timed_out()),
         _ => Ok(VmState::Continue),
     })
     .expect("lua hook");
@@ -387,7 +383,7 @@ fn load_extension(
     native.set(
         "http_get",
         lua.create_function(move |_, url: String| {
-            let left = http_call.get().map_or(TIMEOUT, |c| c.deadline.saturating_duration_since(Instant::now()));
+            let left = http_call.get().map_or(TIMEOUT, |c| c.1.saturating_duration_since(Instant::now()));
             let agent: ureq::Agent =
                 ureq::Agent::config_builder().timeout_global(Some(left)).http_status_as_error(false).build().into();
             let res = agent.get(&url).call().map_err(mlua::Error::external)?;
@@ -422,7 +418,7 @@ fn load_extension(
                     if cancelled(&c) {
                         return Ok(false);
                     }
-                    if Instant::now() > c.deadline {
+                    if Instant::now() > c.1 {
                         return Err(c.timed_out());
                     }
                 }
@@ -455,7 +451,7 @@ fn load_extension(
                 if let Some(status) = child.try_wait().map_err(mlua::Error::external)? {
                     break status;
                 }
-                if let Some(c) = exec_call.get().filter(|c| Instant::now() > c.deadline) {
+                if let Some(c) = exec_call.get().filter(|c| Instant::now() > c.1) {
                     _ = child.kill();
                     _ = child.wait();
                     return Err(c.timed_out());
@@ -475,30 +471,23 @@ fn load_extension(
     )?;
     native.set(
         "fs_stat",
-        lua.create_function(|lua, path: PathBuf| {
-            let (Ok(real), Some((modified, added))) = (path.canonicalize(), crate::mac::times(&path)) else {
-                return Ok(None);
-            };
-            let stat = lua.create_table()?;
-            stat.set("real", real.to_string_lossy())?;
-            stat.set("modified", modified)?;
-            stat.set("added", added)?;
-            Ok(Some(stat))
+        lua.create_function(|_, path: PathBuf| {
+            Ok(path
+                .canonicalize()
+                .ok()
+                .zip(crate::mac::times(&path))
+                .map_or((None, 0., 0.), |(r, (m, a))| (Some(r.to_string_lossy().into_owned()), m, a)))
         })?,
     )?;
     native.set(
         "plist_read",
-        lua.create_function(|lua, path: PathBuf| match plist::Value::from_file(path) {
-            Ok(value) => lua.to_value(&value),
-            Err(_) => Ok(Value::Nil),
+        lua.create_function(|lua, path: PathBuf| {
+            plist::Value::from_file(path).map_or(Ok(Value::Nil), |v| lua.to_value(&v))
         })?,
     )?;
     native.set(
         "config_get",
-        lua.create_function(|lua, key: String| match config::raw().get(&key) {
-            Some(value) => lua.to_value(value),
-            None => Ok(Value::Nil),
-        })?,
+        lua.create_function(|lua, key: String| config::raw().get(&key).map_or(Ok(Value::Nil), |v| lua.to_value(v)))?,
     )?;
     native.set(
         "config_set",

@@ -1,9 +1,6 @@
--- The part of the `onesearch` API that is written in Lua, over what extensions.rs gives natively,
--- and the loading of the extension. It runs once in each extension's Lua state.
--- `name` is the extension's and `entry` its file; `link` hands a `onesearch://` link to the
--- launcher; `current` is the seq of the latest search.
-local name, entry, link, current = ...
-local api = onesearch
+-- The `onesearch` API and extension loader, built over the minimal native primitives extensions.rs
+-- provides. Runs once in each extension's Lua state.
+local name, entry, native = ...
 local home = os.getenv("HOME")
 
 local function expand(path)
@@ -12,13 +9,6 @@ local function expand(path)
   end
   return path:sub(1, 2) == "~/" and home .. path:sub(2) or path
 end
-
-local function expanding(native)
-  return function(path, ...)
-    return native(expand(path), ...)
-  end
-end
-api.fs.stat, api.plist.read = expanding(api.fs.stat), expanding(api.plist.read)
 
 -- macOS stores Hangul file names decomposed (NFD); the search text is composed (NFC).
 local function nfc(text)
@@ -39,32 +29,59 @@ local function nfc(text)
   return utf8.char(table.unpack(out))
 end
 
-local raw_list = api.fs.list
-function api.fs.list(dir, order)
-  if order and order ~= "newest" then
-    error("fs.list cannot order by " .. string.format("%q", order), 0)
-  end
-  local path = expand(dir)
-  local names = raw_list(path)
-  for at, file in ipairs(names) do
-    names[at] = nfc(file)
-  end
-  table.sort(names)
-  if order == "newest" then
-    local times, at = {}, {}
-    for i, file in ipairs(names) do
-      local stat = api.fs.stat(path .. "/" .. file)
-      times[file], at[file] = stat and stat.modified or -math.huge, i
-    end
-    table.sort(names, function(a, b)
-      if times[a] ~= times[b] then
-        return times[a] > times[b]
+local api = {
+  dir = native.dir,
+  sleep = native.sleep,
+  exec = native.exec,
+  http = { get = native.http_get },
+  json = { decode = native.json_decode, encode = native.json_encode },
+  clipboard = { write = native.copy },
+  paste = native.paste,
+  fs = {
+    stat = function(path)
+      return native.fs_stat(expand(path))
+    end,
+    list = function(dir, order)
+      if order and order ~= "newest" then
+        error("fs.list cannot order by " .. string.format("%q", order), 0)
       end
-      return at[a] < at[b]
-    end)
-  end
-  return names
-end
+      local path = expand(dir)
+      local names = native.fs_list(path)
+      for at, file in ipairs(names) do
+        names[at] = nfc(file)
+      end
+      table.sort(names)
+      if order == "newest" then
+        local times, at = {}, {}
+        for i, file in ipairs(names) do
+          local stat = native.fs_stat(path .. "/" .. file)
+          times[file], at[file] = stat and stat.modified or -math.huge, i
+        end
+        table.sort(names, function(a, b)
+          if times[a] ~= times[b] then
+            return times[a] > times[b]
+          end
+          return at[a] < at[b]
+        end)
+      end
+      return names
+    end,
+  },
+  plist = {
+    read = function(path)
+      return native.plist_read(expand(path))
+    end,
+  },
+  config = setmetatable({}, {
+    __index = function(_, key)
+      return native.config_get(key)
+    end,
+    __newindex = function(_, key, value)
+      native.config_set(key, value)
+    end,
+  }),
+}
+onesearch = api
 
 local INITIALS = {
   "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
@@ -226,7 +243,7 @@ end
 -- NATIVECAST_OPEN, which runs in place of `open` and writes its arguments down.
 function api.open(target)
   if target:find("^onesearch://") then
-    return link(target)
+    return native.link(target)
   end
   if select(2, api.exec(os.getenv("NATIVECAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then
     error("could not open " .. target, 0)
@@ -283,7 +300,7 @@ local function search(seq, query, keyword)
   local found = module.search(query, {
     keyword = keyword,
     cancelled = function()
-      return current() ~= seq
+      return native.current() ~= seq
     end,
   })
   local bucket = {}
@@ -320,10 +337,20 @@ local function run(seq, index)
   return callback ~= nil and callback ~= false
 end
 
+local handlers = {
+  search = module.search and search or function() return {} end,
+  query = module.query,
+  run = run,
+  copied = module.copied,
+}
 local declared = {
   keyword = module.keyword,
   query = module.query ~= nil,
   empty = module.empty == true,
   copied = module.copied ~= nil,
 }
-return declared, module.search and search or nil, module.query, run, module.copied
+return declared, function(kind, ...)
+  if handlers[kind] then
+    return handlers[kind](...)
+  end
+end

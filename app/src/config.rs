@@ -1,79 +1,65 @@
-// The settings file: config.json in the data folder.
-// Loaded once into a shared value and loaded again whenever the file changes. Any module
-// reads it with `config::current()`; to add a setting, add a field to `Config` with its
-// default in `Default` and read it there. A missing file, a missing field or a file
-// that does not parse all mean the defaults. Extensions own keys `Config` does not name;
-// they read the file as written through `raw()`, which `onesearch.config` shows them.
+// The settings file: config.json in the data folder. Loaded once into a shared value and reloaded
+// whenever the file changes. Extensions own keys `Config` does not name, read via `raw()`.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, RwLock, mpsc};
 use std::time::Duration;
 
-use notify::Watcher;
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 
+fn default_hotkey() -> String {
+    // Not Option+Space, which other launchers often take.
+    "ctrl+alt+space".to_string()
+}
+
 #[derive(Serialize, Deserialize)]
-#[serde(default)]
 pub struct Config {
-    /// The global shortcut that shows and hides the launcher.
+    #[serde(default = "default_hotkey")]
     pub hotkey: String,
+    #[serde(default)]
     pub theme: Theme,
-    /// Folders or single `.app` bundles searched for apps, besides the default ones; `~/` is the home folder.
+    #[serde(default)]
     pub app_dirs: Vec<String>,
-    /// A short alias per app name, such as `{"Visual Studio Code": "vs"}`.
+    #[serde(default)]
     pub aliases: BTreeMap<String, String>,
-    /// App names that never appear in results.
+    #[serde(default)]
     pub hidden: Vec<String>,
-    /// App names shown first, in this order, on an empty search.
+    #[serde(default)]
     pub favorites: Vec<String>,
-    /// Global shortcuts that open the launcher with a search typed, from accelerator to text.
+    #[serde(default)]
     pub hotkeys: BTreeMap<String, Hotkey>,
-    /// How big the launcher window and its text are.
+    #[serde(default)]
     pub size: Size,
-    /// Reopening within this many seconds of closing keeps the last search; 0 always starts empty.
+    #[serde(default)]
     pub keep_query_seconds: u64,
-    /// Extensions, bundled or user, that are not loaded, by folder or file name: `calculator`, `stock.lua`.
+    #[serde(default)]
     pub disabled: Vec<String>,
-    /// Whether the launcher shows its list once it has rows, or stays just the search field until there is text or Down.
+    #[serde(default)]
     pub window_mode: WindowMode,
-    /// Whether macOS starts 1search when the user logs in.
+    #[serde(default)]
     pub launch_at_login: bool,
-    /// Whether dragging the search bar moves the launcher, which then opens where it was left.
+    #[serde(default)]
     pub drag_to_move: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        // Not Option+Space, which other launchers often take.
-        Self {
-            hotkey: "ctrl+alt+space".to_string(),
-            theme: Theme::Dark,
-            app_dirs: Vec::new(),
-            aliases: BTreeMap::new(),
-            hidden: Vec::new(),
-            favorites: Vec::new(),
-            hotkeys: BTreeMap::new(),
-            size: Size::Default,
-            keep_query_seconds: 0,
-            disabled: Vec::new(),
-            window_mode: WindowMode::Expanded,
-            launch_at_login: false,
-            drag_to_move: false,
-        }
+        serde_json::from_str("{}").unwrap()
     }
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
+    #[default]
     Dark,
     Light,
     System,
 }
 
-/// What a global shortcut in `hotkeys` does: `"clip "` shows the launcher with that search,
-/// `{ "run": "lock screen" }` runs that search's top row without showing it.
+/// `"clip "` opens the launcher with that search; `{ "run": "lock screen" }` runs its top row.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Hotkey {
@@ -81,16 +67,18 @@ pub enum Hotkey {
     Run { run: String },
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowMode {
+    #[default]
     Expanded,
     Compact,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
+    #[default]
     Default,
     Large,
     Larger,
@@ -106,22 +94,27 @@ impl Size {
     }
 }
 
+pub type Raw = serde_json::Map<String, serde_json::Value>;
+
+struct Loaded {
+    config: Arc<Config>,
+    raw: Arc<Raw>,
+}
+
+static CURRENT: LazyLock<RwLock<Loaded>> = LazyLock::new(|| RwLock::new(load()));
+static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
+
 pub fn current() -> Arc<Config> {
     CURRENT.read().unwrap().config.clone()
 }
 
-/// The file as written, with the keys `Config` does not name; empty when it is missing or not a JSON object.
 pub fn raw() -> Arc<Raw> {
     CURRENT.read().unwrap().raw.clone()
 }
 
-pub type Raw = serde_json::Map<String, serde_json::Value>;
-
-/// Sets one field in the config file and applies it at once, without waiting for the watcher. The other fields stay as they
-/// were, in their order; only the layout is redone, as two-space indented JSON.
+/// Sets one field in the config file and applies it at once. Bad types and unparseable files are left alone.
 pub fn set(field: &str, value: impl serde::Serialize) {
     let path = path();
-    // A file that exists but does not parse is left alone rather than replaced by one field.
     let mut file: Raw = match std::fs::read(&path) {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
             Ok(file) => file,
@@ -130,16 +123,34 @@ pub fn set(field: &str, value: impl serde::Serialize) {
         Err(_) => Raw::new(),
     };
     file.insert(field.to_string(), serde_json::to_value(value).unwrap());
-    // A value of the wrong type is refused, rather than saved as a file that would read as the defaults.
     let Ok(config) = serde_json::from_value(file.clone().into()) else { return };
-    // Applied before it is saved, so whoever sees the file change sees the setting too.
     *CURRENT.write().unwrap() = Loaded { config: Arc::new(config), raw: Arc::new(file.clone()) };
     _ = std::fs::create_dir_all(path.parent().unwrap());
     _ = std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap() + "\n");
 }
 
-/// Calls `changed` now, then reloads on every change to the file and calls it again. One thread
-/// watches for every caller. It watches the folder, since editors often save by replacing the file.
+/// Watches `dir` and forwards every touched path to `tx`.
+pub fn watch_dir(dir: &Path, recursive: bool, tx: mpsc::Sender<PathBuf>) -> notify::Result<RecommendedWatcher> {
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if let Ok(event) = event {
+            event.paths.into_iter().for_each(|path| _ = tx.send(path));
+        }
+    })?;
+    let mode = if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
+    watcher.watch(dir, mode)?;
+    Ok(watcher)
+}
+
+/// Waits for one item on `rx` and collects any more arriving within 50 ms.
+pub fn debounce<T>(rx: &mpsc::Receiver<T>) -> Option<Vec<T>> {
+    let mut items = vec![rx.recv().ok()?];
+    while let Ok(item) = rx.recv_timeout(Duration::from_millis(50)) {
+        items.push(item);
+    }
+    Some(items)
+}
+
+/// Calls `changed` now, then reloads on every change to `config.json`.
 pub fn watch(changed: impl Fn() + Send + 'static) {
     let mut watchers = WATCHERS.lock().unwrap();
     changed();
@@ -149,33 +160,18 @@ pub fn watch(changed: impl Fn() + Send + 'static) {
     }
     std::thread::spawn(|| {
         let path = path();
-        let (events, received) = mpsc::channel();
-        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = event {
-                _ = events.send(event);
-            }
-        });
-        let watching = watcher.and_then(|mut watcher| {
-            let dir = path.parent().unwrap();
-            _ = std::fs::create_dir_all(dir);
-            watcher.watch(dir, notify::RecursiveMode::NonRecursive).map(|()| watcher)
-        });
-        let Ok(_watcher) = watching else { return };
-        let touches = |event: notify::Event| event.paths.iter().any(|changed| changed.file_name() == path.file_name());
-        while let Ok(event) = received.recv() {
-            let mut touched = touches(event);
-            while let Ok(event) = received.recv_timeout(Duration::from_millis(50)) {
-                touched |= touches(event);
-            }
-            if touched {
+        let dir = path.parent().unwrap();
+        _ = std::fs::create_dir_all(dir);
+        let (tx, rx) = mpsc::channel();
+        let Ok(_watcher) = watch_dir(dir, false, tx) else { return };
+        while let Some(paths) = debounce(&rx) {
+            if paths.iter().any(|p| p.file_name() == path.file_name()) {
                 *CURRENT.write().unwrap() = load();
                 WATCHERS.lock().unwrap().iter().for_each(|changed| changed());
             }
         }
     });
 }
-
-static WATCHERS: Mutex<Vec<Box<dyn Fn() + Send>>> = Mutex::new(Vec::new());
 
 /// Writes the file with the defaults when it is missing, and says whether it was.
 pub fn create() -> bool {
@@ -188,17 +184,8 @@ pub fn create() -> bool {
     true
 }
 
-static CURRENT: LazyLock<RwLock<Loaded>> = LazyLock::new(|| RwLock::new(load()));
-
-/// One reading of the file, typed and as written.
-struct Loaded {
-    config: Arc<Config>,
-    raw: Arc<Raw>,
-}
-
 fn load() -> Loaded {
     let raw: Raw = std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-    // A field of the wrong type means the defaults for `Config`; extensions still read their own keys.
     let config = serde_json::from_value(raw.clone().into()).unwrap_or_default();
     Loaded { config: Arc::new(config), raw: Arc::new(raw) }
 }
@@ -207,8 +194,6 @@ pub fn path() -> PathBuf {
     data_dir().join("config.json")
 }
 
-/// The folder 1search keeps its data in, `onesearch.dir` to extensions: `~/.1search`, or the folder
-/// NATIVECAST_DATA_DIR names.
 pub fn data_dir() -> PathBuf {
     std::env::var_os("NATIVECAST_DATA_DIR")
         .map(PathBuf::from)

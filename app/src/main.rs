@@ -1,10 +1,8 @@
 // The UI is on Rune. The window is Rune's launcher panel: a non-activating
 // panel that is hidden and shown again, so the app in front stays the active app.
 
-mod clipboard_history;
 mod config;
 mod extensions;
-mod login;
 mod mac;
 mod placement;
 mod snapshot;
@@ -119,7 +117,7 @@ fn main() {
         let from_engine = me.clone();
         _ = SEND.set(Box::new(move |event| from_engine.update(move |launcher, tx| launcher.on_event(event, tx))));
         let engine = Engine::start();
-        clipboard_history::start(engine.clone());
+        mac::watch_clipboard(engine.clone());
         let state = Launcher {
             me: me.clone(),
             engine,
@@ -189,7 +187,7 @@ impl Launcher {
         // At start, too, so a LaunchAgent left from turning it off while 1search was not running goes.
         if self.launch_at_login != Some(config.launch_at_login) {
             self.launch_at_login = Some(config.launch_at_login);
-            login::set(config.launch_at_login);
+            mac::launch_at_login(config.launch_at_login);
         }
         if self.hotkey.as_ref().is_none_or(|(registered, _)| *registered != config.hotkey) {
             if let Some((_, id)) = self.hotkey.take() {

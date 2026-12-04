@@ -1,5 +1,4 @@
-// The macOS calls behind `onesearch.paste` and the settings window's permission check, and the
-// one place that writes the clipboard.
+// The macOS calls behind `onesearch.paste`, and the one place that writes the clipboard.
 
 use std::ffi::c_void;
 use std::os::unix::ffi::OsStrExt;
@@ -13,11 +12,6 @@ use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString};
 use objc2_core_foundation::{CFRetained, CFType};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
-
-/// True when this process has Accessibility permission.
-pub fn trusted() -> bool {
-    unsafe { AXIsProcessTrusted() != 0 }
-}
 
 /// Replaces what is on the clipboard with `text`. As the `kind` "file" it is file paths, one per
 /// line, which apps that take files receive as the files; as "image", the path of a PNG file.
@@ -76,11 +70,6 @@ unsafe extern "C" {
     fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut CFType;
     fn CGEventSetFlags(event: &CFType, flags: u64);
     fn CGEventPost(tap: u32, event: &CFType);
-}
-
-#[link(name = "ApplicationServices", kind = "framework")]
-unsafe extern "C" {
-    fn AXIsProcessTrusted() -> u8;
 }
 
 /// When `path` was last modified and its Date Added, which macOS sets when it is created in or

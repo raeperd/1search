@@ -7,16 +7,13 @@ mod extensions;
 mod login;
 mod mac;
 mod matcher;
-mod opener;
 mod placement;
 mod results;
-mod settings;
 mod snapshot;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::io::BufRead;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -61,7 +58,6 @@ static SEND: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
 
 struct Launcher {
     me: AppHandle<Launcher>,
-    settings: AppHandle<settings::Settings>,
     engine: Arc<Engine>,
     input: TextEdit,
     /// The text of the latest search, with the text an input method is still composing.
@@ -78,6 +74,8 @@ struct Launcher {
     /// Counts the runs that ended, so a test can wait for one.
     runs_finished: u64,
     visible: bool,
+    /// Whether this is the first run's launcher, whose search field names the hotkey until it hides.
+    welcome: bool,
     active: bool,
     /// The selected entry of the open ⌘K action menu.
     menu: Option<usize>,
@@ -115,23 +113,12 @@ fn main() {
         };
         let app = App::new(spec).windowless();
         let me = app.handle();
-        let settings_window = settings::app();
-        let settings = settings_window.handle();
         let from_engine = me.clone();
-        let settings_list = settings.clone();
-        _ = SEND.set(Box::new(move |event| {
-            // A status is an extension loading, unloading or failing: the settings window lists them.
-            if matches!(event, Event::Status(_)) {
-                settings_list.update(|_, _| {});
-            }
-            from_engine.update(move |launcher, tx| launcher.on_event(event, tx));
-        }));
+        _ = SEND.set(Box::new(move |event| from_engine.update(move |launcher, tx| launcher.on_event(event, tx))));
         let engine = Engine::start();
         clipboard_history::start(engine.clone());
-        let settings_engine = engine.clone();
         let state = Launcher {
             me: me.clone(),
-            settings: settings.clone(),
             engine,
             input: TextEdit::new(""),
             query: String::new(),
@@ -143,6 +130,7 @@ fn main() {
             status_events: 0,
             runs_finished: 0,
             visible: false,
+            welcome: false,
             active: false,
             menu: None,
             hidden_at: None,
@@ -158,10 +146,7 @@ fn main() {
             placed: None,
         };
         let reload = me.clone();
-        config::watch(move || {
-            reload.update(|launcher, _| launcher.apply_config());
-            settings.update(|settings, _| settings.sync());
-        });
+        config::watch(move || reload.update(|launcher, _| launcher.apply_config()));
         if std::env::var_os("NATIVECAST_CONTROL").is_some() {
             let control = me.clone();
             std::thread::spawn(move || {
@@ -170,14 +155,15 @@ fn main() {
                 }
             });
         }
-        // First run: no config file yet. Tests start without one too, so under the control channel
-        // only NATIVECAST_FIRST_RUN asks for the welcome.
+        // First run: no config file yet. It is written with the defaults, and the launcher shows once
+        // on its own, naming the hotkey. Tests start without one too, so under the control channel only
+        // NATIVECAST_FIRST_RUN asks for the welcome.
         let welcome =
             std::env::var_os("NATIVECAST_CONTROL").is_none() || std::env::var_os("NATIVECAST_FIRST_RUN").is_some();
         if welcome && config::create() {
             me.update(|launcher, _| {
-                settings::WELCOME.store(true, Ordering::SeqCst);
-                launcher.open_settings();
+                launcher.welcome = true;
+                launcher.show();
             });
         }
         let app = app
@@ -187,11 +173,7 @@ fn main() {
         // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
         let panel =
             WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
-        vec![
-            WindowSpec::from_app("launcher", app).configured_options(panel).into(),
-            WindowSpec::from_app("settings", settings_window.init(move || settings::Settings::new(settings_engine)))
-                .into(),
-        ] as Vec<rune::AnyWindowSpec>
+        vec![WindowSpec::from_app("launcher", app).configured_options(panel).into()] as Vec<rune::AnyWindowSpec>
     });
 }
 
@@ -262,12 +244,8 @@ impl Launcher {
     }
 
     /// What a `onesearch://search?text=…` link does: show the launcher with that text searched.
-    /// `onesearch://settings` opens the settings window, `onesearch://quit` quits 1search. Other
-    /// links do nothing.
+    /// `onesearch://quit` quits 1search. Other links do nothing.
     fn open_url(&mut self, url: &str) {
-        if url == "onesearch://settings" {
-            return self.open_settings();
-        }
         if url == "onesearch://quit" {
             self.hide();
             return self.me.quit();
@@ -421,14 +399,8 @@ impl Launcher {
         self.menu = None;
         self.hidden_at = Some(Instant::now());
         self.visible = false;
+        self.welcome = false;
         self.me.hide();
-    }
-
-    fn open_settings(&mut self) {
-        settings::OPEN.store(true, Ordering::SeqCst);
-        self.settings.update(|settings, _| settings.reset());
-        self.settings.open();
-        self.hide();
     }
 
     /// The search field's keys. The `key` control command feeds this too.
@@ -467,7 +439,9 @@ impl Launcher {
                 self.menu = Some(0);
             }
         } else if event.is_command(',') {
-            self.open_settings();
+            // The `app` extension's row of that name opens the config file.
+            self.hide();
+            self.press(&Hotkey::Run { run: "1search Settings".to_string() });
         } else if let Some(digit) = match event.key {
             Key::Command(c) if self.input.text.is_empty() => c.to_digit(10).filter(|&d| d > 0),
             _ => None,
@@ -513,7 +487,7 @@ impl Launcher {
         // The harness reads either refusal in place of the next snapshot and fails the test with it.
         let bad = || println!("bad control argument: {command}");
         match name {
-            "commit" | "next" | "enter" | "toggle" | "settings" | "snapshot" if !argument.is_empty() => bad(),
+            "commit" | "next" | "enter" | "toggle" | "snapshot" if !argument.is_empty() => bad(),
             "type" => self.input.replace_text(argument),
             "compose" => _ = self.input.ime(&Ime::Preedit(argument.to_string(), None, Vec::new())),
             "commit" => _ = self.input.finish_composition(),
@@ -528,21 +502,6 @@ impl Launcher {
                 _ => bad(),
             },
             "toggle" => self.toggle(),
-            "settings" => self.open_settings(),
-            // `add aliases Safari\tsf`: a map's value follows a tab.
-            "add" => {
-                let (field, entry) = argument.split_once(' ').unwrap_or((argument, ""));
-                let (key, value) = entry.split_once('\t').unwrap_or((entry, ""));
-                if !settings::add(field, key, value) {
-                    bad();
-                }
-            }
-            "remove" => {
-                let (field, key) = argument.split_once(' ').unwrap_or((argument, ""));
-                if !settings::remove(field, key) {
-                    bad();
-                }
-            }
             "set" => {
                 // The value is JSON, or else a plain string: `set theme light`, `set drag_to_move true`.
                 let (field, value) = argument.split_once(' ').unwrap_or((argument, ""));
@@ -600,8 +559,7 @@ impl Launcher {
                     expanded: self.expanded,
                     layout: self.layout.clone(),
                     position: self.placed.as_ref().map(Placement::top_left),
-                    settings_open: settings::OPEN.load(Ordering::SeqCst),
-                    welcome: settings::WELCOME.load(Ordering::SeqCst),
+                    welcome: self.welcome,
                     theme: if self.dark.get() { "dark" } else { "light" }.to_string(),
                     hotkey: self.hotkey.as_ref().map(|(hotkey, _)| hotkey.clone()),
                     extensions: self.engine.loaded(),
@@ -675,6 +633,11 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         Theme::System => cx.system_dark(),
     };
     launcher.dark.set(dark);
+    let hint = if launcher.welcome {
+        format!("Press {} to open 1search", config::current().hotkey)
+    } else {
+        "Search applications and extensions…".to_string()
+    };
     cx.zoom(launcher.scale);
     let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
         Palette::new(dark);
@@ -686,7 +649,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         .grow(1.)
         .color(foreground)
         .caret(accent, accent.alpha(0.3))
-        .placeholder("Search applications and extensions…", placeholder)
+        .placeholder(hint, placeholder)
         .on_edit(|launcher: &mut Launcher| &mut launcher.input)
         .on_input_key(Launcher::on_key)
         .on_input_change(|launcher: &mut Launcher, _| _ = launcher.search_typed())

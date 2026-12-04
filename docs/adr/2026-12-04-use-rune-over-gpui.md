@@ -28,5 +28,5 @@ Use Rune, not GPUI.
 ## Consequences
 
 - A Rune bump can break the build. The eight `[patch.crates-io]` lines move with it.
-- Only `main.rs`, `settings.rs` and `placement.rs` call Rune. A port touches only those.
+- Only `main.rs` and `placement.rs` call Rune. A port touches only those.
 - Revisit if Rune goes three months without a commit or drops the launcher preset.

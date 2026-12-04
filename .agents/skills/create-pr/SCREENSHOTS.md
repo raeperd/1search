@@ -4,7 +4,7 @@ A visible change shows a picture of the base beside a picture of the branch. The
 
 ## Steps
 
-1. List the views the change shows in: the website page, and each app window in the state that shows it, such as the launcher after `type cal`, or the settings window.
+1. List the views the change shows in: the website page, and each app window in the state that shows it, such as the launcher after `type cal`.
 2. Take a before and an after picture of each view, as Website and App say, then Read every picture. Done when each pair shows the change, and every picture holds only the view: no app, file name or clipboard text from this machine.
 3. Put the section below in the description, each picture by its path, and pass each file as `--attach <path>` to `gh pr create`, or to `gh pr edit <number>` once the pull request exists. `gh` uploads the file and rewrites its path to the uploaded URL.
 
@@ -39,6 +39,6 @@ app.py . after.png toggle 'type cal'
 git worktree remove --force "$base"
 ```
 
-- `toggle` shows the launcher, `type <text>` searches and `settings` opens the settings window. `Launcher::control` in `app/src/main.rs` has the rest.
+- `toggle` shows the launcher and `type <text>` searches. `Launcher::control` in `app/src/main.rs` has the rest.
 - Send the same commands to both checkouts, so the change is the only difference.
 - `screencapture` needs the Screen Recording permission for the terminal that runs it.

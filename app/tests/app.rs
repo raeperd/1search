@@ -101,14 +101,76 @@ fn import_backup_restores_only_when_confirmed() {
 }
 
 #[test]
-fn settings_opens_the_settings_window() {
+fn settings_opens_the_config_file_in_the_editor() {
     let (mut launcher, _) = start("yes");
     launcher.type_text("settings");
     assert_eq!(launcher.results("settings").titles(), ["1search Settings"]);
     launcher.type_text("1search settings");
     assert_eq!(launcher.results("1search settings").titles(), ["1search Settings"]);
     launcher.send("enter");
-    launcher.wait_for("the settings window", |s| s.settings_open);
+    assert_eq!(launcher.opened(), ["-t", launcher.home.join("config.json").to_str().unwrap()]);
+}
+
+#[test]
+fn a_setting_lists_a_row_for_each_value_with_the_current_one_marked() {
+    let mut launcher = Launcher::start();
+    launcher.install_bundled("app");
+    let listed = |launcher: &mut Launcher, query: &str| -> Vec<(String, String)> {
+        launcher.type_text(query);
+        let rows = launcher.results(query).rows;
+        rows.into_iter().filter(|row| row.source == "app").map(|row| (row.title, row.subtitle)).collect()
+    };
+    let row = |title: &str, subtitle: &str| (title.to_string(), subtitle.to_string());
+    // Without a config file the default is the current one.
+    assert_eq!(
+        listed(&mut launcher, "theme"),
+        [row("Theme: Dark", "1search, current"), row("Theme: Light", "1search"), row("Theme: System", "1search")]
+    );
+    assert_eq!(
+        listed(&mut launcher, "drag"),
+        [row("Drag to Move: Off", "1search, current"), row("Drag to Move: On", "1search")]
+    );
+    launcher.write_config(r#"{ "theme": "system", "drag_to_move": true }"#);
+    assert_eq!(
+        listed(&mut launcher, "theme"),
+        [row("Theme: Dark", "1search"), row("Theme: Light", "1search"), row("Theme: System", "1search, current")]
+    );
+    assert_eq!(
+        listed(&mut launcher, "drag"),
+        [row("Drag to Move: Off", "1search"), row("Drag to Move: On", "1search, current")]
+    );
+}
+
+#[test]
+fn a_setting_row_saves_its_value_and_applies_it_at_once() {
+    let mut launcher = Launcher::start_with_config(r#"{ "favorites": ["Calculator"] }"#);
+    launcher.install_bundled("app");
+    for (title, field, value) in [
+        ("Theme: Light", "theme", serde_json::json!("light")),
+        ("Interface Size: Larger", "size", "larger".into()),
+        ("Window Mode: Compact", "window_mode", "compact".into()),
+        ("Drag to Move: On", "drag_to_move", true.into()),
+        ("Launch at Login: On", "launch_at_login", true.into()),
+        ("Launch at Login: Off", "launch_at_login", false.into()),
+    ] {
+        run(&mut launcher, title);
+        launcher.wait_for(title, |s| s.config.get(field) == Some(&value));
+    }
+    let config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
+    assert_eq!(
+        config,
+        serde_json::json!({
+            "favorites": ["Calculator"],
+            "theme": "light",
+            "size": "larger",
+            "window_mode": "compact",
+            "drag_to_move": true,
+            "launch_at_login": false,
+        })
+    );
+    launcher.send("toggle");
+    launcher.wait_for("the settings to show", |s| s.visible && s.theme == "light" && s.scale == 1.2 && !s.expanded);
 }
 
 #[test]

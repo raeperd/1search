@@ -2,7 +2,6 @@
 // runs shows up at once.
 
 use std::collections::{HashMap, HashSet};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -331,7 +330,7 @@ impl Apps {
                     return None;
                 }
                 let modified = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok();
-                let new = added_secs(&path).is_some_and(|added| now_ms() / 1000. - (added as f64) < 5. * 60.);
+                let new = crate::mac::times(&path).is_some_and(|(_, added)| now_ms() / 1000. - added < 5. * 60.);
                 let bundle = match bundles.get(&path) {
                     Some(bundle) if bundle.modified == modified => bundle.clone(),
                     _ => {
@@ -357,37 +356,6 @@ impl Apps {
         }
         apps
     }
-}
-
-/// The Date Added of `path`, in seconds since the epoch, as Finder shows it.
-fn added_secs(path: &Path) -> Option<i64> {
-    #[repr(C, packed(4))]
-    struct Reply {
-        length: u32,
-        added: libc::timespec,
-    }
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut wanted = libc::attrlist {
-        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
-        reserved: 0,
-        commonattr: libc::ATTR_CMN_ADDEDTIME,
-        volattr: 0,
-        dirattr: 0,
-        fileattr: 0,
-        forkattr: 0,
-    };
-    let mut reply = Reply { length: 0, added: libc::timespec { tv_sec: 0, tv_nsec: 0 } };
-    // SAFETY: both pointers are to live values, and the buffer size is the reply's size.
-    let status = unsafe {
-        libc::getattrlist(
-            path.as_ptr(),
-            (&raw mut wanted).cast(),
-            (&raw mut reply).cast(),
-            std::mem::size_of::<Reply>(),
-            0,
-        )
-    };
-    (status == 0 && reply.length as usize == std::mem::size_of::<Reply>()).then_some(reply.added.tv_sec)
 }
 
 /// The file name without `.app`, by which the config names apps.

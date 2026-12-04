@@ -2,6 +2,8 @@
 // one place that writes the clipboard.
 
 use std::ffi::c_void;
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 use std::ptr::{self, NonNull};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -87,4 +89,40 @@ unsafe extern "C" {
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
+}
+
+/// When `path` was last modified and its Date Added, which macOS sets when it is created in or
+/// moved into its folder, as Finder shows them: in seconds since 1970.
+pub fn times(path: &Path) -> Option<(f64, f64)> {
+    #[repr(C, packed(4))]
+    struct Reply {
+        length: u32,
+        modified: libc::timespec,
+        added: libc::timespec,
+    }
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut wanted = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let zero = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut reply = Reply { length: 0, modified: zero, added: zero };
+    // SAFETY: both pointers are to live values, and the buffer size is the reply's size.
+    let status = unsafe {
+        libc::getattrlist(
+            path.as_ptr(),
+            (&raw mut wanted).cast(),
+            (&raw mut reply).cast(),
+            std::mem::size_of::<Reply>(),
+            0,
+        )
+    };
+    let seconds = |time: libc::timespec| time.tv_sec as f64 + time.tv_nsec as f64 / 1e9;
+    (status == 0 && reply.length as usize == std::mem::size_of::<Reply>())
+        .then(|| (seconds(reply.modified), seconds(reply.added)))
 }

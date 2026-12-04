@@ -271,8 +271,7 @@ fn config_is_the_config_file_as_it_is_now() {
     launcher.install(
         "greet.lua",
         r#"return { search = function(q)
-            local wrote = pcall(function() onesearch.config.greeting = "mine" end)
-            return { { title = q .. " " .. (onesearch.config.greeting or "default") .. (wrote and " written" or "") } }
+            return { { title = q .. " " .. (onesearch.config.greeting or "default") } }
         end }"#,
     );
     launcher.type_text("a");
@@ -310,4 +309,124 @@ fn the_snapshot_counts_a_finished_run_failed_or_not() {
     }
     let status = launcher.snapshot().status;
     assert!(status.starts_with("Error in runs.lua: "), "{status}");
+}
+
+#[test]
+fn config_takes_a_value_and_saves_the_file_with_its_other_fields() {
+    let mut launcher = Launcher::start_with_config(r#"{ "theme": "light", "favorites": ["Calendar"] }"#);
+    launcher.install(
+        "favor.lua",
+        r#"return { search = function(q)
+            if q == "clear" then
+                onesearch.config.favorites = {}
+            elseif q == "wrong" then
+                onesearch.config.favorites = "Calculator"
+            else
+                onesearch.config.favorites = { "Calendar", q }
+            end
+            return { { title = q .. " " .. table.concat(onesearch.config.favorites, ",") } }
+        end }"#,
+    );
+    launcher.type_text("Chess");
+    launcher.listed("Chess Calendar,Chess");
+    let saved = |launcher: &Launcher| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap()
+    };
+    assert_eq!(saved(&launcher), serde_json::json!({ "theme": "light", "favorites": ["Calendar", "Chess"] }));
+    // A value the setting cannot take is refused.
+    launcher.type_text("wrong");
+    launcher.listed("wrong Calendar,Chess");
+    launcher.type_text("clear");
+    launcher.listed("clear ");
+    assert_eq!(saved(&launcher), serde_json::json!({ "theme": "light", "favorites": [] }));
+}
+
+#[test]
+fn fs_stat_follows_links_and_tells_when_a_file_changed() {
+    let mut launcher = Launcher::start();
+    let file = launcher.home.join("stat.txt");
+    std::fs::write(&file, "").unwrap();
+    std::os::unix::fs::symlink(&file, launcher.home.join("link")).unwrap();
+    launcher.install(
+        "stat.lua",
+        r#"return { search = function(q)
+            local stat = onesearch.fs.stat(onesearch.dir .. "/link")
+            local age = os.time() - stat.modified
+            local fresh = age >= -1 and age < 60 and stat.added >= stat.modified - 1
+            return { { title = stat.real, subtitle = tostring(fresh) .. " " .. tostring(onesearch.fs.stat("/none")) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    let row = launcher.results("x").rows.swap_remove(0);
+    assert_eq!(row.title, file.canonicalize().unwrap().display().to_string());
+    assert_eq!(row.subtitle, "true nil");
+}
+
+#[test]
+fn fs_lists_a_decomposed_hangul_name_composed() {
+    let mut launcher = Launcher::start();
+    std::fs::create_dir_all(launcher.home.join("files")).unwrap();
+    // 한 as its three jamo, the way Finder names a file.
+    std::fs::write(launcher.home.join("files/\u{1112}\u{1161}\u{11ab}.txt"), "").unwrap();
+    launcher.install(
+        "hangul.lua",
+        r#"return { search = function(q)
+            local name = onesearch.fs.list(onesearch.dir .. "/files")[1]
+            return { { title = tostring(name == "한.txt") .. " " .. tostring(io.open(onesearch.dir .. "/files/" .. name) ~= nil) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("true true");
+}
+
+#[test]
+fn plist_reads_a_property_list_as_a_table() {
+    let mut launcher = Launcher::start();
+    let info = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.app</string>
+<key>LSUIElement</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Text</string></dict></array>
+</dict></plist>"#;
+    std::fs::write(launcher.home.join("Info.plist"), info).unwrap();
+    launcher.install(
+        "plist.lua",
+        r#"return { search = function(q)
+            local info = onesearch.plist.read(onesearch.dir .. "/Info.plist")
+            return { { title = info.CFBundleIdentifier .. " " .. tostring(info.LSUIElement)
+                .. " " .. info.CFBundleDocumentTypes[1].CFBundleTypeName
+                .. " " .. tostring(onesearch.plist.read(onesearch.dir .. "/none.plist")) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("com.example.app true Text nil");
+}
+
+#[test]
+fn an_extension_that_asks_for_it_searches_an_empty_text() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "always.lua",
+        r#"return { empty = true, search = function(q) return { { title = "[" .. q .. "]" } } end }"#,
+    );
+    launcher.install("typed.lua", &echo("typed"));
+    launcher.type_text("x");
+    let shown = launcher.results("x");
+    let mut typed = shown.titles();
+    typed.sort();
+    assert_eq!(typed, ["[x]", "typed x"]);
+    launcher.type_text("");
+    assert_eq!(launcher.results("").titles(), ["[]"]);
+}
+
+#[test]
+fn a_row_whose_icon_is_an_application_shows_that_applications_icon() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "chess.lua",
+        r#"return { search = function(q) return { { title = "chess " .. q, icon = "/System/Applications/Chess.app" } } end }"#,
+    );
+    launcher.type_text("x");
+    let drawn = launcher.wait_for("the Chess icon", |s| s.rows.first().is_some_and(|row| row.icon.is_some()));
+    assert_eq!(drawn.rows[0].icon.as_deref(), Some("/System/Applications/Chess.app"));
 }

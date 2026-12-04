@@ -44,11 +44,13 @@ fn match_returns_the_tier_of_the_best_match() {
             for _, text in ipairs({ "text edit", "TEXT", "edit", "plai", "xt e", "zzz" }) do
                 scores[#scores + 1] = tostring(onesearch.match(text, "Text Edit", words))
             end
+            -- The letters in order count only when asked for.
+            scores[#scores + 1] = tostring(onesearch.match("txdt", "Text Edit", words, true))
             return { { title = table.concat(scores, " ") } }
         end }"#,
     );
     launcher.type_text("x");
-    launcher.listed("100 80 60 55 40 nil");
+    launcher.listed("100 80 60 55 40 nil 20");
 }
 
 #[test]

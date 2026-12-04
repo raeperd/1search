@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use mlua::{Function, HookTriggers, Lua, LuaSerdeExt, Table, Value, VmState};
 use notify::Watcher;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::Event;
 use crate::apps::{self, Apps};
@@ -67,6 +68,7 @@ struct Extension {
     jobs: mpsc::Sender<Job>,
     keyword: Option<String>,
     has_query_hook: bool,
+    empty: bool,
     /// Ships with the app, rather than a user extension.
     bundled: bool,
 }
@@ -75,6 +77,8 @@ struct Extension {
 struct Declared {
     keyword: Option<String>,
     has_query_hook: bool,
+    /// Whether `search` also runs while nothing is typed.
+    empty: bool,
 }
 
 enum Job {
@@ -158,7 +162,7 @@ impl Engine {
             for (_, extension) in &extensions {
                 let runs = match keyword {
                     Some(keyword) => extension.keyword.as_deref() == Some(keyword),
-                    None => !text.is_empty(),
+                    None => !text.is_empty() || extension.empty,
                 };
                 if runs {
                     _ = extension.jobs.send(Job::Search {
@@ -268,8 +272,8 @@ impl Engine {
         let thread_name = name.to_string();
         thread::spawn(move || run(&thread_name, &entry, current, loaded, queue));
         match load_result.recv() {
-            Ok(Ok(Declared { keyword, has_query_hook })) => {
-                let extension = Extension { jobs, keyword, has_query_hook, bundled };
+            Ok(Ok(Declared { keyword, has_query_hook, empty })) => {
+                let extension = Extension { jobs, keyword, has_query_hook, empty, bundled };
                 self.extensions.lock().unwrap().insert(name.to_string(), extension);
                 self.status(format!("Loaded {name} in {} ms", started.elapsed().as_millis()));
             }
@@ -333,14 +337,15 @@ fn run(
         let search: Option<Function> = module.get("search")?;
         let query: Option<Function> = module.get("query")?;
         let keyword: Option<String> = module.get("keyword")?;
+        let empty = module.get::<Option<bool>>("empty")?.unwrap_or(false);
         if search.is_none() && query.is_none() {
             return Err(mlua::Error::runtime("the returned table has neither `search` nor `query`"));
         }
-        Ok((search, query, keyword))
+        Ok((search, query, keyword, empty))
     });
     let (search, query_hook) = match module {
-        Ok((search, query, keyword)) => {
-            _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some() }));
+        Ok((search, query, keyword, empty)) => {
+            _ = loaded.send(Ok(Declared { keyword, has_query_hook: query.is_some(), empty }));
             (search, query)
         }
         Err(error) => {
@@ -526,7 +531,9 @@ fn install_api(
         "list",
         lua.create_function(|_, (dir, order): (PathBuf, Option<String>)| {
             let mut names: Vec<String> = std::fs::read_dir(&dir)
-                .map(|entries| entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect())
+                // macOS stores Hangul file names decomposed (NFD); the search text is composed.
+                .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.file_name().to_str()?.nfc().collect())))
+                .map(Iterator::collect)
                 .unwrap_or_default();
             names.sort();
             match order.as_deref() {
@@ -540,7 +547,31 @@ fn install_api(
             Ok(names)
         })?,
     )?;
+    // Where a path leads once its links are followed, and when it last changed and was added to its
+    // folder, in seconds since 1970; nil for a path that leads nowhere.
+    fs.set(
+        "stat",
+        lua.create_function(|lua, path: PathBuf| {
+            let (Ok(real), Some((modified, added))) = (path.canonicalize(), crate::mac::times(&path)) else {
+                return Ok(None);
+            };
+            let stat = lua.create_table()?;
+            stat.set("real", real.to_string_lossy())?;
+            stat.set("modified", modified)?;
+            stat.set("added", added)?;
+            Ok(Some(stat))
+        })?,
+    )?;
     api.set("fs", fs)?;
+    let plist = lua.create_table()?;
+    plist.set(
+        "read",
+        lua.create_function(|lua, path: PathBuf| match plist::Value::from_file(path) {
+            Ok(value) => lua.to_value(&value),
+            Err(_) => Ok(Value::Nil),
+        })?,
+    )?;
+    api.set("plist", plist)?;
 
     api.set("dir", crate::config::data_dir().to_string_lossy())?;
     // Each read looks the key up in the config as it is now, so an extension never holds a stale copy.
@@ -553,10 +584,13 @@ fn install_api(
             None => Ok(Value::Nil),
         })?,
     )?;
+    // A value the app's own settings cannot take is refused, and the file stays as it was.
     config_meta.set(
         "__newindex",
-        lua.create_function(|_, ()| -> mlua::Result<()> {
-            Err(mlua::Error::runtime("onesearch.config is read-only"))
+        lua.create_function(|lua, (_, key, value): (Table, String, Value)| {
+            let options = mlua::serde::DeserializeOptions::new().encode_empty_tables_as_array(true);
+            crate::config::set(&key, lua.from_value_with::<serde_json::Value>(value, options)?);
+            Ok(())
         })?,
     )?;
     config.set_metatable(Some(config_meta))?;
@@ -583,9 +617,10 @@ fn install_api(
     )?;
     api.set(
         "match",
-        lua.create_function(|_, (query, name, words): (String, String, Option<Vec<String>>)| {
-            // The letters in order (20) rank applications only: an extension lists every row it scores.
-            Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default()).filter(|score| *score > 20))
+        lua.create_function(|_, (query, name, words, loose): (String, String, Option<Vec<String>>, Option<bool>)| {
+            // The letters in order (20) count only for a caller that asks: most extensions list every row they score.
+            Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default())
+                .filter(|score| *score > 20 || loose == Some(true)))
         })?,
     )?;
     lua.globals().set("onesearch", api)?;
@@ -626,7 +661,9 @@ fn parse_items(
                 icon: icon
                     .map(|icon| dir.join(icon))
                     .or_else(|| default_icon.map(Path::to_path_buf))
-                    .map(|path| Icon::File(path.to_string_lossy().into_owned())),
+                    .map(|path| path.to_string_lossy().into_owned())
+                    // An application's own icon is drawn for its bundle.
+                    .map(|path| if path.ends_with(".app") { Icon::App(path) } else { Icon::File(path) }),
                 score: item.get::<Option<f64>>("score")?.unwrap_or(DEFAULT_SCORE),
             })
         })

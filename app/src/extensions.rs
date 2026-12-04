@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use mlua::{Function, HookTriggers, Lua, LuaSerdeExt, Table, Value, VmState};
 use notify::Watcher;
-use unicode_normalization::UnicodeNormalization;
 
 use crate::Event;
 use crate::snapshot;
@@ -494,22 +493,10 @@ fn install_api<R: mlua::FromLuaMulti>(
     let fs = lua.create_table()?;
     fs.set(
         "list",
-        lua.create_function(|_, (dir, order): (PathBuf, Option<String>)| {
-            let mut names: Vec<String> = std::fs::read_dir(&dir)
-                // macOS stores Hangul file names decomposed (NFD); the search text is composed.
-                .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.file_name().to_str()?.nfc().collect())))
-                .map(Iterator::collect)
-                .unwrap_or_default();
-            names.sort();
-            match order.as_deref() {
-                None => {}
-                // The sort is stable, so entries modified at the same time stay in name order.
-                Some("newest") => names.sort_by_cached_key(|name| {
-                    std::cmp::Reverse(std::fs::symlink_metadata(dir.join(name)).and_then(|file| file.modified()).ok())
-                }),
-                Some(order) => return Err(mlua::Error::runtime(format!("fs.list cannot order by {order:?}"))),
-            }
-            Ok(names)
+        lua.create_function(|_, dir: PathBuf| {
+            Ok(std::fs::read_dir(&dir)
+                .map(|entries| entries.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect::<Vec<_>>())
+                .unwrap_or_default())
         })?,
     )?;
     // Where a path leads once its links are followed, and when it last changed and was added to its
@@ -577,14 +564,6 @@ fn install_api<R: mlua::FromLuaMulti>(
             crate::mac::copy(&text, kind.as_deref());
             crate::mac::paste();
             Ok(())
-        })?,
-    )?;
-    api.set(
-        "match",
-        lua.create_function(|_, (query, name, words, loose): (String, String, Option<Vec<String>>, Option<bool>)| {
-            // The letters in order (20) count only for a caller that asks: most extensions list every row they score.
-            Ok(crate::matcher::score(&query, &name, &words.unwrap_or_default())
-                .filter(|score| *score > 20 || loose == Some(true)))
         })?,
     )?;
     lua.globals().set("onesearch", api)?;

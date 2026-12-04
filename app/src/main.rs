@@ -6,7 +6,6 @@ mod config;
 mod extensions;
 mod login;
 mod mac;
-mod matcher;
 mod placement;
 mod results;
 mod snapshot;

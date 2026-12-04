@@ -290,12 +290,11 @@ local default_icon = entry:match("/init%.lua$") and api.fs.stat(dir .. "/icon.sv
 local callbacks, seqs = {}, {}
 
 -- The first of `run`, `url` and `copy` the table has; with none, copying the title.
-local function action(bucket, item, title)
+local function make_action(item, title)
   local url, text = item.url, item.copy or title
-  bucket[#bucket + 1] = item.run
+  return item.run
     or url and function() api.open(url) end
     or function() api.clipboard.write(text) end
-  return #bucket
 end
 
 -- The rows the extension lists for `query`, as the launcher takes them: a row that names no
@@ -314,27 +313,28 @@ local function search(seq, query, keyword)
   end
   local rows = {}
   for at, item in ipairs(type(found) == "table" and found or {}) do
-    local title, actions = item.title .. "", {}
+    local title, actions, fns = item.title .. "", {}, {}
+    fns[0] = make_action(item, title)
     for n, extra in ipairs(item.actions or {}) do
-      actions[n] = { title = extra.title .. "", action = action(bucket, extra, extra.title) }
+      actions[n], fns[n] = extra.title .. "", make_action(extra, extra.title)
     end
+    bucket[at] = fns
     local icon = item.icon or default_icon
     rows[at] = {
       title = title,
       subtitle = (item.subtitle or "") .. "",
       icon = icon and (icon:sub(1, 1) == "/" and icon or dir .. "/" .. icon),
-      score = item.score or 50,
-      action = action(bucket, item, title),
       actions = actions,
+      score = item.score or 50,
     }
   end
   return rows
 end
 
--- Calls the callback at `index` of search `seq`; false when a newer search has dropped it.
-local function run(seq, index)
-  local bucket = callbacks[seq]
-  local callback = bucket and bucket[index]
+-- Calls action `extra` (0 = primary, 1.. = extra actions) of `row` in search `seq`.
+local function run(seq, row, extra)
+  local fns = callbacks[seq] and callbacks[seq][row]
+  local callback = fns and fns[extra]
   if callback then
     callback()
   end

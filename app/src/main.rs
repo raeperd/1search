@@ -20,9 +20,9 @@ use rune::{
 };
 
 use config::{Hotkey, Theme, WindowMode};
-use extensions::{Engine, Row, RowAction};
+use extensions::Engine;
 use placement::Placement;
-use snapshot::Snapshot;
+use snapshot::{Row, Snapshot};
 
 const ICON: f32 = 28.;
 
@@ -180,7 +180,7 @@ impl Launcher {
         match hotkey {
             Hotkey::Search(text) if self.s.visible && self.typed() == *text => self.hide(),
             Hotkey::Search(text) => self.show_search(text),
-            Hotkey::Run { run } => self.engine.run_top(run.clone()),
+            Hotkey::Run { run } => self.engine.query(run.clone(), true),
         }
     }
 
@@ -215,7 +215,7 @@ impl Launcher {
                     return;
                 }
                 let pinned = (self.s.selected > 0 || self.s.menu.is_some())
-                    .then(|| self.s.rows.get(self.s.selected).map(|r| (r.source.clone(), r.action)))
+                    .then(|| self.s.rows.get(self.s.selected).map(|r| (r.source.clone(), r.id)))
                     .flatten();
                 if let Some(images) = &self.s.images {
                     for icon in rows.iter().filter_map(|r| r.icon.as_ref()) {
@@ -230,9 +230,8 @@ impl Launcher {
                 }
                 self.s.rows = rows;
                 self.s.searching = searching;
-                if let Some((source, action)) = pinned {
-                    self.s.selected =
-                        self.s.rows.iter().position(|r| r.source == source && r.action == action).unwrap_or(0);
+                if let Some((source, id)) = pinned {
+                    self.s.selected = self.s.rows.iter().position(|r| r.source == source && r.id == id).unwrap_or(0);
                 }
                 if !searching && self.s.query.is_empty() {
                     self.s.empty_rows = !self.s.rows.is_empty();
@@ -278,7 +277,7 @@ impl Launcher {
             self.status = "Ready".into();
         }
         self.s.searching = true;
-        self.engine.search(self.s.query.clone());
+        self.engine.query(self.s.query.clone(), false);
     }
 
     fn toggle(&mut self) {
@@ -341,7 +340,7 @@ impl Launcher {
             match () {
                 _ if down => self.s.menu = Some((chosen + 1).min(self.actions().map_or(0, |a| a.len() - 1))),
                 _ if up => self.s.menu = Some(chosen.saturating_sub(1)),
-                _ if event.key == Key::Enter => self.perform(Some(chosen + 1)),
+                _ if event.key == Key::Enter => self.perform(chosen + 1),
                 _ if event.key == Key::Escape => self.s.menu = None,
                 _ => return false,
             }
@@ -362,12 +361,12 @@ impl Launcher {
                     self.input.replace_text("")
                 }
             }
-            _ if event.key == Key::Enter && event.mods.cmd => self.perform(Some(1)),
+            _ if event.key == Key::Enter && event.mods.cmd => self.perform(1),
             _ if event.is_command('k') && self.expanded && self.actions().is_some() => self.s.menu = Some(0),
             _ if event.is_command('k') => {}
             _ if event.is_command(',') => {
                 self.hide();
-                self.engine.run_top("1search Settings".into());
+                self.engine.query("1search Settings".into(), true);
             }
             _ if self.input.text.is_empty()
                 && let Key::Command(c) = event.key
@@ -375,7 +374,7 @@ impl Launcher {
             {
                 if (d as usize) <= self.s.rows.len() {
                     self.s.selected = d as usize - 1;
-                    self.perform(None);
+                    self.perform(0);
                 }
             }
             _ => return false,
@@ -383,7 +382,7 @@ impl Launcher {
         true
     }
 
-    fn actions(&self) -> Option<&[RowAction]> {
+    fn actions(&self) -> Option<&[String]> {
         self.s.rows.get(self.s.selected).map(|r| r.actions.as_slice()).filter(|a| !a.is_empty())
     }
 
@@ -393,16 +392,12 @@ impl Launcher {
         tx.scroll_into_view(format!("row-{index}"));
     }
 
-    fn perform(&mut self, extra: Option<usize>) {
+    fn perform(&mut self, extra: usize) {
         let Some(row) = self.s.rows.get(self.s.selected).filter(|_| self.expanded) else { return };
-        let action = match extra {
-            None => row.action,
-            Some(n) => match n.checked_sub(1).and_then(|i| row.actions.get(i)) {
-                Some(extra) => extra.action,
-                None => return,
-            },
-        };
-        self.engine.run(&row.source, row.seq, action);
+        if extra > row.actions.len() {
+            return;
+        }
+        self.engine.run(&row.source, row.seq, row.id, extra);
         self.hide();
     }
 
@@ -421,9 +416,9 @@ impl Launcher {
             "commit" => _ = self.input.finish_composition(),
             "next" if self.s.selected + 1 < self.s.rows.len() => self.select(self.s.selected + 1, tx),
             "next" => {}
-            "enter" => self.perform(None),
+            "enter" => self.perform(0),
             "action" => match arg.parse() {
-                Ok(n) if (1..=self.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(Some(n)),
+                Ok(n) if (1..=self.actions().map_or(0, <[_]>::len)).contains(&n) => self.perform(n),
                 _ => bad(),
             },
             "toggle" => self.toggle(),
@@ -465,16 +460,12 @@ impl Launcher {
                 .s
                 .rows
                 .iter()
-                .map(|r| snapshot::Row {
-                    source: r.source.clone(),
-                    title: r.title.clone(),
-                    subtitle: r.subtitle.clone(),
+                .map(|r| Row {
                     icon: self
                         .icon(r)
                         .filter(|(p, img)| !p.ends_with(".app") || img.size().is_some())
                         .map(|(p, _)| p.into()),
-                    actions: r.actions.iter().map(|a| a.title.clone()).collect(),
-                    score: r.score,
+                    ..r.clone()
                 })
                 .collect(),
             selected: self.s.selected,
@@ -571,7 +562,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         .on_edit(|l: &mut Launcher| &mut l.input)
         .on_input_key(Launcher::on_key)
         .on_input_change(|l: &mut Launcher, _| _ = l.search_typed())
-        .on_submit(|l: &mut Launcher, _| l.perform(None));
+        .on_submit(|l: &mut Launcher, _| l.perform(0));
     let results = col().key("results").w_full().grow(1.).px(8.).scroll(ScrollSpec::default()).child(
         col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
             launcher.s.rows.len(),
@@ -629,7 +620,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
                     .radius(16.)
                     .center_y()
                     .fill(if i == chosen { selected } else { Color::TRANSPARENT })
-                    .child(text(a.title.clone()).font(normal).color(fg).truncate()),
+                    .child(text(a.clone()).font(normal).color(fg).truncate()),
             )
         }));
     }

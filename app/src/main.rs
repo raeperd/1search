@@ -1,5 +1,4 @@
-// Thin Rune UI shell: a non-activating launcher panel that forwards input to the extension engine
-// and renders the sorted rows it returns.
+// Thin Rune UI shell: a non-activating launcher panel forwarding input to the extension engine.
 
 mod config;
 mod extensions;
@@ -18,10 +17,10 @@ use rune::{
     Mods, RunOptions, ScrollSpec, ShortcutId, SurfaceFit, TextEdit, TextStyle, Tx, Waker, WindowOptions, WindowSpec,
     col, el, row, text, text_input,
 };
+use serde_json::Value;
 
 use extensions::Engine;
 use placement::Placement;
-use serde_json::Value;
 use snapshot::{Row, Snapshot};
 
 const ICON: f32 = 28.;
@@ -59,10 +58,10 @@ struct State {
     active: bool,
     menu: Option<usize>,
     hidden_at: Option<Instant>,
-    hotkey: Option<(String, ShortcutId)>,
-    search_hotkeys: BTreeMap<String, Value>,
-    registered_searches: Vec<(String, ShortcutId)>,
-    launch_at_login: Option<bool>,
+    applied: Option<Arc<config::Raw>>,
+    shortcuts: Vec<ShortcutId>,
+    hotkey: Option<String>,
+    hotkeys: Vec<String>,
     layout: HashMap<String, [f32; 4]>,
     empty_rows: bool,
     placed: Option<Placement>,
@@ -87,8 +86,7 @@ fn main() {
             ..AppSpec::new("1search", (640., 420.), || unreachable!(), view)
         };
         let app = App::new(spec).windowless();
-        let me = app.handle();
-        let from_engine = me.clone();
+        let (me, from_engine, reload) = (app.handle(), app.handle(), app.handle());
         _ = SEND.set(Box::new(move |ev| from_engine.update(move |l, tx| l.on_event(ev, tx))));
         let engine = Engine::start();
         mac::watch_clipboard(engine.clone());
@@ -102,9 +100,9 @@ fn main() {
             scale: 1.,
             s: State::default(),
         };
-        let reload = me.clone();
         config::watch(move || reload.update(|l, _| l.apply_config()));
-        if std::env::var_os("NATIVECAST_CONTROL").is_some() {
+        let controlled = std::env::var_os("NATIVECAST_CONTROL").is_some();
+        if controlled {
             let control = me.clone();
             std::thread::spawn(move || {
                 for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -112,9 +110,7 @@ fn main() {
                 }
             });
         }
-        let welcome =
-            std::env::var_os("NATIVECAST_CONTROL").is_none() || std::env::var_os("NATIVECAST_FIRST_RUN").is_some();
-        if welcome && config::create() {
+        if (!controlled || std::env::var_os("NATIVECAST_FIRST_RUN").is_some()) && config::create() {
             me.update(|l, _| {
                 l.s.welcome = true;
                 l.show();
@@ -124,7 +120,6 @@ fn main() {
             .init(move || state)
             .on_focus(|l, focused, _| l.s.active = focused)
             .on_open_url(|l, url, _| l.open_url(url));
-        // Level 101 is AppKit's pop-up menu level, above system alerts.
         let panel = WindowOptions::launcher_panel().macos(|n: MacWindowOptions| n.corner_radius(12.).level(101));
         vec![WindowSpec::from_app("launcher", app).configured_options(panel).into()] as Vec<rune::AnyWindowSpec>
     });
@@ -132,55 +127,62 @@ fn main() {
 
 impl Launcher {
     fn set_status(&mut self, message: String, search_error: bool) {
-        self.status = message;
-        self.s.search_error = search_error;
+        (self.status, self.s.search_error) = (message, search_error);
         self.s.status_events += 1;
     }
 
-    fn apply_config(&mut self) {
-        let cfg = config::raw();
-        let login = config::bool_or(&cfg, "launch_at_login", false);
-        if self.s.launch_at_login != Some(login) {
-            self.s.launch_at_login = Some(login);
-            mac::launch_at_login(login);
-        }
-        let hotkey = config::str_or(&cfg, "hotkey", "ctrl+alt+space");
-        if self.s.hotkey.as_ref().is_none_or(|(key, _)| key != hotkey) {
-            if let Some((_, id)) = self.s.hotkey.take() {
-                _ = self.me.unregister_shortcut(id);
+    fn bind(&mut self, acc: &str, f: impl Fn(&mut Launcher, &mut Tx) + Send + Sync + 'static) -> bool {
+        match acc
+            .parse()
+            .map_err(|e| format!("{e:?}"))
+            .and_then(|s| self.me.register_shortcut(s, f).map_err(|e| format!("{e:?}")))
+        {
+            Ok(id) => {
+                self.s.shortcuts.push(id);
+                true
             }
-            match self.register(hotkey, |l, _| l.toggle()) {
-                Ok(id) => self.s.hotkey = Some((hotkey.into(), id)),
-                Err(err) => self.set_status(format!("Error in config: hotkey {hotkey:?}: {err}"), false),
-            }
-        }
-        let hotkeys: BTreeMap<String, Value> = cfg
-            .get("hotkeys")
-            .and_then(Value::as_object)
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default();
-        if self.s.search_hotkeys != hotkeys {
-            self.s.search_hotkeys = hotkeys.clone();
-            for (_, id) in std::mem::take(&mut self.s.registered_searches) {
-                _ = self.me.unregister_shortcut(id);
-            }
-            for (acc, val) in hotkeys {
-                let acc_clone = acc.clone();
-                match self.register(&acc, move |l, _| l.press(&val)) {
-                    Ok(id) => self.s.registered_searches.push((acc_clone, id)),
-                    Err(err) => self.set_status(format!("Error in config: hotkey {acc:?}: {err}"), false),
-                }
+            Err(e) => {
+                self.set_status(format!("Error in config: hotkey {acc:?}: {e}"), false);
+                false
             }
         }
     }
 
-    fn register(
-        &self,
-        acc: &str,
-        f: impl Fn(&mut Launcher, &mut Tx) + Send + Sync + 'static,
-    ) -> Result<ShortcutId, String> {
-        let shortcut = acc.parse().map_err(|e| format!("{e:?}"))?;
-        self.me.register_shortcut(shortcut, f).map_err(|e| format!("{e:?}"))
+    fn apply_config(&mut self) {
+        let (cfg, prev) = (config::raw(), self.s.applied.as_deref());
+        let login = config::bool_or(&cfg, "launch_at_login", false);
+        if prev.is_none_or(|p| config::bool_or(p, "launch_at_login", false) != login) {
+            mac::launch_at_login(login);
+        }
+        let hk = config::str_or(&cfg, "hotkey", "ctrl+alt+space");
+        let hks = |r: &config::Raw| -> BTreeMap<String, Value> {
+            r.get("hotkeys")
+                .and_then(Value::as_object)
+                .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                .unwrap_or_default()
+        };
+        let hotkeys = hks(&cfg);
+        if prev.is_none_or(|p| config::str_or(p, "hotkey", "ctrl+alt+space") != hk || hks(p) != hotkeys) {
+            self.s.shortcuts.drain(..).for_each(|id| _ = self.me.unregister_shortcut(id));
+            (self.s.hotkey, self.s.hotkeys) = (None, Vec::new());
+            if self.bind(hk, |l, _| l.toggle()) {
+                self.s.hotkey = Some(hk.into());
+            }
+            for (acc, val) in hotkeys {
+                if self.bind(&acc, move |l, _| l.press(&val)) {
+                    self.s.hotkeys.push(acc);
+                }
+            }
+        }
+        self.s.applied = Some(cfg);
+    }
+
+    fn show_search(&mut self, text: &str) {
+        if !self.s.visible {
+            self.show();
+        }
+        self.input.replace_text(text);
+        self.search_typed();
     }
 
     fn press(&mut self, hotkey: &Value) {
@@ -196,53 +198,46 @@ impl Launcher {
             self.hide();
             return self.me.quit();
         }
-        if let Some(text) =
+        if let Some(raw) =
             url.strip_prefix("onesearch://search?").and_then(|q| q.split('&').find_map(|p| p.strip_prefix("text=")))
         {
-            self.show_search(&percent_decode(text));
+            self.show_search(&percent_encoding::percent_decode_str(&raw.replace('+', " ")).decode_utf8_lossy());
         }
-    }
-
-    fn show_search(&mut self, text: &str) {
-        if !self.s.visible {
-            self.show();
-        }
-        self.input.replace_text(text);
-        self.search_typed();
     }
 
     fn on_event(&mut self, event: Event, tx: &mut Tx) {
         match event {
             Event::Results(seq, rows, searching, reset) if self.engine.is_current(seq) => {
                 if reset {
-                    self.s.rows.clear();
-                    self.s.selected = 0;
+                    (self.s.rows, self.s.selected) = (Vec::new(), 0);
                     self.s.layout.clear();
-                    tx.scroll_to("results", 0., 0.);
-                    return;
+                    return tx.scroll_to("results", 0., 0.);
                 }
                 let pinned = (self.s.selected > 0 || self.s.menu.is_some())
                     .then(|| self.s.rows.get(self.s.selected).map(|r| (r.source.clone(), r.id)))
                     .flatten();
                 if let Some(images) = &self.s.images {
                     for icon in rows.iter().filter_map(|r| r.icon.as_ref()) {
-                        self.s.icons.entry(icon.clone()).or_insert_with(|| match icon.ends_with(".app") {
-                            true => images.app_icon(icon, ICON),
-                            false => images.file(icon, ICON, 2.),
+                        self.s.icons.entry(icon.clone()).or_insert_with(|| {
+                            if icon.ends_with(".app") {
+                                images.app_icon(icon, ICON)
+                            } else {
+                                images.file(icon, ICON, 2.)
+                            }
                         });
                     }
                 }
-                if !rows.is_empty() && config::str_or(&config::raw(), "window_mode", "expanded") != "compact" {
+                let auto = config::str_or(&config::raw(), "window_mode", "expanded") != "compact";
+                if !rows.is_empty() && auto {
                     self.set_expanded(true);
                 }
-                self.s.rows = rows;
-                self.s.searching = searching;
-                if let Some((source, id)) = pinned {
-                    self.s.selected = self.s.rows.iter().position(|r| r.source == source && r.id == id).unwrap_or(0);
+                (self.s.rows, self.s.searching) = (rows, searching);
+                if let Some((src, id)) = pinned {
+                    self.s.selected = self.s.rows.iter().position(|r| r.source == src && r.id == id).unwrap_or(0);
                 }
                 if !searching && self.s.query.is_empty() {
                     self.s.empty_rows = !self.s.rows.is_empty();
-                    if !self.s.empty_rows && config::str_or(&config::raw(), "window_mode", "expanded") != "compact" {
+                    if !self.s.empty_rows && auto {
                         self.set_expanded(false);
                     }
                 }
@@ -256,7 +251,6 @@ impl Launcher {
         }
     }
 
-    /// Input text including any active IME composition so Korean searches update per jamo.
     fn typed(&self) -> String {
         let mut typed = self.input.text.clone();
         if let Some((composing, _)) = self.input.preedit() {
@@ -267,23 +261,21 @@ impl Launcher {
 
     fn search_typed(&mut self) -> bool {
         let typed = self.typed();
-        let changed = typed != self.s.query;
-        if changed {
-            self.search(typed);
+        if typed == self.s.query {
+            return false;
         }
-        changed
+        self.search(typed);
+        true
     }
 
     fn search(&mut self, query: String) {
         if !query.is_empty() {
             self.set_expanded(true);
         }
-        self.s.menu = None;
-        self.s.query = query;
+        (self.s.menu, self.s.query, self.s.searching) = (None, query, true);
         if std::mem::take(&mut self.s.search_error) {
             self.status = "Ready".into();
         }
-        self.s.searching = true;
         self.engine.query(self.s.query.clone(), false);
     }
 
@@ -295,18 +287,18 @@ impl Launcher {
         let cfg = config::raw();
         let keep = Duration::from_secs(config::u64_or(&cfg, "keep_query_seconds", 0));
         if self.s.hidden_at.is_none_or(|at| at.elapsed() >= keep) {
-            self.s.rows.clear();
-            self.s.selected = 0;
+            (self.s.rows, self.s.selected) = (Vec::new(), 0);
             self.input.replace_text("");
             self.search(String::new());
         }
-        self.input.focused = true;
-        self.scale = config::scale(&cfg);
-        self.s.visible = true;
+        (self.input.focused, self.scale, self.s.visible) = (true, config::scale(&cfg), true);
         self.s.placed = Placement::choose(&cfg);
         self.expanded = !self.input.text.is_empty()
             || (config::str_or(&cfg, "window_mode", "expanded") != "compact" && self.s.empty_rows);
-        self.place();
+        if let Some(p) = &self.s.placed {
+            let (d, r) = p.target(self.expanded);
+            self.me.place(d, r);
+        }
         self.me.show();
         self.me.focus();
     }
@@ -314,42 +306,31 @@ impl Launcher {
     fn set_expanded(&mut self, expanded: bool) {
         if self.expanded != expanded {
             self.expanded = expanded;
-            if let Some(placed) = &mut self.s.placed {
-                placed.resized();
+            if let Some(p) = &mut self.s.placed {
+                p.resized();
+                let (d, r) = p.target(expanded);
+                self.me.place(d, r);
             }
-            self.place();
-        }
-    }
-
-    fn place(&self) {
-        if let Some(placed) = &self.s.placed {
-            let (display, rect) = placed.target(self.expanded);
-            self.me.place(display, rect);
         }
     }
 
     fn hide(&mut self) {
-        if let Some(placed) = &self.s.placed {
-            placed.hidden();
+        if let Some(p) = &self.s.placed {
+            p.hidden();
         }
-        self.s.menu = None;
-        self.s.hidden_at = Some(Instant::now());
-        self.s.visible = false;
-        self.s.welcome = false;
+        (self.s.menu, self.s.hidden_at, self.s.visible, self.s.welcome) = (None, Some(Instant::now()), false, false);
         self.me.hide();
     }
 
-    fn on_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        let ctrl = |c: &str| {
-            event.mods.ctrl && !event.mods.cmd && !event.mods.alt && matches!(&event.key, Key::Text(t) if t == c)
-        };
-        let (down, up) = (event.key == Key::Down || ctrl("n"), event.key == Key::Up || ctrl("p"));
-        if let Some(chosen) = self.s.menu {
+    fn on_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        let ctrl = |c| ev.mods.ctrl && !ev.mods.cmd && !ev.mods.alt && matches!(&ev.key, Key::Text(t) if t == c);
+        let (down, up) = (ev.key == Key::Down || ctrl("n"), ev.key == Key::Up || ctrl("p"));
+        if let Some(i) = self.s.menu {
             match () {
-                _ if down => self.s.menu = Some((chosen + 1).min(self.actions().map_or(0, |a| a.len() - 1))),
-                _ if up => self.s.menu = Some(chosen.saturating_sub(1)),
-                _ if event.key == Key::Enter => self.perform(chosen + 1),
-                _ if event.key == Key::Escape => self.s.menu = None,
+                _ if down => self.s.menu = Some((i + 1).min(self.actions().map_or(0, |a| a.len() - 1))),
+                _ if up => self.s.menu = Some(i.saturating_sub(1)),
+                _ if ev.key == Key::Enter => self.perform(i + 1),
+                _ if ev.key == Key::Escape => self.s.menu = None,
                 _ => return false,
             }
             return true;
@@ -362,22 +343,16 @@ impl Launcher {
                 }
             }
             _ if up => self.select(self.s.selected.saturating_sub(1), tx),
-            _ if event.key == Key::Escape => {
-                if self.input.text.is_empty() {
-                    self.hide()
-                } else {
-                    self.input.replace_text("")
-                }
-            }
-            _ if event.key == Key::Enter && event.mods.cmd => self.perform(1),
-            _ if event.is_command('k') && self.expanded && self.actions().is_some() => self.s.menu = Some(0),
-            _ if event.is_command('k') => {}
-            _ if event.is_command(',') => {
+            _ if ev.key == Key::Escape && self.input.text.is_empty() => self.hide(),
+            _ if ev.key == Key::Escape => self.input.replace_text(""),
+            _ if ev.key == Key::Enter && ev.mods.cmd => self.perform(1),
+            _ if ev.is_command('k') => self.s.menu = (self.expanded && self.actions().is_some()).then_some(0),
+            _ if ev.is_command(',') => {
                 self.hide();
                 self.engine.query("1search Settings".into(), true);
             }
             _ if self.input.text.is_empty()
-                && let Key::Command(c) = event.key
+                && let Key::Command(c) = ev.key
                 && let Some(d) = c.to_digit(10).filter(|&d| d > 0) =>
             {
                 if (d as usize) <= self.s.rows.len() {
@@ -395,23 +370,20 @@ impl Launcher {
     }
 
     fn select(&mut self, index: usize, tx: &mut Tx) {
-        self.s.selected = index;
-        self.s.menu = None;
+        (self.s.selected, self.s.menu) = (index, None);
         tx.scroll_into_view(format!("row-{index}"));
     }
 
     fn perform(&mut self, extra: usize) {
-        let Some(row) = self.s.rows.get(self.s.selected).filter(|_| self.expanded) else { return };
-        if extra > row.actions.len() {
+        let Some(row) = self.s.rows.get(self.s.selected).filter(|r| self.expanded && extra <= r.actions.len()) else {
             return;
-        }
+        };
         self.engine.run(&row.source, row.seq, row.id, extra);
         self.hide();
     }
 
     fn icon<'a>(&'a self, row: &'a Row) -> Option<(&'a str, &'a Image)> {
-        let path = row.icon.as_ref()?;
-        self.s.icons.get(path).map(|img| (path.as_str(), img))
+        row.icon.as_deref().and_then(|p| self.s.icons.get(p).map(|img| (p, img)))
     }
 
     fn control(&mut self, command: &str, tx: &mut Tx) {
@@ -431,9 +403,8 @@ impl Launcher {
             },
             "toggle" => self.toggle(),
             "set" => {
-                let (field, val) = arg.split_once(' ').unwrap_or((arg, ""));
-                let json = serde_json::from_str(val).unwrap_or_else(|_| serde_json::Value::String(val.into()));
-                config::set(field, json);
+                let (k, v) = arg.split_once(' ').unwrap_or((arg, ""));
+                config::set(k, serde_json::from_str::<Value>(v).unwrap_or_else(|_| Value::String(v.into())));
             }
             "key" => match key_event(arg) {
                 Some(ev) => _ = self.on_key(&ev, tx),
@@ -471,7 +442,7 @@ impl Launcher {
                 .map(|r| Row {
                     icon: self
                         .icon(r)
-                        .filter(|(p, img)| !p.ends_with(".app") || img.size().is_some())
+                        .filter(|(p, i)| !p.ends_with(".app") || i.size().is_some())
                         .map(|(p, _)| p.into()),
                     ..r.clone()
                 })
@@ -485,41 +456,24 @@ impl Launcher {
             position: self.s.placed.as_ref().map(Placement::top_left),
             welcome: self.s.welcome,
             theme: if self.dark.get() { "dark" } else { "light" }.into(),
-            hotkey: self.s.hotkey.as_ref().map(|(h, _)| h.clone()),
+            hotkey: self.s.hotkey.clone(),
             extensions: self.engine.loaded(),
-            hotkeys: self.s.registered_searches.iter().map(|(a, _)| a.clone()).collect(),
+            hotkeys: self.s.hotkeys.clone(),
             config: (*config::raw()).clone(),
         }
     }
 }
 
-fn percent_decode(text: &str) -> String {
-    let (mut bytes, mut rest) = (Vec::new(), text.as_bytes());
-    while let Some((&b, tail)) = rest.split_first() {
-        let hex = (b == b'%')
-            .then(|| tail.get(..2).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()))
-            .flatten();
-        if let Some(decoded) = hex {
-            bytes.push(decoded);
-            rest = &tail[2..];
-        } else {
-            bytes.push(if b == b'+' { b' ' } else { b });
-            rest = tail;
-        }
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
-}
-
 fn key_event(name: &str) -> Option<KeyEvent> {
-    let (mods, key) = name.rsplit_once('+').unwrap_or(("", name));
-    if !mods.is_empty() && !mods.split('+').all(|m| matches!(m, "cmd" | "ctrl" | "alt")) {
+    let (m, key) = name.rsplit_once('+').unwrap_or(("", name));
+    if !m.is_empty() && !m.split('+').all(|h| matches!(h, "cmd" | "ctrl" | "alt")) {
         return None;
     }
     let mods = Mods {
-        cmd: mods.contains("cmd"),
-        ctrl: mods.contains("ctrl"),
-        alt: mods.contains("alt"),
-        logo: mods.contains("cmd"),
+        cmd: m.contains("cmd"),
+        ctrl: m.contains("ctrl"),
+        alt: m.contains("alt"),
+        logo: m.contains("cmd"),
         ..Mods::default()
     };
     let key = match key {
@@ -534,15 +488,6 @@ fn key_event(name: &str) -> Option<KeyEvent> {
     Some(KeyEvent { key, mods })
 }
 
-fn palette(dark: bool) -> [Color; 10] {
-    let hexes = if dark {
-        [0x0f172a, 0x020617, 0x1e293b, 0x1e293b, 0xf8fafc, 0xcbd5e1, 0x64748b, 0x1e293b, 0xffffff, 0x111a36]
-    } else {
-        [0xf8fafc, 0xe2e8f0, 0xcbd5e1, 0xcbd5e1, 0x111a36, 0x475569, 0xcbd5e1, 0xcbd5e1, 0x111a36, 0xffffff]
-    };
-    hexes.map(|h| rune::color::hex(&format!("#{h:06x}")).unwrap())
-}
-
 fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     let cfg = config::raw();
     let dark = match config::str_or(&cfg, "theme", "dark") {
@@ -552,7 +497,12 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     };
     launcher.dark.set(dark);
     cx.zoom(launcher.scale);
-    let [bg, deep, border, line, fg, muted, placeholder, selected, bar_fill, on_bar] = palette(dark);
+    let [bg, deep, border, line, fg, muted, placeholder, selected, bar_fill, on_bar] = (if dark {
+        [0x0f172a, 0x020617, 0x1e293b, 0x1e293b, 0xf8fafc, 0xcbd5e1, 0x64748b, 0x1e293b, 0xffffff, 0x111a36]
+    } else {
+        [0xf8fafc, 0xe2e8f0, 0xcbd5e1, 0xcbd5e1, 0x111a36, 0x475569, 0xcbd5e1, 0xcbd5e1, 0x111a36, 0xffffff]
+    })
+    .map(|h| rune::color::hex(&format!("#{h:06x}")).unwrap());
     let (small, normal) = (TextStyle::new(12., 400.).lh(16.), TextStyle::new(14., 400.).lh(20.));
     let hint = if launcher.s.welcome {
         format!("Press {} to open 1search", config::str_or(&cfg, "hotkey", "ctrl+alt+space"))
@@ -591,8 +541,8 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
                     .center_y()
                     .fill(if i == l.s.selected { selected } else { Color::TRANSPARENT })
                     .on_press_tx(move |l: &mut Launcher, tx| l.select(i, tx))
-                    .on_layout_tx(move |l: &mut Launcher, frame, tx| {
-                        l.s.layout.insert(key.clone(), frame);
+                    .on_layout_tx(move |l: &mut Launcher, f, tx| {
+                        l.s.layout.insert(key.clone(), f);
                         tx.live_only();
                     })
                     .child(icon)

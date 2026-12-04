@@ -1,4 +1,4 @@
-// macOS platform glue: pasteboard read/write, Cmd+V paste, Finder Date Added, and LaunchAgent.
+// macOS platform glue: pasteboard, Cmd+V paste, Finder timestamps, LaunchAgent, and window placement.
 
 use std::ffi::c_void;
 use std::os::unix::ffi::OsStrExt;
@@ -8,15 +8,17 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use objc2::rc::autoreleasepool;
+use objc2::MainThreadMarker;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
-    NSPasteboardTypeString, NSPasteboardTypeTIFF,
+    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSPasteboard, NSPasteboardTypeFileURL,
+    NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSScreen, NSWindow,
 };
 use objc2_core_foundation::{CFRetained, CFType};
-use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
-use serde_json::json;
+use objc2_foundation::{NSArray, NSData, NSDictionary, NSPoint, NSString, NSURL};
+use rune::{DisplayId, DisplayTarget, OverlayPlacement};
+use serde_json::{Value, json};
 
 use crate::{config, extensions::Engine};
 
@@ -56,7 +58,6 @@ pub fn paste() {
         thread::sleep(Duration::from_millis(10));
     }
     for down in [true, false] {
-        // Key code 9 is V on an ANSI keyboard; 1 << 20 is Command; tap 0 is HID.
         let Some(ev) = NonNull::new(unsafe { CGEventCreateKeyboardEvent(ptr::null(), 9, down) }) else { return };
         let ev = unsafe { CFRetained::from_raw(ev) };
         unsafe {
@@ -75,7 +76,7 @@ pub fn watch_clipboard(engine: Arc<Engine>) {
             let count = pb.changeCount();
             if count != seen {
                 seen = count;
-                if config::raw().get("clipboard_history").and_then(serde_json::Value::as_bool).unwrap_or(true) {
+                if config::bool_or(&config::raw(), "clipboard_history", true) {
                     engine.copied(|| autoreleasepool(|_| read_pasteboard(&pb)));
                 }
             }
@@ -83,16 +84,16 @@ pub fn watch_clipboard(engine: Arc<Engine>) {
     });
 }
 
-fn read_pasteboard(pb: &NSPasteboard) -> Option<serde_json::Value> {
-    let concealed = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
-    if pb.types()?.iter().any(|k| concealed.contains(&k.to_string().as_str())) {
+fn read_pasteboard(pb: &NSPasteboard) -> Option<Value> {
+    let private = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
+    if pb.types()?.iter().any(|k| private.contains(&k.to_string().as_str())) {
         return None;
     }
     let paths: Vec<String> = pb
         .pasteboardItems()?
         .iter()
-        .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
-        .filter_map(|url| Some(NSURL::URLWithString(&url)?.path()?.to_string()))
+        .filter_map(|i| i.stringForType(unsafe { NSPasteboardTypeFileURL }))
+        .filter_map(|u| Some(NSURL::URLWithString(&u)?.path()?.to_string()))
         .take(32)
         .collect();
     if !paths.is_empty() {
@@ -148,12 +149,97 @@ pub fn times(path: &Path) -> Option<(f64, f64)> {
     }
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut attr: libc::attrlist = unsafe { std::mem::zeroed() };
-    attr.bitmapcount = libc::ATTR_BIT_MAP_COUNT;
-    attr.commonattr = libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME;
+    (attr.bitmapcount, attr.commonattr) = (libc::ATTR_BIT_MAP_COUNT, libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME);
     let mut reply: Reply = unsafe { std::mem::zeroed() };
     let ok = unsafe {
         libc::getattrlist(path.as_ptr(), (&raw mut attr).cast(), (&raw mut reply).cast(), size_of::<Reply>(), 0)
     };
     let secs = |t: libc::timespec| t.tv_sec as f64 + t.tv_nsec as f64 / 1e9;
     (ok == 0 && reply.length as usize == size_of::<Reply>()).then(|| (secs(reply.modified), secs(reply.added)))
+}
+
+pub struct Placement {
+    display: DisplayId,
+    origin: [f32; 2],
+    opened: [f32; 2],
+    pub at: [f32; 2],
+    scale: f32,
+}
+
+impl Placement {
+    pub fn choose(cfg: &config::Raw) -> Option<Self> {
+        let displays = rune::displays();
+        let showing = |x: f32, y: f32| {
+            displays.iter().find(move |d| {
+                let [l, t, w, h] = d.native_bounds().map(|v| v as f32);
+                (l..l + w).contains(&x) && (t..t + h).contains(&y)
+            })
+        };
+        let saved = config::bool_or(cfg, "drag_to_move", false)
+            .then(|| serde_json::from_slice::<Value>(&std::fs::read(pos_file()).ok()?).ok())
+            .flatten()
+            .and_then(|v| Some([v.get("x")?.as_f64()? as f32, v.get("y")?.as_f64()? as f32]));
+        let at_saved = saved.and_then(|p| Some((showing(p[0], p[1])?, p)));
+        if saved.is_some() && at_saved.is_none() {
+            _ = std::fs::remove_file(pos_file());
+        }
+        let (px, py) = MainThreadMarker::new().and_then(primary_height).map_or((0., 0.), |h| {
+            let p = NSEvent::mouseLocation();
+            (p.x as f32, (h - p.y) as f32)
+        });
+        let d = at_saved.map(|(d, _)| d).or_else(|| showing(px, py)).or_else(|| displays.iter().find(|d| d.primary))?;
+        let [left, top, width, height] = d.native_bounds().map(|v| v as f32);
+        let scale = config::scale(cfg);
+        let at = at_saved.map_or([left + (width - 640. * scale) / 2., top + (height - 420. * scale) / 2.], |(_, p)| p);
+        Some(Self { display: d.id.clone()?, origin: [left, top], opened: at, at, scale })
+    }
+
+    pub fn target(&self, expanded: bool) -> (DisplayTarget, OverlayPlacement) {
+        let rect = OverlayPlacement::Rect {
+            x: self.at[0] - self.origin[0],
+            y: self.at[1] - self.origin[1],
+            width: 640. * self.scale,
+            height: if expanded { 420. } else { 54. } * self.scale,
+        };
+        (DisplayTarget::Id(self.display.clone()), rect)
+    }
+
+    pub fn resized(&mut self) {
+        self.at = self.dragged().unwrap_or(self.at);
+    }
+
+    pub fn hidden(&self) {
+        if let Some([x, y]) = self.dragged() {
+            _ = std::fs::write(pos_file(), serde_json::to_vec(&json!({ "x": x, "y": y })).unwrap());
+        }
+    }
+
+    fn dragged(&self) -> Option<[f32; 2]> {
+        let (win, top) = window()?;
+        let f = win.frame();
+        let now = [f.origin.x as f32, (top - f.origin.y - f.size.height) as f32];
+        (config::bool_or(&config::raw(), "drag_to_move", false)
+            && ((now[0] - self.opened[0]).abs() > 1. || (now[1] - self.opened[1]).abs() > 1.))
+            .then_some(now)
+    }
+}
+
+pub fn drag(x: f32, y: f32) {
+    if let Some((win, top)) = window() {
+        win.setFrameOrigin(NSPoint::new(x as f64, top - y as f64 - win.frame().size.height));
+    }
+}
+
+fn primary_height(mtm: MainThreadMarker) -> Option<f64> {
+    Some(NSScreen::screens(mtm).firstObject()?.frame().size.height)
+}
+
+fn window() -> Option<(Retained<NSWindow>, f64)> {
+    let mtm = MainThreadMarker::new()?;
+    let win = NSApplication::sharedApplication(mtm).windows().iter().find(|w| w.title().to_string() == "1search")?;
+    Some((win, primary_height(mtm)?))
+}
+
+fn pos_file() -> PathBuf {
+    config::data_dir().join("position.json")
 }

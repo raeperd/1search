@@ -29,7 +29,7 @@ local commands = {
     -- Clipboard history is history, not setup: its file and its folder stay out. -y keeps symbolic
     -- links as links.
     local args = { "-c", 'cd "$1" && shift && exec /usr/bin/zip -qry "$@"', "sh", dir, out, ".", "-x" }
-    for _, name in ipairs(onesearch.clipboard.files()) do
+    for _, name in ipairs({ "clipboard.json", "clipboard" }) do
       args[#args + 1] = name
       args[#args + 1] = name .. "/*"
     end

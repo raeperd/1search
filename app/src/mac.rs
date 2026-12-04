@@ -14,39 +14,31 @@ use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypePNG, NSPasteboa
 use objc2_core_foundation::{CFRetained, CFType};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 
-/// What `copy` puts on the clipboard.
-pub enum Clip<'a> {
-    Text(&'a str),
-    /// File paths, one per line; apps that take files receive the files.
-    Files(&'a str),
-    Png(&'a [u8]),
-}
-
 /// True when this process has Accessibility permission.
 pub fn trusted() -> bool {
     unsafe { AXIsProcessTrusted() != 0 }
 }
 
-/// Replaces what is on the clipboard.
-pub fn copy(clip: Clip) {
+/// Replaces what is on the clipboard with `text`. As the `kind` "file" it is file paths, one per
+/// line, which apps that take files receive as the files; as "image", the path of a PNG file.
+pub fn copy(text: &str, kind: Option<&str>) {
     // Callers run on long-lived threads without an autorelease pool of their own.
     autoreleasepool(|_| {
         let pasteboard = NSPasteboard::generalPasteboard();
         pasteboard.clearContents();
-        match clip {
-            Clip::Text(text) => {
-                pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
-            }
-            Clip::Files(paths) => {
-                let urls: Vec<_> = paths
+        match kind {
+            Some("file") => {
+                let urls: Vec<_> = text
                     .lines()
                     .map(|path| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(path))))
                     .collect();
                 pasteboard.writeObjects(&NSArray::from_retained_slice(&urls));
             }
-            Clip::Png(png) => {
-                pasteboard.setData_forType(Some(&NSData::with_bytes(png)), unsafe { NSPasteboardTypePNG });
+            Some("image") => {
+                let png = std::fs::read(text).unwrap_or_default();
+                pasteboard.setData_forType(Some(&NSData::with_bytes(&png)), unsafe { NSPasteboardTypePNG });
             }
+            _ => _ = pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString }),
         }
     });
 }

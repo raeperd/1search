@@ -161,5 +161,10 @@ local function run(seq, index)
   return callback ~= nil and callback ~= false
 end
 
-local declared = { keyword = module.keyword, query = module.query ~= nil, empty = module.empty == true }
-return declared, module.search and search or nil, module.query, run
+local declared = {
+  keyword = module.keyword,
+  query = module.query ~= nil,
+  empty = module.empty == true,
+  copied = module.copied ~= nil,
+}
+return declared, module.search and search or nil, module.query, run, module.copied

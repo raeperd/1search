@@ -172,7 +172,7 @@ fn main() {
             .on_open_url(|launcher, url, _| launcher.open_url(url));
         // Level 101 is AppKit's pop-up menu level, above system alerts; the panel's default is 3.
         let panel =
-            WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(12.).level(101));
+            WindowOptions::launcher_panel().macos(|native: MacWindowOptions| native.corner_radius(16.).level(101));
         vec![WindowSpec::from_app("launcher", app).configured_options(panel).into()] as Vec<rune::AnyWindowSpec>
     });
 }
@@ -639,7 +639,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         "Search applications and extensions…".to_string()
     };
     cx.zoom(launcher.scale);
-    let Palette { background, border, line, text: foreground, muted, placeholder, accent, selected } =
+    let Palette { ground, surface, border, line, text: foreground, muted, placeholder, accent, selected } =
         Palette::new(dark);
     let small = TextStyle::new(12., 400.).lh(16.);
     let field = text_input(&launcher.input, TextStyle::new(20., 400.).lh(28.))
@@ -679,16 +679,16 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
             .w(260.)
             .px(4.)
             .py(4.)
-            .fill(background)
-            .border(1., border)
-            .radius(8.);
+            .fill(surface)
+            .border(1., accent)
+            .radius(20.);
         body = body.child(actions.iter().enumerate().fold(menu, |menu, (index, action)| {
             menu.child(
                 row()
                     .w_full()
                     .h(32.)
-                    .px(8.)
-                    .radius(6.)
+                    .px(12.)
+                    .radius(16.)
                     .center_y()
                     .fill(if index == chosen { selected } else { Color::TRANSPARENT })
                     .child(
@@ -707,16 +707,20 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
     if actions.is_some() {
         status = status.child(text("⌘K Actions").font(small).color(muted));
     }
-    let window = col().w_full().h_full().fill(background).border(1., border).radius(12.);
-    // With `drag_to_move`, pressing the bar around the field moves the window; the field keeps its presses.
-    let mut bar = row().w_full().px(16.).py(12.);
+    let window = col().w_full().h_full().gradient(ground[0], ground[1]).border(1., border).radius(16.);
+    // The icon's crescent: a disc of 8 points with a smaller disc cut from its upper right.
+    let crescent = el().size(16., 16.).radius(8.).fill(foreground).cutout_circle([11.03, 6.42], 6.79, 6.79);
+    // The icon's bar. With `drag_to_move`, pressing the bar around the field moves the window; the field keeps its presses.
+    let mut bar = row().w_full().px(8.).py(8.);
     if config::current().drag_to_move {
         bar = bar.window_drag();
     }
+    let pill = row().grow(1.).h(36.).px(14.).gap(10.).center_y().fill(surface).border(1., accent).radius(18.);
+    let bar = bar.child(pill.child(crescent).child(field));
     if !launcher.expanded {
-        return window.child(bar.child(field));
+        return window.child(bar);
     }
-    window.child(bar.border_sides([0., 0., 1., 0.], line).child(field)).child(body).child(status)
+    window.child(bar).child(body).child(status)
 }
 
 fn result_row(launcher: &Launcher, index: usize) -> El {
@@ -732,7 +736,7 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .h(44.)
         .px(12.)
         .gap(12.)
-        .radius(6.)
+        .radius(22.)
         .center_y()
         .fill(if index == launcher.results.selected() { selected } else { Color::TRANSPARENT })
         .on_press_tx(move |launcher: &mut Launcher, tx| launcher.select(index, tx))
@@ -747,8 +751,12 @@ fn result_row(launcher: &Launcher, index: usize) -> El {
         .child(text(item.source.clone()).font(small).color(muted))
 }
 
+/// The icon's colours: a navy ground, near-black surfaces edged with the accent, and one accent.
 struct Palette {
-    background: Color,
+    /// The window, from its top to its bottom.
+    ground: [Color; 2],
+    /// The search field and the action menu.
+    surface: Color,
     border: Color,
     line: Color,
     text: Color,
@@ -760,12 +768,13 @@ struct Palette {
 
 impl Palette {
     fn new(dark: bool) -> Self {
-        let [background, border, line, text, muted, placeholder, accent, selected] = if dark {
-            [0x1c1c1f, 0x3f3f46, 0x2a2a2e, 0xf3f4f6, 0x9ca3af, 0x6b7280, 0x60a5fa, 0x2f3a4f]
+        let [top, bottom, surface, border, line, text, muted, placeholder, accent] = if dark {
+            [0x1e2a4a, 0x0b1020, 0x0a0a0c, 0x33456f, 0x26345a, 0xffffff, 0x9fb0d0, 0x6b7a99, 0x60a5fa]
         } else {
-            [0xfafafa, 0xd4d4d8, 0xe4e4e7, 0x18181b, 0x6b7280, 0x9ca3af, 0x2563eb, 0xdbeafe]
+            [0xf6f8fd, 0xe4eaf7, 0xffffff, 0xb9c7e6, 0xc5d1ea, 0x0b1020, 0x4a5878, 0x8390ab, 0x2563eb]
         }
         .map(rgb);
-        Self { background, border, line, text, muted, placeholder, accent, selected }
+        let selected = accent.alpha(0.2);
+        Self { ground: [top, bottom], surface, border, line, text, muted, placeholder, accent, selected }
     }
 }

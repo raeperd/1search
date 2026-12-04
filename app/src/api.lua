@@ -39,7 +39,11 @@ local api = {
   paste = native.paste,
   fs = {
     stat = function(path)
-      return native.fs_stat(expand(path))
+      local real, modified, added = native.fs_stat(expand(path))
+      if real then
+        return { real = real, modified = modified, added = added }
+      end
+      return nil
     end,
     list = function(dir, order)
       if order and order ~= "newest" then
@@ -54,8 +58,8 @@ local api = {
       if order == "newest" then
         local times, at = {}, {}
         for i, file in ipairs(names) do
-          local stat = native.fs_stat(path .. "/" .. file)
-          times[file], at[file] = stat and stat.modified or -math.huge, i
+          local real, modified = native.fs_stat(path .. "/" .. file)
+          times[file], at[file] = real and modified or -math.huge, i
         end
         table.sort(names, function(a, b)
           if times[a] ~= times[b] then

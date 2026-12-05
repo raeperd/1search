@@ -1,0 +1,45 @@
+---
+// A split-flap board of the app's sizes: a caption on the left and its figure on the right, one
+// character per flap. The two counts are read from the repository at build time, so they stay true.
+import { readdirSync, readFileSync } from "node:fs";
+const core = "../app/src";
+const figures = [
+  [
+    readdirSync(core)
+      .filter((file) => file.endsWith(".rs"))
+      .reduce((lines, file) => lines + readFileSync(`${core}/${file}`, "utf8").split("\n").length - 1, 0)
+      .toLocaleString("en-US"),
+    "lines of Rust in the core",
+  ],
+  [
+    String(readdirSync("../app/extensions", { withFileTypes: true }).filter((entry) => entry.isDirectory()).length),
+    "bundled Lua extensions",
+  ],
+  ["1", "settings file"],
+  ["0", "accounts"],
+];
+---
+
+<dl class="border-t border-rule">
+  {
+    figures.map(([figure, caption]) => (
+      <div class="flex items-center justify-between gap-4 border-b border-rule py-3">
+        <dt class="font-mono text-sm/6">{caption}</dt>
+        <dd class="flex gap-1 sm:gap-1.5">
+          <span class="sr-only">{figure}</span>
+          {[...figure.padStart(Math.max(...figures.map(([wide]) => wide.length)))].map((character) => (
+            <span
+              aria-hidden="true"
+              class:list={[
+                "relative grid h-13 w-9 place-items-center rounded-md font-mono text-3xl font-semibold text-on-bar after:absolute after:inset-x-0 after:top-1/2 after:h-px sm:h-18 sm:w-13 sm:rounded-lg sm:text-5xl",
+                character === " " ? "bg-rule after:bg-page" : "bg-linear-to-b from-bar from-50% to-bar/85 to-50% after:bg-bar",
+              ]}
+            >
+              {character}
+            </span>
+          ))}
+        </dd>
+      </div>
+    ))
+  }
+</dl>

@@ -1,6 +1,7 @@
 ---
 import { Code } from "astro:components";
 import icon from "../assets/icon.svg?url";
+import Board from "../components/Board.astro";
 import Crescent from "../components/Crescent.astro";
 import Launcher from "../components/Launcher.astro";
 import Pairs from "../components/Pairs.astro";
@@ -84,6 +85,11 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
         </div>
         <Launcher />
       </div>
+
+      <Section id="size" title="Small enough to count.">
+        <p slot="lead">Most of the work is done by Lua files, so the core stays small. The first two figures are counted from the source each time this page is built.</p>
+        <Board />
+      </Section>
 
       <Section id="features" title="It ships with the basics.">
         <Fragment slot="lead">

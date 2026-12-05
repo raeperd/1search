@@ -131,10 +131,8 @@ local function list()
       real = stat.real,
       alias = config.aliases[name],
       bundle = bundle(path, name, stat.modified),
-      -- Where the config lists the app among its favorites.
       favorite = config.favorites[name],
       learned = learnt,
-      -- Whether the app was added to its folder within the last five minutes.
       new = os.time() - stat.added < 5 * 60,
       at = #apps,
     }

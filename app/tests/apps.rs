@@ -73,7 +73,6 @@ fn opening_from_an_empty_search_teaches_no_text() {
     assert!(!launcher.home.join("picks.json").exists());
 }
 
-/// Presses Enter on the selected row and waits for the launcher to open that app.
 fn open_selected(launcher: &mut Launcher, app: &str) {
     launcher.send("enter");
     assert_eq!(launcher.opened(), [launcher.home.join(format!("apps/{app}.app")).display().to_string()]);

@@ -1,6 +1,3 @@
-// Real app, real extension files, real system apps, driven through the harness
-// in support/. Run with scripts/test-e2e.sh e2e.
-
 mod support;
 
 use std::io::{Read, Write};

@@ -1,6 +1,5 @@
 // The bundled uninstall extension, against a fake app and a fake Library built in the test's folder.
-// Run with scripts/test-e2e.sh uninstall. Never points at a real app or the real ~/Library:
-// a confirmed uninstall moves the fake files to this Mac's Trash.
+// It never points at a real app or the real ~/Library: a confirmed uninstall moves the fake files to this Mac's Trash.
 
 mod support;
 

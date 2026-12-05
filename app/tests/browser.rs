@@ -1,5 +1,3 @@
-// The bundled Open in Browser extension. Run with scripts/test-e2e.sh browser.
-
 mod support;
 
 use support::*;

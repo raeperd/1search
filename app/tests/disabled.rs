@@ -1,5 +1,3 @@
-// Turning extensions off with the config's `disabled` list. Run with scripts/test-e2e.sh disabled.
-
 mod support;
 use support::*;
 

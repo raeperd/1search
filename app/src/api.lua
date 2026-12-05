@@ -873,7 +873,6 @@ local default_icon = entry:match("/init%.lua$") and api.fs.stat(dir .. "/icon.sv
 -- so a background `run` search keeps the foreground launcher's rows alive.
 local callbacks, buckets, next_id = {}, {}, 0
 
--- The first of `run`, `url` and `copy` the table has; with none, copying the title.
 local function make_action(item, title)
   local url, text = item.url, item.copy or title
   return item.run

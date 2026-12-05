@@ -185,7 +185,6 @@ local function normalise(tokens)
   return table.concat(out)
 end
 
--- The value of an expression and its tidied text, or nil.
 local function amount(text)
   local tokens = tokenize(text)
   local v = tokens and evaluate(tokens)

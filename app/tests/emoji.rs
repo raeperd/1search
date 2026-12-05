@@ -1,5 +1,3 @@
-// The bundled emoji extension, loaded from app/extensions/emoji. Run with scripts/test-e2e.sh emoji.
-
 mod support;
 
 use support::*;

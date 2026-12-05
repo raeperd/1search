@@ -1,6 +1,3 @@
-// The bundled settings extension lists System Settings panes. Run with
-// scripts/test-e2e.sh settings.
-
 mod support;
 
 use support::*;

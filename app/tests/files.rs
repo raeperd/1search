@@ -1,4 +1,3 @@
-// The bundled file search extension. Run with scripts/test-e2e.sh files.
 // Looks for the Downloads folder, which every home folder has and Spotlight already knows.
 
 mod support;

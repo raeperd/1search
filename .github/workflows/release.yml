@@ -1,7 +1,6 @@
 name: Release
 
 # Pushing a tag such as v0.2.0 publishes dist/luacast.dmg as that GitHub release.
-# Running it by hand builds, signs and notarizes without publishing, to check the signing secrets.
 on:
   push:
     tags: ['v*']

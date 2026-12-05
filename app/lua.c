@@ -1,5 +1,6 @@
-// Standalone Lua 5.4 interpreter bundled with luacast, adding three POSIX/macOS primitives
-// (_sys.fs_list, _sys.fs_stat, _sys.sleep) that standard Lua lacks. Zero dependency on Rust.
+// Standalone Lua 5.4 interpreter bundled with luacast, adding POSIX/macOS primitives
+// (_sys.fs_list, _sys.fs_stat, _sys.sleep) and native JSON (_sys.json_decode, _sys.json_encode).
+// Zero dependency on Rust.
 
 #include <dirent.h>
 #include <limits.h>
@@ -13,6 +14,8 @@
 #include "lauxlib.h"
 #include "lua.h"
 #include "lualib.h"
+
+void json_register(lua_State *L);
 
 static int sys_fs_list(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
@@ -73,6 +76,7 @@ int main(int argc, char **argv) {
         { NULL, NULL },
     };
     luaL_newlib(L, sys);
+    json_register(L);
     lua_setglobal(L, "_sys");
 
     int status = LUA_OK;

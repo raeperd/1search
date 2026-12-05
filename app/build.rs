@@ -5,14 +5,15 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=lua.c");
+    println!("cargo:rerun-if-changed=json.c");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     let lua = lua_src::Build::new().build(lua_src::Lua54);
     let bin = out.join("lua");
     let status = Command::new("cc")
-        .args(["-O2", "-Wall", "-Wextra"])
+        .args(["-O2", "-Wall", "-Wextra", "-Werror"])
         .arg("-I")
         .arg(lua.include_dir())
-        .arg("lua.c")
+        .args(["lua.c", "json.c"])
         .arg(lua.lib_dir().join(format!("lib{}.a", lua.libs()[0])))
         .args(["-lm", "-o"])
         .arg(&bin)

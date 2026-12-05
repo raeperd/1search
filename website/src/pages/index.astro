@@ -166,13 +166,58 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
         <p slot="lead">There is no download yet. You need macOS on Apple silicon, Rust and the Xcode command line tools.</p>
         <Code code={build} lang="sh" themes={themes} defaultColor="light-dark()" class={code} />
       </Section>
+
+      <section class="border-t border-rule">
+        <div class="mx-auto flex max-w-6xl flex-col items-center gap-6 px-5 py-20 text-center lg:py-28">
+          <h2 class="font-display text-4xl/tight font-semibold tracking-tight text-balance sm:text-6xl/tight">
+            The rest is yours to write.
+          </h2>
+          <p class="max-w-[44ch] text-lg text-pretty text-soft">
+            luacast ships the basics and leaves the rest out. Clone it, build it, and write the feature you
+            miss as one Lua file.
+          </p>
+          <div class="flex max-w-full flex-wrap items-center justify-center gap-x-6 gap-y-4 pt-2">
+            <code class="max-w-full overflow-x-auto rounded-full border border-rule bg-ground px-5 py-2.5 font-mono text-[clamp(0.6875rem,2.8vw,0.875rem)]/6 whitespace-nowrap select-all">
+              <span class="text-soft select-none">$ </span>git clone {repo}
+            </code>
+            <div class="flex items-center gap-x-6">
+              <a href="#install" class="rounded-full bg-bar px-5 py-2.5 font-medium text-on-bar hover:opacity-85">
+                Build from source
+              </a>
+              <a href={repo} class="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink">
+                View on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="border-t border-rule">
-      <div class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-5 py-8 text-sm text-soft">
-        <p class="mr-auto">luacast is built with Rust, Rune and Lua 5.4.</p>
-        <a href={repo} class="hover:text-ink">GitHub</a>
-        <a href={`${repo}/issues`} class="hover:text-ink">Issues</a>
+      <div class="mx-auto grid max-w-6xl grid-cols-2 gap-x-12 gap-y-10 px-5 pt-16 pb-12 text-sm text-soft sm:grid-cols-[auto_auto_1fr]">
+        <nav class="flex flex-col items-start gap-2.5">
+          <h2 class="pb-1 font-mono text-xs tracking-widest uppercase">On this page</h2>
+          <a href="#features" class="hover:text-ink">Features</a>
+          <a href="#extensions" class="hover:text-ink">Extensions</a>
+          <a href="#left-out" class="hover:text-ink">Left out</a>
+          <a href="#files" class="hover:text-ink">Settings</a>
+          <a href="#install" class="hover:text-ink">Install</a>
+        </nav>
+        <nav class="flex flex-col items-start gap-2.5">
+          <h2 class="pb-1 font-mono text-xs tracking-widest uppercase">Project</h2>
+          <a href={repo} class="hover:text-ink">GitHub</a>
+          <a href={`${repo}/issues`} class="hover:text-ink">Issues</a>
+        </nav>
+        <p class="text-balance max-sm:col-span-2 sm:max-w-[26ch] sm:self-end sm:justify-self-end sm:text-right">
+          luacast is built with Rust, Rune and Lua 5.4.
+        </p>
+      </div>
+      <!-- The hero's bar runs off the right edge. This one comes in from the left edge and ends at the page's right margin. -->
+      <div class="@container px-[max(1.25rem,calc(50%-34.75rem))] pb-12 lg:pb-16">
+        <a href="#top" class="relative isolate flex items-center justify-between py-[0.16em] pr-[0.2em] font-display text-[21cqw]/none font-bold tracking-tight text-on-bar before:absolute before:inset-y-0 before:right-0 before:-left-[100vw] before:-z-10 before:rounded-r-full before:bg-bar">
+          luacast
+          <Crescent class="size-[0.92em] shrink-0" />
+        </a>
       </div>
     </footer>
   </body>

@@ -1,7 +1,9 @@
--- The `luacast` API and one-way JSON-lines worker runtime. Runs inside a standalone Lua 5.4
--- process spawned by extensions.rs: Rust sends requests on stdin; Lua replies with JSON + effects.
+-- The `luacast` API and the one-way JSON runtime of one extension. extensions.rs runs this chunk in
+-- the extension's own Lua state, inside luacast, with the init message; it answers with what the
+-- extension declares and the function that takes each request. Every answer is JSON with effects.
 
-local proto_in, proto_out = io.stdin, io.stdout
+-- luacast's own stdin and stdout carry its control protocol, and its process and locale are shared.
+os.exit, os.setlocale = nil, nil
 local devnull = io.open("/dev/null", "r")
 if devnull then
   io.input(devnull)
@@ -402,7 +404,7 @@ local function json_decode(s, keep_null)
   return value
 end
 
-local function send(msg)
+local function reply(msg)
   local ok, encoded = pcall(json_encode, msg, false)
   if not ok then
     local err = tostring(encoded)
@@ -411,11 +413,10 @@ local function send(msg)
     end
     encoded = '{"ok":false,"error":"' .. err:gsub('[%z\1-\31\\"]', ESC) .. '","effects":[]}'
   end
-  proto_out:write(encoded, "\n")
-  proto_out:flush()
+  return encoded
 end
 
-local init = json_decode(assert(proto_in:read("l")), false)
+local init = json_decode((...), false)
 local name, entry = init.name, init.entry
 local current_config, effects, call_timeout = init.config or {}, {}, 5
 local home = os.getenv("HOME")
@@ -502,10 +503,7 @@ local api = {
   dir = init.dir,
   exec = exec,
   sleep = function(ms)
-    if ms > 0 then
-      sys.sleep(ms)
-    end
-    return true
+    return not (ms > 0) or sys.sleep(ms)
   end,
   http = {
     get = function(url)
@@ -816,8 +814,7 @@ local ok_load, module = pcall(function()
   return m
 end)
 if not ok_load then
-  send({ ok = false, error = tostring(module), effects = effects })
-  return
+  return reply({ ok = false, error = tostring(module), effects = effects })
 end
 
 -- A folder extension's `icon.svg` is the icon of its rows that name none.
@@ -839,11 +836,18 @@ end
 local function search(query, keyword)
   local found = module.search(query, {
     keyword = keyword,
-    cancelled = function()
-      return false
-    end,
+    cancelled = sys.stopped,
   })
+  -- The bucket is kept before it fills, so a search stopped halfway leaves no callback behind.
   local bucket, rows = {}, {}
+  buckets[#buckets + 1] = bucket
+  -- The oldest goes only once its callbacks are gone, so a search stopped here forgets none.
+  while #buckets > 8 do
+    for _, id in ipairs(buckets[1]) do
+      callbacks[id] = nil
+    end
+    table.remove(buckets, 1)
+  end
   for at, item in ipairs(type(found) == "table" and found or {}) do
     local title, actions, fns = item.title .. "", {}, {}
     fns[0] = make_action(item, title)
@@ -864,12 +868,6 @@ local function search(query, keyword)
       score = item.score or 50,
     }
   end
-  buckets[#buckets + 1] = bucket
-  if #buckets > 8 then
-    for _, id in ipairs(table.remove(buckets, 1)) do
-      callbacks[id] = nil
-    end
-  end
   return rows
 end
 
@@ -888,10 +886,8 @@ local declared = {
   empty = module.empty == true,
   copied = module.copied ~= nil,
 }
-send({ ok = true, value = declared, effects = effects })
-
-for line in proto_in:lines() do
-  local req = json_decode(line, false)
+return reply({ ok = true, value = declared, effects = effects }), function(request)
+  local req = json_decode(request, false)
   current_config, effects = req.config or {}, {}
   call_timeout = req.op == "run" and 30 or 5
   local ok, result = pcall(function()
@@ -906,8 +902,7 @@ for line in proto_in:lines() do
     end
   end)
   if ok then
-    send({ ok = true, value = result, effects = effects })
-  else
-    send({ ok = false, error = tostring(result), effects = effects })
+    return reply({ ok = true, value = result, effects = effects })
   end
+  return reply({ ok = false, error = tostring(result), effects = effects })
 end

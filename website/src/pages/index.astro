@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import icon from "../assets/icon.svg?url";
 import Crescent from "../components/Crescent.astro";
+import Features from "../components/Features.astro";
 import Launcher from "../components/Launcher.astro";
 import Pairs from "../components/Pairs.astro";
 import Section from "../components/Section.astro";
@@ -85,26 +86,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
         <Launcher />
       </div>
 
-      <Section id="features" title="It ships with the basics.">
-        <Fragment slot="lead">
-          <p>Rows from every source share one list, sorted by score. A direct answer such as 2+2 beats a name match, and the apps you open often move up.</p>
-          <p>A keyword such as emoji or clip followed by a space runs only that extension.</p>
-        </Fragment>
-        <Pairs
-          title="Built in"
-          pairs={[
-            ["cal", "Opens apps. An empty search lists your favourites and the apps you open most."],
-            ["12% of 80", "Calculates, and converts units, currencies and time zones. Enter copies the result."],
-            ["emoji rocket", "Lists matching emoji. Enter pastes one into the app you were in."],
-            ["clip", "Clipboard history, newest first. Copied files, images and colours are kept too."],
-            ["file invoice", "Asks Spotlight for files in your home folder."],
-            ["wifi", "Finds System Settings panes. Enter opens the pane."],
-            ["lock", "Lock Screen, Sleep, volume, media keys, Empty Trash and more."],
-            ["uninstall <name>", "Moves an app and its leftovers in ~/Library to the Trash, after you confirm."],
-            ["github.com", "Opens the address in your default browser."],
-          ]}
-        />
-      </Section>
+      <Features />
 
       <Section id="extensions" title="A feature is one Lua file.">
         <Fragment slot="lead">

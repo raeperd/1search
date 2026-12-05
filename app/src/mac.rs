@@ -1,8 +1,7 @@
 // macOS platform glue: pasteboard, Cmd+V paste, Finder timestamps, LaunchAgent, and window placement.
 
 use std::ffi::c_void;
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
 use std::thread;
@@ -136,30 +135,6 @@ pub fn launch_at_login(on: bool) {
     );
     _ = std::fs::create_dir_all(&dir);
     _ = std::fs::write(file, plist);
-}
-
-pub fn stat(path: &Path) -> (Option<String>, f64, f64) {
-    #[repr(C, packed(4))]
-    struct Reply {
-        length: u32,
-        modified: libc::timespec,
-        added: libc::timespec,
-    }
-    let (Ok(real), Ok(cpath)) = (path.canonicalize(), std::ffi::CString::new(path.as_os_str().as_bytes())) else {
-        return (None, 0., 0.);
-    };
-    let (mut attr, mut reply): (libc::attrlist, Reply) = unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
-    (attr.bitmapcount, attr.commonattr) = (libc::ATTR_BIT_MAP_COUNT, libc::ATTR_CMN_MODTIME | libc::ATTR_CMN_ADDEDTIME);
-    let ok = unsafe {
-        libc::getattrlist(cpath.as_ptr(), (&raw mut attr).cast(), (&raw mut reply).cast(), size_of::<Reply>(), 0)
-    };
-    let secs = |t: libc::timespec| t.tv_sec as f64 + t.tv_nsec as f64 / 1e9;
-    let valid = ok == 0 && reply.length as usize == size_of::<Reply>();
-    if valid {
-        (Some(real.to_string_lossy().into_owned()), secs(reply.modified), secs(reply.added))
-    } else {
-        (None, 0., 0.)
-    }
 }
 
 pub struct Placement {

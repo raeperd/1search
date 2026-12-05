@@ -1,22 +1,25 @@
-// Each extension runs on its own thread with its own Lua VM, driven as a closure actor so a slow
-// or broken extension leaves the others alone. Only the latest foreground search counts.
+// Each extension runs in its own standalone Lua 5.4 subprocess, driven over one-way JSON lines on
+// stdin/stdout so Lua never calls back into Rust. Only the latest foreground search counts.
 
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use mlua::{Function, HookTriggers, IntoLuaMulti, Lua, LuaSerdeExt, Value, VmState};
 use notify::{RecursiveMode, Watcher};
+use serde_json::{Value, json};
 
 use crate::{Event, config, snapshot};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
+const API_LUA: &str = include_str!("api.lua");
+const BOOTSTRAP: &str = r#"local n=tonumber(io.read("l"));assert(load(io.read(n),"=api.lua"))()"#;
 
 #[derive(Clone)]
 struct Extension {
@@ -26,7 +29,7 @@ struct Extension {
 }
 
 impl Extension {
-    fn send(&self, f: impl FnOnce(&Vm) + Send + 'static) {
+    fn send(&self, f: impl FnOnce(&mut Vm) + Send + 'static) {
         _ = self.jobs.send(Box::new(f));
     }
 }
@@ -39,60 +42,147 @@ struct Declared {
     copied: bool,
 }
 
-struct Guard {
-    current: Arc<AtomicU64>,
-    call: Cell<Option<(Option<u64>, Instant, Duration)>>,
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Effect {
+    Clipboard { text: String, media: Option<String>, paste: bool },
+    Link { url: String },
+    ConfigSet { key: String, value: Value },
 }
 
-impl Guard {
-    fn cancelled(&self) -> bool {
-        self.call.get().and_then(|c| c.0).is_some_and(|s| self.current.load(Ordering::SeqCst) != s)
-    }
-    fn timed_out(&self) -> Option<mlua::Error> {
-        self.call.get().filter(|c| Instant::now() > c.1).map(|c| err(format!("timed out after {}s", c.2.as_secs())))
-    }
-    fn check(&self) -> mlua::Result<()> {
-        if self.cancelled() { Err(err("cancelled")) } else { self.timed_out().map_or(Ok(()), Err) }
-    }
-    fn run<T>(&self, seq: Option<u64>, limit: Duration, f: impl FnOnce() -> T) -> T {
-        self.call.set(Some((seq, Instant::now() + limit, limit)));
-        let out = f();
-        self.call.set(None);
-        out
+#[derive(serde::Deserialize)]
+struct Reply {
+    ok: bool,
+    #[serde(default)]
+    value: Value,
+    error: Option<String>,
+    #[serde(default)]
+    effects: Vec<Effect>,
+}
+
+struct Worker {
+    child: Child,
+    stdin: ChildStdin,
+    lines: mpsc::Receiver<io::Result<String>>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+        _ = self.child.wait();
     }
 }
 
-struct Vm<'a> {
-    name: &'a str,
-    lua: &'a Lua,
-    dispatch: &'a Function,
-    guard: &'a Guard,
-}
-
-impl Vm<'_> {
-    fn invoke(&self, seq: Option<u64>, limit: Duration, args: impl IntoLuaMulti) -> mlua::Result<Value> {
-        self.guard.run(seq, limit, || self.dispatch.call(args))
-    }
-    fn call_live<T: serde::de::DeserializeOwned>(&self, seq: u64, live: bool, args: impl IntoLuaMulti) -> Option<T> {
-        match self.invoke(live.then_some(seq), TIMEOUT, args).and_then(|v| self.lua.from_value(v)) {
-            Ok(v) => Some(v),
-            Err(e) => {
-                if live {
-                    self.fail(Some(seq), e);
+impl Worker {
+    fn spawn(name: &str, entry: &Path) -> Result<(Self, Declared), String> {
+        let mut child = Command::new(lua_bin())
+            .args(["-e", BOOTSTRAP])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map_err(|e| format!("could not start lua: {e}"))?;
+        let (mut stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+        let (tx, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                if tx.send(line).is_err() {
+                    break;
                 }
+            }
+        });
+        let init = json!({ "name": name, "entry": entry, "dir": config::data_dir(), "config": *config::raw() });
+        write!(stdin, "{}\n{API_LUA}{init}\n", API_LUA.len())
+            .and_then(|()| stdin.flush())
+            .map_err(|e| format!("could not initialize lua: {e}"))?;
+        let worker = Self { child, stdin, lines };
+        let val = worker.recv(None, TIMEOUT).and_then(unpack).map_err(|e| e.unwrap_or_else(|| "cancelled".into()))?;
+        let declared = serde_json::from_value(val).map_err(|e| format!("invalid extension declaration: {e}"))?;
+        Ok((worker, declared))
+    }
+
+    /// Reads one JSON reply line. `Err(None)` means cancelled; any `Err` means the worker must be restarted.
+    fn recv(&self, cancel: Option<(&AtomicU64, u64)>, limit: Duration) -> Result<Reply, Option<String>> {
+        let deadline = Instant::now() + limit;
+        let line = loop {
+            if cancel.is_some_and(|(cur, seq)| cur.load(Ordering::SeqCst) != seq) {
+                return Err(None);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(Some(format!("timed out after {}s", limit.as_secs())));
+            }
+            match self.lines.recv_timeout(Duration::from_millis(10).min(left)) {
+                Ok(Ok(line)) => break line,
+                Ok(Err(e)) => return Err(Some(e.to_string())),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Some("extension exited".into())),
+            }
+        };
+        serde_json::from_str(&line).map_err(|e| Some(e.to_string()))
+    }
+}
+
+fn unpack(reply: Reply) -> Result<Value, Option<String>> {
+    apply_effects(reply.effects);
+    if reply.ok { Ok(reply.value) } else { Err(Some(reply.error.unwrap_or_else(|| "extension error".into()))) }
+}
+
+struct Vm {
+    name: String,
+    entry: PathBuf,
+    current: Arc<AtomicU64>,
+    worker: Option<Worker>,
+}
+
+impl Vm {
+    fn invoke(&mut self, seq: Option<u64>, limit: Duration, req: Value) -> Result<Value, Option<String>> {
+        let cancel = seq.map(|s| (&*self.current, s));
+        if cancel.is_some_and(|(cur, s)| cur.load(Ordering::SeqCst) != s) {
+            return Err(None);
+        }
+        if self.worker.is_none() {
+            self.worker = Some(Worker::spawn(&self.name, &self.entry).map_err(Some)?.0);
+        }
+        let worker = self.worker.as_mut().unwrap();
+        if let Err(e) = writeln!(worker.stdin, "{req}").and_then(|()| worker.stdin.flush()) {
+            self.worker = None;
+            return Err(Some(e.to_string()));
+        }
+        let reply = match worker.recv(cancel, limit) {
+            Ok(reply) => reply,
+            Err(e) => {
+                self.worker = None;
+                return Err(e);
+            }
+        };
+        unpack(reply)
+    }
+
+    fn call_live<T: serde::de::DeserializeOwned>(&mut self, seq: u64, live: bool, req: Value) -> Option<T> {
+        let out = self
+            .invoke(live.then_some(seq), TIMEOUT, req)
+            .and_then(|v| serde_json::from_value(v).map_err(|e| Some(e.to_string())));
+        match out {
+            Ok(v) => Some(v),
+            Err(Some(msg)) if live => {
+                self.fail(Some(seq), &msg);
                 None
             }
+            Err(_) => None,
         }
     }
-    fn fail(&self, seq: Option<u64>, e: mlua::Error) {
-        let msg = format!("Error in {}: {}", self.name, e.to_string().lines().next().unwrap_or_default());
-        if seq.is_none_or(|s| self.guard.current.load(Ordering::SeqCst) == s) {
+
+    fn fail(&self, seq: Option<u64>, err: &str) {
+        let msg = format!("Error in {}: {}", self.name, err.lines().next().unwrap_or_default());
+        if seq.is_none_or(|s| self.current.load(Ordering::SeqCst) == s) {
             crate::emit(Event::Status(seq, msg));
         }
     }
 }
 
-type Job = Box<dyn FnOnce(&Vm) + Send>;
+type Job = Box<dyn FnOnce(&mut Vm) + Send>;
 
 pub struct Engine {
     dir: PathBuf,
@@ -145,7 +235,8 @@ impl Engine {
             for ext in exts.iter().filter(|e| e.declared.query) {
                 let ((tx, rx), q) = (mpsc::channel(), query.clone());
                 ext.send(move |vm| {
-                    _ = tx.send(vm.call_live::<Option<String>>(seq, live, ("query", q.as_str())).flatten());
+                    let req = json!({ "op": "query", "query": q, "config": *config::raw() });
+                    _ = tx.send(vm.call_live::<Option<String>>(seq, live, req).flatten());
                 });
                 query = rx.recv().ok().flatten().unwrap_or(query);
             }
@@ -159,10 +250,11 @@ impl Engine {
             for ext in matching {
                 let (q, has_kw, tx) = (text.to_string(), kw.is_some(), tx.clone());
                 ext.send(move |vm| {
-                    if (!live || vm.guard.current.load(Ordering::SeqCst) == seq)
-                        && let Some(found) = vm.call_live(seq, live, ("search", seq, q.as_str(), has_kw))
-                    {
-                        _ = tx.send(found);
+                    if !live || vm.current.load(Ordering::SeqCst) == seq {
+                        let req = json!({ "op": "search", "query": q, "keyword": has_kw, "config": *config::raw() });
+                        if let Some(found) = vm.call_live(seq, live, req) {
+                            _ = tx.send(found);
+                        }
                     }
                 });
             }
@@ -196,14 +288,15 @@ impl Engine {
         map.iter().map(|(n, e)| snapshot::Extension { name: n.clone(), bundled: e.bundled }).collect()
     }
 
-    pub fn copied(&self, copy: impl FnOnce() -> Option<serde_json::Value>) {
+    pub fn copied(&self, copy: impl FnOnce() -> Option<Value>) {
         let hooks: Vec<_> = self.extensions.lock().unwrap().values().filter(|e| e.declared.copied).cloned().collect();
         if let Some(copy) = (!hooks.is_empty()).then(copy).flatten() {
             for ext in hooks {
                 let copy = copy.clone();
                 ext.send(move |vm| {
-                    if let Err(e) = vm.lua.to_value(&copy).and_then(|v| vm.invoke(None, TIMEOUT, ("copied", v))) {
-                        vm.fail(None, e);
+                    let req = json!({ "op": "copied", "copy": copy, "config": *config::raw() });
+                    if let Err(Some(msg)) = vm.invoke(None, TIMEOUT, req) {
+                        vm.fail(None, &msg);
                     }
                 });
             }
@@ -213,10 +306,12 @@ impl Engine {
     pub fn run(&self, source: &str, id: usize, extra: usize) {
         if let Some(ext) = self.extensions.lock().unwrap().get(source) {
             ext.send(move |vm| {
-                match vm.invoke(None, RUN_TIMEOUT, ("run", id, extra)).and_then(|v| vm.lua.from_value::<bool>(v)) {
-                    Ok(false) => return,
-                    Ok(true) => {}
-                    Err(e) => vm.fail(None, e),
+                let req = json!({ "op": "run", "id": id, "extra": extra, "config": *config::raw() });
+                match vm.invoke(None, RUN_TIMEOUT, req) {
+                    Ok(Value::Bool(false)) => return,
+                    Ok(_) => {}
+                    Err(Some(msg)) => vm.fail(None, &msg),
+                    Err(None) => {}
                 }
                 crate::emit(Event::RunFinished);
             });
@@ -294,7 +389,7 @@ impl Engine {
         let (bundled, started) = (!entry.starts_with(&self.dir), Instant::now());
         let ((jobs, queue), (loaded, load_result)) = (mpsc::channel(), mpsc::channel());
         let (current, thread_name) = (self.current.clone(), name.to_string());
-        thread::spawn(move || run_vm(&thread_name, &entry, current, loaded, queue));
+        thread::spawn(move || run_vm(thread_name, entry, current, loaded, queue));
         match load_result.recv() {
             Ok(Ok(declared)) => {
                 self.extensions.lock().unwrap().insert(name.into(), Extension { jobs, declared, bundled });
@@ -302,7 +397,8 @@ impl Engine {
             }
             Ok(Err(msg)) => {
                 self.extensions.lock().unwrap().remove(name);
-                crate::emit(Event::Status(None, format!("Error in {name}: {msg}")));
+                let line = msg.lines().next().unwrap_or_default();
+                crate::emit(Event::Status(None, format!("Error in {name}: {line}")));
             }
             Err(_) => _ = self.extensions.lock().unwrap().remove(name),
         }
@@ -310,83 +406,51 @@ impl Engine {
 }
 
 fn run_vm(
-    name: &str,
-    entry: &Path,
+    name: String,
+    entry: PathBuf,
     current: Arc<AtomicU64>,
     loaded: mpsc::Sender<Result<Declared, String>>,
     queue: mpsc::Receiver<Job>,
 ) {
-    let (lua, g) = (Lua::new(), Rc::new(Guard { current, call: Cell::new(None) }));
-    let (hook_g, sg, cg) = (g.clone(), g.clone(), g.clone());
-    lua.set_hook(HookTriggers::new().every_nth_instruction(1000), move |_, _| {
-        hook_g.check().map(|()| VmState::Continue)
-    })
-    .expect("lua hook");
-    let init = (|| -> mlua::Result<(Declared, Function)> {
-        let native = lua.create_table()?;
-        macro_rules! bind {
-            ($k:expr, $f:expr) => {
-                native.set($k, lua.create_function($f)?)?;
-            };
-        }
-        native.set("dir", config::data_dir().to_string_lossy())?;
-        bind!("sleep", move |_, ms: u64| {
-            let until = Instant::now() + Duration::from_millis(ms);
-            while Instant::now() < until {
-                if sg.cancelled() {
-                    return Ok(false);
-                }
-                sg.check()?;
-                thread::sleep(Duration::from_millis(10).min(until.saturating_duration_since(Instant::now())));
-            }
-            Ok(true)
-        });
-        bind!("fs_list", |_, dir: PathBuf| Ok(list_dir(&dir)));
-        bind!("fs_stat", |_, path: PathBuf| Ok(crate::mac::stat(&path)));
-        bind!("config_get", |lua, key: String| config::raw().get(&key).map_or(Ok(Value::Nil), |v| lua.to_value(v)));
-        bind!("config_set", |lua, (key, value): (String, Value)| {
-            let opts = mlua::serde::DeserializeOptions::new().encode_empty_tables_as_array(true);
-            config::set(&key, lua.from_value_with::<serde_json::Value>(value, opts)?);
-            Ok(())
-        });
-        bind!("clipboard", |_, (t, k, paste): (String, Option<String>, bool)| {
-            if paste {
-                crate::emit(Event::Hide);
-            }
-            crate::mac::clipboard(&t, k.as_deref(), paste);
-            Ok(())
-        });
-        bind!("link", |_, url: String| {
-            crate::emit(Event::Link(url));
-            Ok(())
-        });
-        bind!("current", move |_, ()| Ok(cg.current.load(Ordering::SeqCst)));
-        let (declared, dispatch): (Value, Function) = g.run(None, TIMEOUT, || {
-            lua.load(include_str!("api.lua")).set_name("=api.lua").call((name, entry, native))
-        })?;
-        Ok((lua.from_value(declared)?, dispatch))
-    })();
-    let dispatch = match init {
-        Ok((declared, dispatch)) => {
+    let worker = match Worker::spawn(&name, &entry) {
+        Ok((worker, declared)) => {
             _ = loaded.send(Ok(declared));
-            dispatch
+            worker
         }
-        Err(e) => {
-            _ = loaded.send(Err(e.to_string().lines().next().unwrap_or_default().into()));
+        Err(msg) => {
+            _ = loaded.send(Err(msg));
             return;
         }
     };
-    let vm = Vm { name, lua: &lua, dispatch: &dispatch, guard: &g };
+    let mut vm = Vm { name, entry, current, worker: Some(worker) };
     for job in queue {
-        job(&vm);
+        job(&mut vm);
     }
+}
+
+fn apply_effects(effects: Vec<Effect>) {
+    for effect in effects {
+        match effect {
+            Effect::Clipboard { text, media, paste } => {
+                if paste {
+                    crate::emit(Event::Hide);
+                }
+                crate::mac::clipboard(&text, media.as_deref(), paste);
+            }
+            Effect::Link { url } => crate::emit(Event::Link(url)),
+            Effect::ConfigSet { key, value } => config::set(&key, value),
+        }
+    }
+}
+
+fn lua_bin() -> PathBuf {
+    std::env::var_os("LUACAST_LUA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok()?.parent().map(|p| p.join("lua")).filter(|p| p.is_file()))
+        .unwrap_or_else(|| PathBuf::from(env!("LUACAST_LUA_BIN")))
 }
 
 fn list_dir(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).into_iter().flatten();
     entries.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect()
-}
-
-fn err(msg: impl Into<String>) -> mlua::Error {
-    mlua::Error::runtime(msg.into())
 }

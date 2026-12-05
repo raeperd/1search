@@ -68,7 +68,7 @@ fn main() {
         let spec = AppSpec::<Launcher> {
             setup: Some(|l, waker: Waker| l.rt.images = Some(ImageCache::new(waker))),
             poll: Some(|l, _, _| l.search_typed()),
-            ..AppSpec::new("1search", (640., 420.), || unreachable!(), view)
+            ..AppSpec::new("luacast", (640., 420.), || unreachable!(), view)
         };
         let app = App::new(spec).windowless();
         let (me, from_engine) = (app.handle(), app.handle());
@@ -322,7 +322,7 @@ impl Launcher {
             _ if ev.is_command('k') => self.s.menu = (self.s.expanded && self.actions().is_some()).then_some(0),
             _ if ev.is_command(',') => {
                 self.hide();
-                self.engine.query("1search Settings".into(), true);
+                self.engine.query("luacast Settings".into(), true);
             }
             _ if self.input.text.is_empty()
                 && let Key::Command(c) = ev.key
@@ -456,7 +456,7 @@ fn view(launcher: &Launcher, cx: &mut Cx<Launcher>) -> El {
         row().w_full().h(h).px(12.).radius(r).center_y().fill(if on { selected } else { Color::TRANSPARENT })
     };
     let hint = if launcher.s.welcome {
-        format!("Press {} to open 1search", config::str_or(&cfg, "hotkey", "ctrl+alt+space"))
+        format!("Press {} to open luacast", config::str_or(&cfg, "hotkey", "ctrl+alt+space"))
     } else {
         "Search applications and extensions…".into()
     };

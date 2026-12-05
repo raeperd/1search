@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v0.2.0 publishes dist/1search.dmg as that GitHub release.
+# Pushing a tag such as v0.2.0 publishes dist/luacast.dmg as that GitHub release.
 on:
   push:
     tags: ['v*']
@@ -47,9 +47,9 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
         run: |
           echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-          xcrun notarytool submit dist/1search.dmg --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
-          xcrun stapler staple dist/1search.dmg
-      - run: gh release create "$GITHUB_REF_NAME" dist/1search.dmg --generate-notes
+          xcrun notarytool submit dist/luacast.dmg --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
+          xcrun stapler staple dist/luacast.dmg
+      - run: gh release create "$GITHUB_REF_NAME" dist/luacast.dmg --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Delete the signing keychain

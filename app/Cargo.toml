@@ -1,14 +1,9 @@
 [package]
-name = "onesearch"
+name = "luacast"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-
-# Cargo package names cannot start with a digit, so only the binary is named 1search.
-[[bin]]
-name = "1search"
-path = "src/main.rs"
 
 [dependencies]
 # Rune has no release: every Rune line, the patches included, pins the same `dev` revision.

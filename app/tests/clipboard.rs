@@ -14,11 +14,11 @@ use support::*;
 fn clip_lists_copies_newest_first() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
-    copy(&launcher, "1search clip first");
-    copy(&launcher, "1search clip second");
-    launcher.type_text("clip 1search clip");
-    let results = launcher.results("clip 1search clip");
-    assert_eq!(results.titles(), ["1search clip second", "1search clip first"]);
+    copy(&launcher, "luacast clip first");
+    copy(&launcher, "luacast clip second");
+    launcher.type_text("clip luacast clip");
+    let results = launcher.results("clip luacast clip");
+    assert_eq!(results.titles(), ["luacast clip second", "luacast clip first"]);
     assert!(results.rows[0].subtitle.starts_with("just now · 1 line"), "{results:?}");
 }
 
@@ -26,12 +26,12 @@ fn clip_lists_copies_newest_first() {
 fn copying_an_entry_again_moves_it_to_the_top() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
-    copy(&launcher, "1search clip first");
-    copy(&launcher, "1search clip second");
-    copy(&launcher, "1search clip first");
-    launcher.type_text("clip 1search clip");
-    let results = launcher.results("clip 1search clip");
-    assert_eq!(results.titles(), ["1search clip first", "1search clip second"]);
+    copy(&launcher, "luacast clip first");
+    copy(&launcher, "luacast clip second");
+    copy(&launcher, "luacast clip first");
+    launcher.type_text("clip luacast clip");
+    let results = launcher.results("clip luacast clip");
+    assert_eq!(results.titles(), ["luacast clip first", "luacast clip second"]);
 }
 
 #[test]
@@ -39,17 +39,17 @@ fn enter_pastes_the_entry_into_the_app_in_front() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let window = TestWindow::open("clipboard");
-    copy(&launcher, "1search clip first\nsecond line");
-    copy(&launcher, "1search clip second");
+    copy(&launcher, "luacast clip first\nsecond line");
+    copy(&launcher, "luacast clip second");
     launcher.send("toggle");
     launcher.type_text("clip clip first");
     let results = launcher.results("clip clip first");
-    assert_eq!(results.titles(), ["1search clip first"]);
+    assert_eq!(results.titles(), ["luacast clip first"]);
     assert!(results.rows[0].subtitle.ends_with("2 lines"), "{results:?}");
     launcher.send("enter");
-    wait_until("the entry to be pasted", || window.text() == "1search clip first\nsecond line");
+    wait_until("the entry to be pasted", || window.text() == "luacast clip first\nsecond line");
     wait_until("the entry to be the newest", || {
-        newest(&launcher).as_deref() == Some("1search clip first\nsecond line")
+        newest(&launcher).as_deref() == Some("luacast clip first\nsecond line")
     });
 }
 
@@ -57,31 +57,31 @@ fn enter_pastes_the_entry_into_the_app_in_front() {
 fn copy_to_clipboard_copies_the_entry() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
-    copy(&launcher, "1search clip first");
-    copy(&launcher, "1search clip second");
+    copy(&launcher, "luacast clip first");
+    copy(&launcher, "luacast clip second");
     launcher.type_text("clip clip first");
     let results = launcher.results("clip clip first");
     assert_eq!(results.rows[0].actions, ["Copy to Clipboard", "Paste as Plain Text", "Pin", "Delete Entry"]);
     launcher.send("action 1");
-    wait_until("the entry to be the newest", || newest(&launcher).as_deref() == Some("1search clip first"));
-    assert_eq!(clipboard(), "1search clip first");
+    wait_until("the entry to be the newest", || newest(&launcher).as_deref() == Some("luacast clip first"));
+    assert_eq!(clipboard(), "luacast clip first");
 }
 
 #[test]
 fn delete_entry_removes_it_from_the_history() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
-    copy(&launcher, "1search clip first");
-    copy(&launcher, "1search clip second");
+    copy(&launcher, "luacast clip first");
+    copy(&launcher, "luacast clip second");
     launcher.type_text("clip clip first");
     launcher.results("clip clip first");
     launcher.send("action 4");
     wait_until("the entry to be deleted", || {
         std::fs::read_to_string(launcher.home.join("clipboard.json")).is_ok_and(|file| !file.contains("clip first"))
     });
-    launcher.type_text("clip 1search clip");
-    let results = launcher.results("clip 1search clip");
-    assert_eq!(results.titles(), ["1search clip second"]);
+    launcher.type_text("clip luacast clip");
+    let results = launcher.results("clip luacast clip");
+    assert_eq!(results.titles(), ["luacast clip second"]);
 }
 
 #[test]
@@ -89,35 +89,35 @@ fn paste_as_plain_text_trims_and_normalises_line_endings() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let window = TestWindow::open("clipboard");
-    copy(&launcher, "  1search plain\r\nline two \n");
+    copy(&launcher, "  luacast plain\r\nline two \n");
     launcher.send("toggle");
-    launcher.type_text("clip 1search plain");
-    launcher.results("clip 1search plain");
+    launcher.type_text("clip luacast plain");
+    launcher.results("clip luacast plain");
     launcher.send("action 2");
-    wait_until("the plain text to be pasted", || window.text() == "1search plain\nline two");
+    wait_until("the plain text to be pasted", || window.text() == "luacast plain\nline two");
 }
 
 #[test]
 fn pinned_entries_are_listed_first_until_unpinned() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
-    copy(&launcher, "1search clip a");
-    copy(&launcher, "1search clip b");
+    copy(&launcher, "luacast clip a");
+    copy(&launcher, "luacast clip b");
     launcher.type_text("clip clip a");
     launcher.results("clip clip a");
     launcher.send("action 3");
-    copy(&launcher, "1search clip c");
-    launcher.type_text("clip 1search clip");
-    let pinned = launcher.results("clip 1search clip");
+    copy(&launcher, "luacast clip c");
+    launcher.type_text("clip luacast clip");
+    let pinned = launcher.results("clip luacast clip");
     launcher.type_text("clip clip a");
     launcher.results("clip clip a");
     launcher.send("action 3");
-    launcher.type_text("clip 1search clip");
-    let unpinned = launcher.results("clip 1search clip");
-    assert_eq!(pinned.titles(), ["1search clip a", "1search clip c", "1search clip b"]);
+    launcher.type_text("clip luacast clip");
+    let unpinned = launcher.results("clip luacast clip");
+    assert_eq!(pinned.titles(), ["luacast clip a", "luacast clip c", "luacast clip b"]);
     assert_eq!(pinned.rows[0].actions[2], "Unpin");
     assert!(pinned.rows[0].subtitle.starts_with("Pinned · "), "{pinned:?}");
-    assert_eq!(unpinned.titles(), ["1search clip c", "1search clip b", "1search clip a"]);
+    assert_eq!(unpinned.titles(), ["luacast clip c", "luacast clip b", "luacast clip a"]);
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn the_limit_drops_the_oldest_unpinned_entry_and_keeps_pinned_ones() {
         (0..200).map(|n| serde_json::json!({ "text": format!("old {n}"), "at": 0 })).collect();
     entries.push(serde_json::json!({ "text": "pinned", "at": 0, "pinned": true }));
     std::fs::write(launcher.home.join("clipboard.json"), serde_json::to_vec(&entries).unwrap()).unwrap();
-    copy(&launcher, "1search clip new");
+    copy(&launcher, "luacast clip new");
     let file = std::fs::read_to_string(launcher.home.join("clipboard.json")).unwrap();
     let texts: Vec<serde_json::Value> = serde_json::from_str(&file).unwrap();
     assert_eq!(texts.len(), 201);
@@ -140,12 +140,12 @@ fn with_history_off_nothing_is_recorded_or_listed() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = Launcher::start_with_config(r#"{ "clipboard_history": false }"#);
     launcher.install_bundled("clipboard");
-    let kept = r#"[{"text":"1search clip kept","at":0}]"#;
+    let kept = r#"[{"text":"luacast clip kept","at":0}]"#;
     std::fs::write(launcher.home.join("clipboard.json"), kept).unwrap();
-    set_clipboard("1search clip off");
+    set_clipboard("luacast clip off");
     thread::sleep(Duration::from_millis(1500));
-    launcher.type_text("clip 1search clip");
-    let results = launcher.results("clip 1search clip");
+    launcher.type_text("clip luacast clip");
+    let results = launcher.results("clip luacast clip");
     assert!(results.rows.iter().all(|row| row.source != "clipboard"), "{results:?}");
     assert_eq!(std::fs::read_to_string(launcher.home.join("clipboard.json")).unwrap(), kept);
 }
@@ -157,15 +157,15 @@ fn copied_files_are_listed_by_name_and_folder() {
     let (a, b) = make_files(&launcher);
     copy_files(&launcher, &[&a]);
     copy_files(&launcher, &[&a, &b]);
-    copy(&launcher, "1search clip text");
+    copy(&launcher, "luacast clip text");
     launcher.type_text("clip file");
     let files = launcher.results("clip file");
-    launcher.type_text("clip text 1search");
-    let texts = launcher.results("clip text 1search");
+    launcher.type_text("clip text luacast");
+    let texts = launcher.results("clip text luacast");
     assert_eq!(files.titles(), ["2 files", "a.txt"]);
     let folder = launcher.home.join("files").display().to_string();
     assert!(files.rows.iter().all(|row| row.subtitle.ends_with(&folder)), "{files:?}");
-    assert_eq!(texts.titles(), ["1search clip text"]);
+    assert_eq!(texts.titles(), ["luacast clip text"]);
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn files_paste_back_as_files_or_as_their_paths() {
     let mut launcher = with_clipboard();
     let (a, b) = make_files(&launcher);
     copy_files(&launcher, &[&a, &b]);
-    copy(&launcher, "1search clip text");
+    copy(&launcher, "luacast clip text");
     let window = TestWindow::open("clipboard");
     launcher.send("toggle");
     launcher.type_text("clip file");
@@ -203,7 +203,7 @@ fn a_copied_image_is_listed_with_its_size_and_pastes_back() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
     let image = copy_image(&launcher);
-    copy(&launcher, "1search clip text");
+    copy(&launcher, "luacast clip text");
     // Cmd+V goes to this window, not to whatever app the user has in front.
     let _window = TestWindow::open("clipboard");
     launcher.send("toggle");
@@ -282,23 +282,23 @@ fn a_concealed_copy_is_not_recorded() {
     let script = r#"ObjC.import("AppKit");
         const board = $.NSPasteboard.generalPasteboard;
         board.clearContents;
-        board.setStringForType("1search clip secret", $.NSPasteboardTypeString);
+        board.setStringForType("luacast clip secret", $.NSPasteboardTypeString);
         board.setStringForType("", "org.nspasteboard.ConcealedType");"#;
     assert!(Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().unwrap().status.success());
     thread::sleep(Duration::from_secs(1));
-    copy(&launcher, "1search clip after");
-    launcher.type_text("clip 1search clip");
-    let results = launcher.results("clip 1search clip");
-    assert_eq!(results.titles(), ["1search clip after"]);
+    copy(&launcher, "luacast clip after");
+    launcher.type_text("clip luacast clip");
+    let results = launcher.results("clip luacast clip");
+    assert_eq!(results.titles(), ["luacast clip after"]);
 }
 
 #[test]
 fn without_the_keyword_no_entries_are_listed() {
     let _clipboard = SavedClipboard::save();
     let mut launcher = with_clipboard();
-    copy(&launcher, "1search clip first");
-    launcher.type_text("1search clip");
-    let results = launcher.results("1search clip");
+    copy(&launcher, "luacast clip first");
+    launcher.type_text("luacast clip");
+    let results = launcher.results("luacast clip");
     assert!(results.rows.iter().all(|row| row.source != "clipboard"), "{results:?}");
 }
 

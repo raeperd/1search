@@ -30,7 +30,7 @@ def main(checkout: Path, out: str, commands: list[str]) -> None:
     fcntl.flock(lock, fcntl.LOCK_EX)
     home = Path(tempfile.mkdtemp())
     app = subprocess.Popen(
-        [target / "debug/1search"],
+        [target / "debug/luacast"],
         env={
             **os.environ,
             "LUACAST_CONTROL": "1",

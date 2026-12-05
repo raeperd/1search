@@ -124,7 +124,7 @@ pub fn launch_at_login(on: bool) {
     let dir = std::env::var_os("LUACAST_LAUNCH_AGENTS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join("Library/LaunchAgents"));
-    let file = dir.join("dev.1search.app.plist");
+    let file = dir.join("dev.luacast.app.plist");
     if !on {
         _ = std::fs::remove_file(file);
         return;
@@ -132,7 +132,7 @@ pub fn launch_at_login(on: bool) {
     let exe = std::env::current_exe().expect("own executable").display().to_string();
     let exe = exe.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let plist = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>dev.1search.app</string><key>ProgramArguments</key><array><string>{exe}</string></array><key>RunAtLoad</key><true/></dict></plist>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>dev.luacast.app</string><key>ProgramArguments</key><array><string>{exe}</string></array><key>RunAtLoad</key><true/></dict></plist>\n"
     );
     _ = std::fs::create_dir_all(&dir);
     _ = std::fs::write(file, plist);
@@ -238,6 +238,6 @@ pub fn drag(x: f32, y: f32) {
 
 fn window() -> Option<(Retained<NSWindow>, f64)> {
     let mtm = MainThreadMarker::new()?;
-    let win = NSApplication::sharedApplication(mtm).windows().iter().find(|w| w.title().to_string() == "1search")?;
+    let win = NSApplication::sharedApplication(mtm).windows().iter().find(|w| w.title().to_string() == "luacast")?;
     Some((win, NSScreen::screens(mtm).firstObject()?.frame().size.height))
 }

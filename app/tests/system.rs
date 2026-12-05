@@ -76,7 +76,7 @@ fn declining_empty_trash_leaves_the_trash_alone() {
     assert!(declined.exists(), "the probe was not declined");
     launcher.uninstall("probe.lua");
 
-    let marker = std::path::Path::new(&std::env::var("HOME").unwrap()).join(".Trash/1search-system-test");
+    let marker = std::path::Path::new(&std::env::var("HOME").unwrap()).join(".Trash/luacast-system-test");
     std::fs::write(&marker, "").unwrap();
     launcher.install_bundled("system");
     let after = launcher.snapshot().status_events;

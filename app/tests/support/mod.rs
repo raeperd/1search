@@ -88,7 +88,7 @@ impl Launcher {
     ) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let home = std::env::temp_dir().join(format!(
-            "1search-e2e-{}-{}",
+            "luacast-e2e-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));
@@ -127,7 +127,7 @@ impl Launcher {
             std::fs::write(home.join("config.json"), config).unwrap();
         }
 
-        let mut command = Command::new(env!("CARGO_BIN_EXE_1search"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_luacast"));
         command
             .env("LUACAST_LAUNCH_AGENTS_DIR", home.join("LaunchAgents"))
             .env("LUACAST_CONTROL", "1")

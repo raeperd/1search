@@ -1,4 +1,4 @@
-// The bundled `app` extension: 1search's own commands. Run with scripts/test-e2e.sh app.
+// The bundled `app` extension: luacast's own commands. Run with scripts/test-e2e.sh app.
 // Check for Updates does not run here: it asks GitHub.
 
 mod support;
@@ -15,7 +15,7 @@ fn config_lists_open_config_file() {
     launcher.type_text("config");
     let rows = launcher.results("config").rows;
     let row = rows.iter().find(|row| row.title == "Open Config File").expect("the command is listed");
-    assert_eq!(row.subtitle, "1search");
+    assert_eq!(row.subtitle, "luacast");
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn the_folder_commands_and_about_open_their_targets() {
     for (title, target) in [
         ("Open Data Folder", home.clone()),
         ("Open Extensions Folder", format!("{home}/extensions")),
-        ("About 1search", "https://github.com/raeperd/1search".to_string()),
+        ("About luacast", "https://github.com/raeperd/1search".to_string()),
     ] {
         launcher.type_text(title);
         launcher.listed(title);
@@ -104,9 +104,9 @@ fn import_backup_restores_only_when_confirmed() {
 fn settings_opens_the_config_file_in_the_editor() {
     let (mut launcher, _) = start("yes");
     launcher.type_text("settings");
-    assert_eq!(launcher.results("settings").titles(), ["1search Settings"]);
-    launcher.type_text("1search settings");
-    assert_eq!(launcher.results("1search settings").titles(), ["1search Settings"]);
+    assert_eq!(launcher.results("settings").titles(), ["luacast Settings"]);
+    launcher.type_text("luacast settings");
+    assert_eq!(launcher.results("luacast settings").titles(), ["luacast Settings"]);
     launcher.send("enter");
     assert_eq!(launcher.opened(), ["-t", launcher.home.join("config.json").to_str().unwrap()]);
 }
@@ -124,20 +124,20 @@ fn a_setting_lists_a_row_for_each_value_with_the_current_one_marked() {
     // Without a config file the default is the current one.
     assert_eq!(
         listed(&mut launcher, "theme"),
-        [row("Theme: Dark", "1search, current"), row("Theme: Light", "1search"), row("Theme: System", "1search")]
+        [row("Theme: Dark", "luacast, current"), row("Theme: Light", "luacast"), row("Theme: System", "luacast")]
     );
     assert_eq!(
         listed(&mut launcher, "drag"),
-        [row("Drag to Move: Off", "1search, current"), row("Drag to Move: On", "1search")]
+        [row("Drag to Move: Off", "luacast, current"), row("Drag to Move: On", "luacast")]
     );
     launcher.write_config(r#"{ "theme": "system", "drag_to_move": true }"#);
     assert_eq!(
         listed(&mut launcher, "theme"),
-        [row("Theme: Dark", "1search"), row("Theme: Light", "1search"), row("Theme: System", "1search, current")]
+        [row("Theme: Dark", "luacast"), row("Theme: Light", "luacast"), row("Theme: System", "luacast, current")]
     );
     assert_eq!(
         listed(&mut launcher, "drag"),
-        [row("Drag to Move: Off", "1search"), row("Drag to Move: On", "1search, current")]
+        [row("Drag to Move: Off", "luacast"), row("Drag to Move: On", "luacast, current")]
     );
 }
 
@@ -174,12 +174,12 @@ fn a_setting_row_saves_its_value_and_applies_it_at_once() {
 }
 
 #[test]
-fn quit_1search_quits_the_app() {
+fn quit_luacast_quits_the_app() {
     let mut launcher = Launcher::start();
     launcher.install_bundled("app");
     launcher.send("toggle");
-    launcher.type_text("quit 1search");
-    launcher.listed("Quit 1search");
+    launcher.type_text("quit luacast");
+    launcher.listed("Quit luacast");
     launcher.send("enter");
     launcher.wait_for_exit();
 }
@@ -199,7 +199,7 @@ fn export(launcher: &mut Launcher, backups: &Path) -> PathBuf {
     run(launcher, "Export Backup");
     let zip = std::fs::read_dir(backups).unwrap().next().expect("a backup was written").unwrap().path();
     let name = zip.file_name().unwrap().to_str().unwrap().to_string();
-    assert!(name.starts_with("1search-backup-") && name.ends_with(".zip"), "{name}");
+    assert!(name.starts_with("luacast-backup-") && name.ends_with(".zip"), "{name}");
     zip
 }
 

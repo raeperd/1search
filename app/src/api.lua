@@ -242,20 +242,20 @@ api.url = {
 
 function api.confirm(message)
   -- Tests answer through the environment instead of a dialog.
-  if os.getenv("NATIVECAST_CONTROL") then
-    return os.getenv("NATIVECAST_CONFIRM") == "yes"
+  if os.getenv("LUACAST_CONTROL") then
+    return os.getenv("LUACAST_CONFIRM") == "yes"
   end
   local script = { "-e", "on run argv", "-e", "display dialog (item 1 of argv)", "-e", "end run", message }
   return select(2, api.exec("/usr/bin/osascript", script)) == 0
 end
 
 -- Opens a path or a URL as a double click in Finder would. A test names another program in
--- NATIVECAST_OPEN, which runs in place of `open` and writes its arguments down.
+-- LUACAST_OPEN, which runs in place of `open` and writes its arguments down.
 function api.open(target)
   if target:find("^onesearch://") then
     return native.link(target)
   end
-  if select(2, api.exec(os.getenv("NATIVECAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then
+  if select(2, api.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then
     error("could not open " .. target, 0)
   end
 end

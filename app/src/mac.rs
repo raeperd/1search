@@ -121,7 +121,7 @@ fn read_pasteboard(pb: &NSPasteboard) -> Option<Value> {
 }
 
 pub fn launch_at_login(on: bool) {
-    let dir = std::env::var_os("NATIVECAST_LAUNCH_AGENTS_DIR")
+    let dir = std::env::var_os("LUACAST_LAUNCH_AGENTS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join("Library/LaunchAgents"));
     let file = dir.join("dev.1search.app.plist");

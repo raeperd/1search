@@ -56,7 +56,7 @@ fn show_screen_saver_opens_the_screen_saver_app() {
 #[test]
 fn declining_empty_trash_leaves_the_trash_alone() {
     let mut launcher = Launcher::start_with(&[], |command| {
-        command.env("NATIVECAST_CONFIRM", "no");
+        command.env("LUACAST_CONFIRM", "no");
     });
     // Prove the harness declines before running a real confirmed action.
     let declined = launcher.home.join("declined");

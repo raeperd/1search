@@ -46,7 +46,7 @@ end
 -- The config's `app_dirs` are added to these; `~/` is the home folder.
 local function scopes()
   local found = {}
-  local named = os.getenv("NATIVECAST_APP_DIRS")
+  local named = os.getenv("LUACAST_APP_DIRS")
   if named then
     for scope in named:gmatch("[^:]+") do
       found[#found + 1] = scope
@@ -245,8 +245,8 @@ end
 local function actions(app, pid)
   local list = {
     { title = "Show in Finder", run = function()
-      -- -R selects the app in a Finder window. A test names another program in NATIVECAST_OPEN.
-      onesearch.exec(os.getenv("NATIVECAST_OPEN") or "/usr/bin/open", { "-R", app.path })
+      -- -R selects the app in a Finder window. A test names another program in LUACAST_OPEN.
+      onesearch.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { "-R", app.path })
     end },
     { title = "Copy Path", copy = app.path },
   }

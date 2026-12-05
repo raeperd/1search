@@ -73,8 +73,8 @@ fn main() {
         let app = App::new(spec).windowless();
         let (me, from_engine) = (app.handle(), app.handle());
         _ = SEND.set(Box::new(move |ev| from_engine.update(move |l, tx| l.on_event(ev, tx))));
-        let controlled = std::env::var_os("NATIVECAST_CONTROL").is_some();
-        let first_run = (!controlled || std::env::var_os("NATIVECAST_FIRST_RUN").is_some()) && config::create();
+        let controlled = std::env::var_os("LUACAST_CONTROL").is_some();
+        let first_run = (!controlled || std::env::var_os("LUACAST_FIRST_RUN").is_some()) && config::create();
         let engine = Engine::start();
         mac::watch_clipboard(engine.clone());
         let s = Snapshot { status: "Loading extensions…".into(), expanded: true, scale: 1., ..Snapshot::default() };

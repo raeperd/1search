@@ -304,7 +304,7 @@ fn launch_at_login_writes_and_removes_the_launch_agent() {
 
 #[test]
 fn the_first_run_writes_the_defaults_and_shows_the_launcher_once() {
-    let mut launcher = Launcher::start_with(&[], |app| _ = app.env("NATIVECAST_FIRST_RUN", "1"));
+    let mut launcher = Launcher::start_with(&[], |app| _ = app.env("LUACAST_FIRST_RUN", "1"));
     launcher.wait_for("the welcome", |s| s.visible && s.welcome);
     let config: serde_json::Value =
         serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();

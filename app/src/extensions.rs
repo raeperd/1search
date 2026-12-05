@@ -108,7 +108,7 @@ impl Engine {
     pub fn start() -> Arc<Self> {
         let dir = config::data_dir().join("extensions");
         _ = std::fs::create_dir_all(&dir);
-        let bundled = std::env::var_os("NATIVECAST_BUILTIN_DIR")
+        let bundled = std::env::var_os("LUACAST_BUILTIN_DIR")
             .map(PathBuf::from)
             .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("../Resources/extensions")));
         let engine = Arc::new(Self {

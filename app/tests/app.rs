@@ -96,7 +96,7 @@ fn import_backup_restores_only_when_confirmed() {
         export(&mut launcher, &backups);
         std::fs::remove_file(&notes).unwrap();
         run(&mut launcher, "Import Backup");
-        assert_eq!(notes.exists(), restored, "NATIVECAST_CONFIRM={answer}");
+        assert_eq!(notes.exists(), restored, "LUACAST_CONFIRM={answer}");
     }
 }
 
@@ -186,7 +186,7 @@ fn quit_1search_quits_the_app() {
 
 /// A launcher whose confirm dialogs answer `answer`, with backups going to a fresh folder.
 fn start(answer: &str) -> (Launcher, PathBuf) {
-    let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", answer));
+    let mut launcher = Launcher::start_with(&[], |command| _ = command.env("LUACAST_CONFIRM", answer));
     launcher.install_bundled("app");
     let backups = launcher.home.with_extension("backups");
     _ = std::fs::remove_dir_all(&backups);

@@ -139,6 +139,82 @@ fn json_encodes_tables_with_sorted_keys() {
 }
 
 #[test]
+fn json_enforces_rfc8259_edge_cases_and_limits() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "json_edges.lua",
+        r#"return { search = function(q)
+            local j = luacast.json
+            assert(j.decode([["\uD83D\uDE00"]]) == "😀")
+            assert(j.decode([["\u0000\/"]]) == "\0/")
+            assert(j.encode("\0\1\31") == [["\u0000\u0001\u001f"]])
+            assert(j.decode("null") == j.null)
+            assert(not pcall(function() j.null.x = 1 end))
+            assert(j.encode(j.decode([[{"a":{}}]])) == "{\n  \"a\": {}\n}")
+            assert(j.encode(j.object()) == "{}")
+            local precise = 1.00000000000001
+            assert(j.decode(j.encode(precise)) == precise)
+            local bad_json = {
+                "", "   ", "01", "1.", "+1", "-", "1e", "1e999", "-1e999",
+                "\"\\uD800\"", "\"\\uD800\\u0041\"", "\"\\uDC00\"",
+                "\"\\u  41\"", "\"\\u+041\"", "\"\\u-001\"",
+                "\"a\nb\"", "\"a\0b\"", "\"\255\"", "[1,]", "{\"a\":1,}",
+                string.rep("[", 200) .. string.rep("]", 200),
+            }
+            for _, sample in ipairs(bad_json) do
+                assert(not pcall(j.decode, sample), "should reject: " .. string.format("%q", sample))
+            end
+            local cyc = {}
+            cyc.self = cyc
+            assert(not pcall(j.encode, cyc))
+            assert(not pcall(j.encode, 0 / 0))
+            assert(not pcall(j.encode, math.huge))
+            local deep = {}
+            local cur = deep
+            for _ = 1, 200 do cur[1] = {}; cur = cur[1] end
+            assert(not pcall(j.encode, deep))
+            return { { title = "ok " .. q } }
+        end }"#,
+    );
+    launcher.type_text("edge");
+    launcher.listed("ok edge");
+}
+
+#[test]
+fn json_worker_survives_invalid_utf8_and_unencodable_rows_and_clears_object_config() {
+    let mut launcher = Launcher::start_with_config(r#"{ "aliases": { "Safari": "sf" } }"#);
+    launcher.install(
+        "resilient.lua",
+        r#"return { search = function(q)
+            if q == "clear" then
+                luacast.config.aliases = {}
+                return { { title = "cleared" } }
+            elseif q == "utf8" then
+                return { { title = "bad:" .. ("한글"):sub(1, 2) } }
+            elseif q == "nan" then
+                return { { title = "bad", score = 0 / 0 } }
+            end
+            return { { title = "alive " .. q } }
+        end }"#,
+    );
+    launcher.type_text("clear");
+    launcher.listed("cleared");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(launcher.home.join("config.json")).unwrap()).unwrap();
+    assert_eq!(saved["aliases"], serde_json::json!({}));
+
+    launcher.type_text("utf8");
+    let row = launcher.results("utf8").rows.swap_remove(0);
+    assert!(row.title.starts_with("bad:\u{FFFD}"), "unexpected title: {}", row.title);
+
+    launcher.type_text("nan");
+    launcher.wait_for("non-finite JSON error status", |s| s.status.contains("non-finite"));
+
+    launcher.type_text("after");
+    launcher.listed("alive after");
+}
+
+#[test]
 fn store_keeps_values_in_the_extension_json_file() {
     let mut launcher = Launcher::start();
     launcher.install(

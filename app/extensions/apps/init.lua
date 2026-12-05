@@ -19,7 +19,7 @@ for _, name in ipairs({ "usage", "picks" }) do
   if file then
     file:close()
   end
-  learned[name] = ok and type(saved) == "table" and saved or {}
+  learned[name] = ok and type(saved) == "table" and saved ~= luacast.json.null and saved or {}
 end
 
 local function save(name)

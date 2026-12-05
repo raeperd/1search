@@ -402,79 +402,6 @@ local function json_decode(s, keep_null)
   return value
 end
 
-local XML_ENT = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'" }
-local function xml_unescape(s)
-  return (s:gsub("&([^;]+);", function(e)
-    if XML_ENT[e] then return XML_ENT[e] end
-    if e:sub(1, 2) == "#x" then return utf8.char(tonumber(e:sub(3), 16)) end
-    if e:sub(1, 1) == "#" then return utf8.char(tonumber(e:sub(2))) end
-    return "&" .. e .. ";"
-  end))
-end
-
-local function plist_parse(xml)
-  local i = xml:find("<plist", 1, true)
-  if not i then return nil end
-  i = select(2, xml:find(">", i, true)) + 1
-  local function skip()
-    while true do
-      i = xml:match("^%s*()", i)
-      if xml:sub(i, i + 3) == "<!--" then
-        i = select(2, xml:find("-->", i + 4, true)) + 1
-      else
-        return
-      end
-    end
-  end
-  local function text_until(tag)
-    local a, b = xml:find("</" .. tag .. ">", i, true)
-    local text = xml_unescape(xml:sub(i, a - 1))
-    i = b + 1
-    return text
-  end
-  local parse
-  function parse()
-    skip()
-    local tag, self_close, after = xml:match("^<([%w]+)[^>/]*(/?)>()", i)
-    if not tag then return nil end
-    i = after
-    if tag == "true" then return true end
-    if tag == "false" then return false end
-    if self_close == "/" then
-      return (tag == "dict" or tag == "array") and {} or ""
-    end
-    if tag == "string" or tag == "date" or tag == "data" then
-      return text_until(tag)
-    elseif tag == "integer" or tag == "real" then
-      return tonumber(text_until(tag))
-    elseif tag == "dict" then
-      local obj = {}
-      while true do
-        skip()
-        if xml:sub(i, i + 6) == "</dict>" then
-          i = i + 7
-          return obj
-        end
-        local _, b = xml:find("^<key>", i)
-        i = b + 1
-        local k = text_until("key")
-        obj[k] = parse()
-      end
-    elseif tag == "array" then
-      local arr = {}
-      while true do
-        skip()
-        if xml:sub(i, i + 7) == "</array>" then
-          i = i + 8
-          return arr
-        end
-        arr[#arr + 1] = parse()
-      end
-    end
-  end
-  return parse()
-end
-
 local function send(msg)
   local ok, encoded = pcall(json_encode, msg, false)
   if not ok then
@@ -711,22 +638,7 @@ local api = {
   },
   plist = {
     read = function(path)
-      local full = expand(path)
-      local f = io.open(full, "rb")
-      if not f then
-        return nil
-      end
-      local data = f:read("a") or ""
-      f:close()
-      if data:sub(1, 6) == "bplist" then
-        local xml, status = exec("/usr/bin/plutil", { "-convert", "xml1", "-o", "-", full })
-        if status ~= 0 then
-          return nil
-        end
-        data = xml
-      end
-      local ok, parsed = pcall(plist_parse, data)
-      return ok and parsed or nil
+      return sys.plist_read(expand(path))
     end,
   },
   config = setmetatable({}, {

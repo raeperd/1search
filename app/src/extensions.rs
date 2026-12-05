@@ -3,9 +3,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -319,7 +317,7 @@ fn run_vm(
     queue: mpsc::Receiver<Job>,
 ) {
     let (lua, g) = (Lua::new(), Rc::new(Guard { current, call: Cell::new(None) }));
-    let (hook_g, hg, sg, eg, cg) = (g.clone(), g.clone(), g.clone(), g.clone(), g.clone());
+    let (hook_g, sg, cg) = (g.clone(), g.clone(), g.clone());
     lua.set_hook(HookTriggers::new().every_nth_instruction(1000), move |_, _| {
         hook_g.check().map(|()| VmState::Continue)
     })
@@ -332,22 +330,6 @@ fn run_vm(
             };
         }
         native.set("dir", config::data_dir().to_string_lossy())?;
-        bind!("http_get", move |_, url: String| {
-            let left = hg.call.get().map_or(TIMEOUT, |c| c.1.saturating_duration_since(Instant::now()));
-            let agent: ureq::Agent =
-                ureq::Agent::config_builder().timeout_global(Some(left)).http_status_as_error(false).build().into();
-            let res = agent.get(&url).call().map_err(mlua::Error::external)?;
-            let (status, body) =
-                (res.status().as_u16(), res.into_body().read_to_string().map_err(mlua::Error::external)?);
-            if hg.cancelled() { Err(err("cancelled")) } else { Ok((body, status)) }
-        });
-        bind!("json_decode", |lua, s: String| lua
-            .to_value(&serde_json::from_str::<serde_json::Value>(&s).map_err(mlua::Error::external)?));
-        bind!("json_encode", |lua, v: Value| {
-            let opts = mlua::serde::DeserializeOptions::new().sort_keys(true).encode_empty_tables_as_array(true);
-            let val: serde_json::Value = lua.from_value_with(v, opts)?;
-            serde_json::to_string_pretty(&val).map_err(mlua::Error::external)
-        });
         bind!("sleep", move |_, ms: u64| {
             let until = Instant::now() + Duration::from_millis(ms);
             while Instant::now() < until {
@@ -359,28 +341,8 @@ fn run_vm(
             }
             Ok(true)
         });
-        bind!("exec", move |_, (prog, args): (String, Option<Vec<String>>)| {
-            let mut cmd = Command::new(prog);
-            cmd.args(args.unwrap_or_default()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-            let mut child = cmd.spawn().map_err(mlua::Error::external)?;
-            let (out, err_out) = (drain(child.stdout.take().unwrap()), drain(child.stderr.take().unwrap()));
-            let status = loop {
-                if let Some(s) = child.try_wait().map_err(mlua::Error::external)? {
-                    break s;
-                }
-                if let Some(e) = eg.timed_out() {
-                    _ = child.kill();
-                    _ = child.wait();
-                    return Err(e);
-                }
-                thread::sleep(Duration::from_millis(5));
-            };
-            Ok((out.join().unwrap_or_default(), status.code(), err_out.join().unwrap_or_default()))
-        });
         bind!("fs_list", |_, dir: PathBuf| Ok(list_dir(&dir)));
         bind!("fs_stat", |_, path: PathBuf| Ok(crate::mac::stat(&path)));
-        bind!("plist_read", |lua, path: PathBuf| plist::Value::from_file(path)
-            .map_or(Ok(Value::Nil), |v| lua.to_value(&v)));
         bind!("config_get", |lua, key: String| config::raw().get(&key).map_or(Ok(Value::Nil), |v| lua.to_value(v)));
         bind!("config_set", |lua, (key, value): (String, Value)| {
             let opts = mlua::serde::DeserializeOptions::new().encode_empty_tables_as_array(true);
@@ -423,14 +385,6 @@ fn run_vm(
 fn list_dir(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).into_iter().flatten();
     entries.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect()
-}
-
-fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> {
-    thread::spawn(move || {
-        let mut b = Vec::new();
-        _ = pipe.read_to_end(&mut b);
-        String::from_utf8_lossy(&b).into_owned()
-    })
 }
 
 fn err(msg: impl Into<String>) -> mlua::Error {

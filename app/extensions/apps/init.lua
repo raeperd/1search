@@ -63,7 +63,7 @@ local function scopes()
     }
   end
   for _, dir in ipairs(luacast.config.app_dirs or {}) do
-    found[#found + 1] = dir:sub(1, 2) == "~/" and home .. dir:sub(2) or dir
+    found[#found + 1] = luacast.fs.expand(dir)
   end
   return found
 end
@@ -242,10 +242,7 @@ end
 -- then the favorite actions, Hide from Search, and Reset Ranking once something was learned.
 local function actions(app, pid)
   local list = {
-    { title = "Show in Finder", run = function()
-      -- -R selects the app in a Finder window. A test names another program in LUACAST_OPEN.
-      luacast.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { "-R", app.path })
-    end },
+    { title = "Show in Finder", run = function() luacast.open(app.path, "reveal") end },
     { title = "Copy Path", copy = app.path },
   }
   local function add(title, run)

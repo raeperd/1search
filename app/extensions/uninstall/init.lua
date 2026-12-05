@@ -21,17 +21,13 @@ for _, name in ipairs({
 end
 local TEAM = "^" .. string.rep("[%u%d]", 10) .. "%."
 
-local function expand(path)
-  return (path:gsub("^~/", home .. "/"))
-end
-
 -- Bundle identifiers by app path, read once: every search needs them for every installed app.
 local ids = {}
 
 local function installed()
   local dirs = { "/Applications", home .. "/Applications" }
   for _, dir in ipairs(luacast.config.app_dirs or {}) do
-    dirs[#dirs + 1] = expand(dir)
+    dirs[#dirs + 1] = luacast.fs.expand(dir)
   end
   local apps = {}
   for _, dir in ipairs(dirs) do
@@ -40,9 +36,8 @@ local function installed()
       if name then
         local path = dir .. "/" .. entry
         if ids[path] == nil then
-          local plist = path .. "/Contents/Info.plist"
-          local out, status = luacast.exec("/usr/bin/plutil", { "-extract", "CFBundleIdentifier", "raw", "-o", "-", plist })
-          ids[path] = status == 0 and out:gsub("%s+$", "") or false
+          local id = (luacast.plist.read(path .. "/Contents/Info.plist") or {}).CFBundleIdentifier
+          ids[path] = type(id) == "string" and id or false
         end
         if ids[path] then
           apps[#apps + 1] = { name = name, path = path, id = ids[path] }
@@ -142,7 +137,7 @@ return {
       return {}
     end
     local library = luacast.config.library_dir
-    library = library and expand(library) or home .. "/Library"
+    library = library and luacast.fs.expand(library) or home .. "/Library"
     local apps = installed()
     local found = {}
     for _, app in ipairs(apps) do
@@ -157,7 +152,7 @@ return {
         break
       end
       -- Apps that live under /System, such as Safari through its link in /Applications, are never listed.
-      if not luacast.exec("/bin/realpath", { match.app.path }):find("^/System/") then
+      if not luacast.fs.stat(match.app.path).real:find("^/System/") then
         rows[#rows + 1] = row(match.app, apps, library)
         rows[#rows].score = match.score
       end

@@ -603,6 +603,7 @@ local api = {
     effects[#effects + 1] = { kind = "clipboard", text = t, media = k, paste = true }
   end,
   fs = {
+    expand = expand,
     stat = function(path)
       local real, modified, added = fs_stat_raw(expand(path))
       if real then
@@ -819,14 +820,19 @@ function api.confirm(message)
   return select(2, api.exec("/usr/bin/osascript", script)) == 0
 end
 
--- Opens a path or a URL as a double click in Finder would. A test names another program in
--- LUACAST_OPEN, which runs in place of `open` and writes its arguments down.
-function api.open(target)
+-- Opens a path or a URL as a double click in Finder would. `how` opens a path another way:
+-- "reveal" selects it in a Finder window and "edit" opens it in the default text editor. A test
+-- names another program in LUACAST_OPEN, which runs in place of `open` and writes its arguments down.
+function api.open(target, how)
   if target:find("^luacast://") then
     effects[#effects + 1] = { kind = "link", url = target }
     return
   end
-  if select(2, api.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then
+  local flag = ({ reveal = "-R", edit = "-t" })[how]
+  if how and not flag then
+    error("open cannot " .. string.format("%q", how), 0)
+  end
+  if select(2, api.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", flag and { flag, target } or { target })) ~= 0 then
     error("could not open " .. target, 0)
   end
 end
@@ -883,12 +889,7 @@ end
 -- The rows the extension lists for `query`, as the launcher takes them: a row that names no
 -- score gets 50. `keyword` says the extension's keyword was typed, so `query` is the text after it.
 local function search(query, keyword)
-  local found = module.search(query, {
-    keyword = keyword,
-    cancelled = function()
-      return false
-    end,
-  })
+  local found = module.search(query, { keyword = keyword })
   local bucket, rows = {}, {}
   for at, item in ipairs(type(found) == "table" and found or {}) do
     local title, actions, fns = item.title .. "", {}, {}

@@ -1,0 +1,173 @@
+---
+// The extensions section: an editor window with one tab per example extension. Each tab pairs the
+// Lua file with the launcher search and the rows it returns, drawn as Launcher.astro draws them.
+// Radio inputs switch the tabs, so the section needs no script.
+import { Code } from "astro:components";
+import Crescent from "./Crescent.astro";
+
+const examples = [
+  {
+    file: "say.lua",
+    code: `-- ~/.luacast/extensions/say.lua
+return {
+  keyword = "say",  -- optional: \`say hello\` runs only this extension
+  search = function(q)
+    return {
+      {
+        title = "Say " .. q,
+        run = function() luacast.exec("/usr/bin/say", { q }) end,
+      },
+    }
+  end,
+}`,
+    search: "say hello",
+    rows: [["Say hello", ""]],
+    enter: "runs /usr/bin/say, and your Mac says hello.",
+  },
+  {
+    file: "wiki.lua",
+    code: `-- ~/.luacast/extensions/wiki.lua
+local api = "https://en.wikipedia.org/w/rest.php/v1/search/title?q="
+return {
+  keyword = "wiki",
+  search = function(q, ctx)
+    if not ctx.keyword or q == "" then return {} end
+    local body = luacast.http.get(api .. luacast.url.encode(q))
+    local rows = {}
+    for i, page in ipairs(luacast.json.decode(body).pages) do
+      rows[i] = {
+        title = page.title,
+        subtitle = page.description,
+        url = "https://en.wikipedia.org/wiki/" .. page.key,
+      }
+    end
+    return rows
+  end,
+}`,
+    search: "wiki lua",
+    rows: [
+      ["Lua", "Lightweight programming language"],
+      ["Luanda", "Capital and largest city of Angola"],
+      ["Luas", "Tram system in Dublin, Ireland"],
+    ],
+    enter: "opens the article in your default browser.",
+  },
+  {
+    file: "count.lua",
+    code: `-- ~/.luacast/extensions/count.lua
+return {
+  keyword = "count",
+  search = function(q, ctx)
+    if not ctx.keyword or q == "" then return {} end
+    local n = luacast.store.get(q) or 0
+    return {
+      {
+        title = q .. ": " .. n,
+        subtitle = "Enter adds one",
+        run = function() luacast.store.set(q, n + 1) end,
+      },
+    }
+  end,
+}`,
+    search: "count coffee",
+    rows: [["coffee: 2", "Enter adds one"]],
+    enter: "adds one and saves it in ~/.luacast/data/count.json.",
+  },
+];
+const gets = [
+  ["rows", "A title, and optionally a subtitle, an icon, a score, an action and more actions for the ⌘K menu."],
+  ["luacast", "HTTP, JSON, exec, files, a per-extension store and the clipboard."],
+  ["its own process", "Each extension runs in a Lua process of its own. A slow or broken one leaves the others alone."],
+];
+const bar = "border-b border-rule bg-page";
+const numbered =
+  "[counter-reset:line] [&_.line]:before:mr-4 [&_.line]:before:inline-block [&_.line]:before:w-4 [&_.line]:before:text-right [&_.line]:before:text-soft/60 [&_.line]:before:content-[counter(line)] [&_.line]:before:[counter-increment:line]";
+---
+
+<section id="extensions" class="border-t border-rule">
+  <div class="mx-auto flex max-w-6xl flex-col gap-10 px-5 py-16 lg:py-24">
+    <div class="grid gap-x-12 gap-y-4 lg:grid-cols-[5fr_7fr]">
+      <h2 class="font-display text-3xl/tight font-semibold tracking-tight text-balance sm:text-4xl/tight">
+        A feature is one Lua file.
+      </h2>
+      <div class="flex max-w-[46ch] flex-col gap-4 text-soft">
+        <p>Save it in ~/.luacast/extensions/ and it loads at once. Ask a coding agent for the feature you miss, then type its keyword.</p>
+        <p>Most of the features above are bundled extensions written the same way. Yours replaces a bundled one of the same name.</p>
+      </div>
+    </div>
+
+    <div class="rounded-3xl bg-rule/50 bg-[radial-gradient(var(--color-rule)_1px,transparent_1px)] bg-size-[1rem_1rem] p-2 sm:p-8 lg:p-12">
+      <fieldset class="grid min-w-0 grid-cols-[repeat(4,auto)_minmax(0,1fr)] overflow-hidden rounded-xl border border-rule bg-ground shadow-2xl shadow-black/15">
+        <legend class="sr-only">Example extensions</legend>
+        <span class:list={[bar, "flex items-center gap-1.5 px-3 sm:px-4"]}>
+          {[0, 1, 2].map(() => <span class="size-2.5 rounded-full bg-soft/40" />)}
+        </span>
+        {
+          examples.map(({ file, code, search, rows, enter }, index) => (
+            <>
+              <input
+                type="radio"
+                name="extension"
+                id={`extension-${index}`}
+                checked={index === 0}
+                class="sr-only [&:checked+label]:bg-ground [&:checked+label]:text-ink [&:checked+label]:shadow-[inset_0_-2px_var(--color-ink)] [&:checked+label+div]:visible [&:focus-visible+label]:outline-2"
+              />
+              <label
+                for={`extension-${index}`}
+                class:list={[bar, "cursor-pointer px-3 py-2.5 font-mono text-xs text-soft -outline-offset-2 outline-ink hover:text-ink sm:px-4"]}
+              >
+                {file}
+              </label>
+              <div class="invisible col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-1">
+                <Code
+                  code={code}
+                  lang="lua"
+                  themes={{ light: "github-light", dark: "github-dark" }}
+                  defaultColor="light-dark()"
+                  class:list={[numbered, "min-w-0 !bg-transparent p-4 text-[0.8125rem]/6"]}
+                />
+                <div class="flex flex-col justify-center gap-3 border-t border-rule bg-page/60 p-4 sm:p-6 lg:border-t-0 lg:border-l">
+                  <div class="overflow-hidden rounded-xl border border-rule bg-linear-to-b from-ground to-page font-system shadow-lg shadow-black/10">
+                    <p class="mx-2 mt-1.5 flex h-10 items-center gap-3 rounded-full bg-bar px-3 text-xl/7 text-on-bar">
+                      <Crescent class="mx-1 size-5 shrink-0" />
+                      {search}
+                      <span class="-ml-2.5 h-6 w-0.5 bg-on-bar motion-safe:animate-caret" />
+                    </p>
+                    <ul class="mt-1.5 flex h-37 flex-col p-2">
+                      {rows.map(([title, subtitle], selected) => (
+                        <li class:list={["flex h-11 items-center gap-3 rounded-full pr-3 pl-13", selected === 0 && "bg-rule"]}>
+                          <span class="min-w-0 grow self-start pt-1">
+                            <span class="block truncate text-sm/5">{title}</span>
+                            <span class="block truncate text-xs/4 text-soft">{subtitle}</span>
+                          </span>
+                          <span class="text-xs text-soft">{file}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p class="border-t border-rule px-4 py-1.5 text-xs text-soft">Ready</p>
+                  </div>
+                  <p class="text-sm text-soft"><kbd class="mr-1.5 rounded-sm border border-rule bg-ground px-1.5 py-0.5 font-system text-xs text-ink">↵</kbd>{enter}</p>
+                </div>
+              </div>
+            </>
+          ))
+        }
+        <span class={bar} />
+      </fieldset>
+    </div>
+
+    <div>
+      <h3 class="font-mono text-xs tracking-widest text-soft uppercase">What an extension gets</h3>
+      <dl class="mt-4 grid gap-x-12 gap-y-6 sm:grid-cols-3">
+        {
+          gets.map(([term, meaning]) => (
+            <div class="border-t border-rule pt-3">
+              <dt class="font-mono text-sm/6">{term}</dt>
+              <dd class="mt-1 text-soft">{meaning}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </div>
+</section>

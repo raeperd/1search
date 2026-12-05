@@ -927,6 +927,7 @@ local declared = {
   query = module.query ~= nil,
   empty = module.empty == true,
   copied = module.copied ~= nil,
+  settings = module.settings ~= nil,
 }
 send({ ok = true, value = declared, effects = effects })
 
@@ -943,6 +944,8 @@ for line in proto_in:lines() do
       return run(req.id, req.extra)
     elseif req.op == "copied" then
       return module.copied and module.copied(req.copy) or nil
+    elseif req.op == "settings" then
+      return module.settings and module.settings() or nil
     end
   end)
   if ok then

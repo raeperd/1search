@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import icon from "../assets/icon.svg?url";
 import Crescent from "../components/Crescent.astro";
+import Extensions from "../components/Extensions.astro";
 import Launcher from "../components/Launcher.astro";
 import Pairs from "../components/Pairs.astro";
 import Section from "../components/Section.astro";
@@ -10,18 +11,6 @@ import "../styles/global.css";
 const repo = "https://github.com/raeperd/luacast";
 const description =
   "A minimal launcher for macOS. A Rust core of about 1,350 lines, and most features are Lua files you can read and change.";
-const extension = `-- ~/.luacast/extensions/say.lua
-return {
-  keyword = "say",  -- optional: \`say hello\` runs only this extension
-  search = function(q)
-    return {
-      {
-        title = "Say " .. q,
-        run = function() luacast.exec("/usr/bin/say", { q }) end,
-      },
-    }
-  end,
-}`;
 const build = `git clone ${repo}
 cd luacast
 scripts/package.sh       # builds dist/luacast.app and dist/luacast.dmg
@@ -106,21 +95,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
         />
       </Section>
 
-      <Section id="extensions" title="A feature is one Lua file.">
-        <Fragment slot="lead">
-          <p>Save it in ~/.luacast/extensions/ and it loads at once. Ask a coding agent for the feature you miss, then type its keyword.</p>
-          <p>Most of the features above are bundled extensions written the same way. Yours replaces a bundled one of the same name.</p>
-        </Fragment>
-        <Code code={extension} lang="lua" themes={themes} defaultColor="light-dark()" class={code} />
-        <Pairs
-          title="What an extension gets"
-          pairs={[
-            ["rows", "A title, and optionally a subtitle, an icon, a score, an action and more actions for the ⌘K menu."],
-            ["luacast", "HTTP, JSON, exec, files, a per-extension store and the clipboard."],
-            ["its own thread", "A slow or broken extension leaves the others alone."],
-          ]}
-        />
-      </Section>
+      <Extensions />
 
       <Section id="left-out" title="What we left out.">
         <Fragment slot="lead">

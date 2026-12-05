@@ -1,9 +1,11 @@
 name: Release
 
 # Pushing a tag such as v0.2.0 publishes dist/luacast.dmg as that GitHub release.
+# Running it by hand builds, signs and notarizes without publishing, to check the signing secrets.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
   release:
@@ -22,6 +24,7 @@ jobs:
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
           echo "CARGO_TARGET_DIR=$RUNNER_WORKSPACE/target" >> "$GITHUB_ENV"
       - name: Check the tag matches app/Cargo.toml
+        if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"$/\1/p' app/Cargo.toml | head -n 1)"
       # A keychain of its own, so the runner Mac's login keychain is left alone.
       - name: Import the Developer ID certificate
@@ -32,6 +35,8 @@ jobs:
           keychain="$RUNNER_TEMP/signing.keychain-db"
           security create-keychain -p "" "$keychain"
           security unlock-keychain -p "" "$keychain"
+          # A new keychain locks after 300 seconds, which a cold release build outlasts.
+          security set-keychain-settings "$keychain"
           echo "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
           security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "" "$keychain" >/dev/null
@@ -49,7 +54,9 @@ jobs:
           echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
           xcrun notarytool submit dist/luacast.dmg --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
           xcrun stapler staple dist/luacast.dmg
-      - run: gh release create "$GITHUB_REF_NAME" dist/luacast.dmg --generate-notes
+          spctl --assess --type open --context context:primary-signature --verbose dist/luacast.dmg
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" dist/luacast.dmg --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Delete the signing keychain

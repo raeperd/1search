@@ -20,6 +20,7 @@ A minimal launcher for macOS. Bring your own features.
 - Needs macOS on Apple silicon, Rust and the Xcode command line tools
 - Release: bump `version` in `app/Cargo.toml` and push the tag `v<version>`
 - The [Release workflow](.github/workflows/release.yml) signs with Developer ID when its secrets are set, and ad hoc otherwise
+- Run the Release workflow by hand to sign and notarize the DMG without publishing it
 
 ```sh
 scripts/package.sh              # builds dist/luacast.app and dist/luacast.dmg

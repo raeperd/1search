@@ -1,8 +1,15 @@
--- The `luacast` API and extension loader, built over the minimal native primitives extensions.rs
--- provides. Runs once in each extension's Lua state.
-local name, entry, native = ...
-local home = os.getenv("HOME")
-local errfile = os.tmpname()
+-- The `luacast` API and one-way JSON-lines worker runtime. Runs inside a standalone Lua 5.4
+-- process spawned by extensions.rs: Rust sends requests on stdin; Lua replies with JSON + effects.
+
+local proto_out = io.output()
+io.output(io.stderr)
+function print(...)
+  local parts = {}
+  for i = 1, select("#", ...) do
+    parts[i] = tostring(select(i, ...))
+  end
+  io.stderr:write(table.concat(parts, "\t"), "\n")
+end
 
 local JSON_NULL = {}
 local ESC = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
@@ -281,6 +288,17 @@ local function plist_parse(xml)
   return parse()
 end
 
+local function send(msg)
+  proto_out:write(json_encode(msg, false), "\n")
+  proto_out:flush()
+end
+
+local init = json_decode(assert(io.read("l")), false)
+local name, entry = init.name, init.entry
+local current_config, effects, call_timeout = init.config or {}, {}, 5
+local errfile = os.tmpname()
+local home = os.getenv("HOME")
+
 local function sh_quote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
@@ -325,14 +343,92 @@ local function nfc(text)
   return utf8.char(table.unpack(out))
 end
 
+local function is_str_array(v)
+  if type(v) ~= "table" then return false end
+  local n = 0
+  for k, val in pairs(v) do
+    if math.type(k) ~= "integer" or k < 1 or type(val) ~= "string" then return false end
+    n = n + 1
+  end
+  return n == #v
+end
+
+local function config_valid(field, v)
+  if field == "hotkey" then
+    return type(v) == "string"
+  elseif field == "theme" then
+    return v == "dark" or v == "light" or v == "system"
+  elseif field == "size" then
+    return v == "default" or v == "large" or v == "larger"
+  elseif field == "window_mode" then
+    return v == "expanded" or v == "compact"
+  elseif field == "keep_query_seconds" then
+    return math.type(v) == "integer" and v >= 0
+  elseif field == "launch_at_login" or field == "drag_to_move" then
+    return type(v) == "boolean"
+  elseif field == "app_dirs" or field == "hidden" or field == "favorites" or field == "disabled" then
+    return is_str_array(v)
+  elseif field == "aliases" then
+    if type(v) ~= "table" then return false end
+    for k, val in pairs(v) do
+      if type(k) ~= "string" or type(val) ~= "string" then return false end
+    end
+    return true
+  elseif field == "hotkeys" then
+    if type(v) ~= "table" then return false end
+    for k, val in pairs(v) do
+      if type(k) ~= "string" or not (type(val) == "string" or (type(val) == "table" and type(val.run) == "string")) then
+        return false
+      end
+    end
+    return true
+  end
+  return true
+end
+
+local function fs_list_raw(path)
+  if _sys then
+    return _sys.fs_list(path)
+  end
+  local out, status = exec("/bin/ls", { "-A1", "--", path })
+  local names = {}
+  if status == 0 then
+    for line in out:gmatch("[^\n]+") do
+      names[#names + 1] = line
+    end
+  end
+  return names
+end
+
+local function fs_stat_raw(path)
+  if _sys then
+    return _sys.fs_stat(path)
+  end
+  local real, rcode = exec("/bin/realpath", { path })
+  if rcode ~= 0 then return nil end
+  local out, scode = exec("/usr/bin/stat", { "-L", "-f", "%Fm %Fc", "--", path })
+  if scode ~= 0 then return nil end
+  local m, a = out:match("^(%S+)%s+(%S+)")
+  return real:gsub("\n$", ""), tonumber(m), tonumber(a)
+end
+
 local api = {
-  dir = native.dir,
-  sleep = native.sleep,
+  dir = init.dir,
   exec = exec,
+  sleep = function(ms)
+    if ms > 0 then
+      if _sys then
+        _sys.sleep(ms)
+      else
+        exec("/bin/sleep", { string.format("%.3f", ms / 1000) })
+      end
+    end
+    return true
+  end,
   http = {
     get = function(url)
       local out, status, err = exec("/usr/bin/curl", {
-        "-sS", "-L", "--max-time", "5", "-w", "\n%{http_code}", "--", url,
+        "-sS", "-L", "--max-time", tostring(call_timeout), "-w", "\n%{http_code}", "--", url,
       })
       if status ~= 0 then
         error(err ~= "" and err or ("curl exited with status " .. tostring(status)), 0)
@@ -354,15 +450,15 @@ local api = {
   },
   clipboard = {
     write = function(t, k)
-      native.clipboard(t, k, false)
+      effects[#effects + 1] = { kind = "clipboard", text = t, media = k, paste = false }
     end,
   },
   paste = function(t, k)
-    native.clipboard(t, k, true)
+    effects[#effects + 1] = { kind = "clipboard", text = t, media = k, paste = true }
   end,
   fs = {
     stat = function(path)
-      local real, modified, added = native.fs_stat(expand(path))
+      local real, modified, added = fs_stat_raw(expand(path))
       if real then
         return { real = real, modified = modified, added = added }
       end
@@ -373,7 +469,7 @@ local api = {
         error("fs.list cannot order by " .. string.format("%q", order), 0)
       end
       local path = expand(dir)
-      local names = native.fs_list(path)
+      local names = fs_list_raw(path)
       for at, file in ipairs(names) do
         names[at] = nfc(file)
       end
@@ -381,7 +477,7 @@ local api = {
       if order == "newest" then
         local times, at = {}, {}
         for i, file in ipairs(names) do
-          local real, modified = native.fs_stat(path .. "/" .. file)
+          local real, modified = fs_stat_raw(path .. "/" .. file)
           times[file], at[file] = real and modified or -math.huge, i
         end
         table.sort(names, function(a, b)
@@ -416,10 +512,13 @@ local api = {
   },
   config = setmetatable({}, {
     __index = function(_, key)
-      return native.config_get(key)
+      return current_config[key]
     end,
     __newindex = function(_, key, value)
-      native.config_set(key, value)
+      if config_valid(key, value) then
+        current_config[key] = value
+        effects[#effects + 1] = { kind = "config_set", key = key, value = value }
+      end
     end,
   }),
 }
@@ -585,7 +684,8 @@ end
 -- LUACAST_OPEN, which runs in place of `open` and writes its arguments down.
 function api.open(target)
   if target:find("^luacast://") then
-    return native.link(target)
+    effects[#effects + 1] = { kind = "link", url = target }
+    return
   end
   if select(2, api.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then
     error("could not open " .. target, 0)
@@ -615,9 +715,17 @@ end
 
 local dir = entry:match("^(.*)/")
 package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
-local module = dofile(entry)
-if type(module) ~= "table" or not (module.search or module.query) then
-  error("the returned table has neither `search` nor `query`", 0)
+local ok_load, module = pcall(function()
+  local m = dofile(entry)
+  if type(m) ~= "table" or not (m.search or m.query) then
+    error("the returned table has neither `search` nor `query`", 0)
+  end
+  return m
+end)
+if not ok_load then
+  send({ ok = false, error = tostring(module), effects = effects })
+  os.remove(errfile)
+  return
 end
 
 -- A folder extension's `icon.svg` is the icon of its rows that name none.
@@ -637,11 +745,11 @@ end
 
 -- The rows the extension lists for `query`, as the launcher takes them: a row that names no
 -- score gets 50. `keyword` says the extension's keyword was typed, so `query` is the text after it.
-local function search(seq, query, keyword)
+local function search(query, keyword)
   local found = module.search(query, {
     keyword = keyword,
     cancelled = function()
-      return native.current() ~= seq
+      return false
     end,
   })
   local bucket, rows = {}, {}
@@ -682,20 +790,33 @@ local function run(id, extra)
   return callback ~= nil and callback ~= false
 end
 
-local handlers = {
-  search = module.search and search or function() return {} end,
-  query = module.query,
-  run = run,
-  copied = module.copied,
-}
 local declared = {
   keyword = module.keyword,
   query = module.query ~= nil,
   empty = module.empty == true,
   copied = module.copied ~= nil,
 }
-return declared, function(kind, ...)
-  if handlers[kind] then
-    return handlers[kind](...)
+send({ ok = true, value = declared, effects = effects })
+
+for line in io.lines() do
+  local req = json_decode(line, false)
+  current_config, effects = req.config or {}, {}
+  call_timeout = req.op == "run" and 30 or 5
+  local ok, result = pcall(function()
+    if req.op == "search" then
+      return module.search and search(req.query, req.keyword) or {}
+    elseif req.op == "query" then
+      return module.query and module.query(req.query) or nil
+    elseif req.op == "run" then
+      return run(req.id, req.extra)
+    elseif req.op == "copied" then
+      return module.copied and module.copied(req.copy) or nil
+    end
+  end)
+  if ok then
+    send({ ok = true, value = result, effects = effects })
+  else
+    send({ ok = false, error = tostring(result), effects = effects })
   end
 end
+os.remove(errfile)

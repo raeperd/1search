@@ -1,0 +1,80 @@
+---
+// A comparison table as a page section: features down the left, one column per place a feature
+// can live, and the section's heading and lead in the top-left cell. A cell is true for a tick,
+// false for a cross, or a short phrase where the answer is a degree. On a phone the columns
+// narrow to the marks, and a phrase moves to its own line under the row.
+interface Props {
+  id: string;
+  title: string;
+  repo: string;
+  columns: string[];
+  groups: { title: string; rows: { name: string; source?: string; cells: (boolean | string)[] }[] }[];
+}
+const { id, title, repo, columns, groups } = Astro.props;
+// From lg the first column ends where the other sections' right column starts.
+const row =
+  "grid grid-cols-[minmax(0,1fr)_repeat(3,3.5rem)] sm:grid-cols-[4fr_2.5fr_2fr_4.5fr] lg:grid-cols-[calc((100%-3rem)*5/12+3rem)_2fr_1.5fr_3.5fr]";
+const at = ["col-start-2", "col-start-3", "col-start-4"];
+const mark = "grid size-5 place-items-center rounded-full";
+const stroke = { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-linecap": "round", "stroke-linejoin": "round" };
+---
+
+<section id={id} class="border-t border-rule">
+  <div role="table" aria-labelledby={`${id}-title`} class="mx-auto max-w-6xl px-5 py-16 lg:py-24">
+    <div role="row" class={`${row} items-end gap-y-10`}>
+      <div role="cell" class="flex flex-col gap-4 max-lg:col-span-full lg:pr-12">
+        <h2 id={`${id}-title`} class="font-display text-3xl/tight font-semibold tracking-tight text-balance sm:text-4xl/tight">
+          {title}
+        </h2>
+        <div class="flex max-w-[46ch] flex-col gap-4 text-soft"><slot name="lead" /></div>
+      </div>
+      {
+        columns.map((column, i) => (
+          <div role="columnheader" class={`${at[i]} font-mono text-[0.625rem] text-soft uppercase max-sm:pr-2 sm:pr-4 sm:text-xs sm:tracking-widest`}>
+            {column}
+          </div>
+        ))
+      }
+    </div>
+    {
+      groups.map((group) => (
+        <div role="rowgroup" class="mt-4 border-t border-rule not-first:mt-8">
+          <div role="row" class="pt-6 pb-3">
+            <div role="cell" aria-colspan={columns.length + 1}>
+              <h3 class="font-display text-xl font-semibold tracking-tight">{group.title}</h3>
+            </div>
+          </div>
+          {group.rows.map(({ name, source, cells }) => (
+            <div role="row" class={`${row} -mx-3 items-start gap-y-1 rounded-lg px-3 py-3 even:bg-ground/60`}>
+              <div role="rowheader" class="flex items-baseline justify-between gap-4 pr-3 font-medium lg:pr-12">
+                {name}
+                {source && (
+                  <a href={`${repo}/tree/main/${source}`} class="font-mono text-xs font-normal text-soft hover:text-ink max-lg:hidden">
+                    {source}
+                  </a>
+                )}
+              </div>
+              {cells.map((cell, i) =>
+                typeof cell === "string" ? (
+                  <div role="cell" class={`${at[i]} max-sm:contents sm:pr-4`}>
+                    <span aria-hidden="true" class={`${at[i]} ${mark} mt-0.5 border-2 border-bar bg-linear-to-r from-bar from-50% to-transparent to-50% sm:hidden`} />
+                    <span class="text-sm/6 text-soft max-sm:col-span-full max-sm:row-start-2">{cell}</span>
+                  </div>
+                ) : (
+                  <div role="cell" class={`${at[i]} pt-0.5`}>
+                    <span class={`${mark} ${cell ? "bg-bar text-on-bar" : "text-soft/50"}`}>
+                      <svg {...stroke} stroke-width={cell ? 2.5 : 1.75} class="size-3" aria-hidden="true">
+                        <path d={cell ? "m3.5 8.5 3 3 6-7" : "m4 4 8 8m0-8-8 8"} />
+                      </svg>
+                      <span class="sr-only">{cell ? "Yes" : "No"}</span>
+                    </span>
+                  </div>
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      ))
+    }
+  </div>
+</section>

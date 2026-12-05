@@ -420,28 +420,12 @@ local name, entry = init.name, init.entry
 local current_config, effects, call_timeout = init.config or {}, {}, 5
 local home = os.getenv("HOME")
 
-local function sh_quote(s)
-  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
-end
-
 local function exec(prog, args)
-  local parts = { sh_quote(prog) }
-  for _, a in ipairs(args or {}) do
-    parts[#parts + 1] = sh_quote(a)
+  local argv = {}
+  for at, arg in ipairs(args or {}) do
+    argv[at] = tostring(arg)
   end
-  local errfile = os.tmpname()
-  local pipe, open_err = io.popen(table.concat(parts, " ") .. " </dev/null 2>" .. sh_quote(errfile), "r")
-  if not pipe then
-    os.remove(errfile)
-    error(open_err, 0)
-  end
-  local out = pipe:read("a") or ""
-  local _, why, code = pipe:close()
-  local ef = io.open(errfile, "r")
-  local err = ef and ef:read("a") or ""
-  if ef then ef:close() end
-  os.remove(errfile)
-  return out, why == "exit" and code or nil, err
+  return sys.exec(tostring(prog), table.unpack(argv))
 end
 
 local function expand(path)
@@ -514,42 +498,12 @@ local function config_valid(field, v)
   return pcall(json_encode, v, false)
 end
 
-local function fs_list_raw(path)
-  if sys then
-    return sys.fs_list(path)
-  end
-  local out, status = exec("/bin/ls", { "-A1", "--", path })
-  local names = {}
-  if status == 0 then
-    for line in out:gmatch("[^\n]+") do
-      names[#names + 1] = line
-    end
-  end
-  return names
-end
-
-local function fs_stat_raw(path)
-  if sys then
-    return sys.fs_stat(path)
-  end
-  local real, rcode = exec("/bin/realpath", { path })
-  if rcode ~= 0 then return nil end
-  local out, scode = exec("/usr/bin/stat", { "-L", "-f", "%Fm %Fc", "--", path })
-  if scode ~= 0 then return nil end
-  local m, a = out:match("^(%S+)%s+(%S+)")
-  return real:gsub("\n$", ""), tonumber(m), tonumber(a)
-end
-
 local api = {
   dir = init.dir,
   exec = exec,
   sleep = function(ms)
     if ms > 0 then
-      if sys then
-        sys.sleep(ms)
-      else
-        exec("/bin/sleep", { string.format("%.3f", ms / 1000) })
-      end
+      sys.sleep(ms)
     end
     return true
   end,
@@ -604,7 +558,7 @@ local api = {
   end,
   fs = {
     stat = function(path)
-      local real, modified, added = fs_stat_raw(expand(path))
+      local real, modified, added = sys.fs_stat(expand(path))
       if real then
         return { real = real, modified = modified, added = added }
       end
@@ -615,7 +569,7 @@ local api = {
         error("fs.list cannot order by " .. string.format("%q", order), 0)
       end
       local path = expand(dir)
-      local names = fs_list_raw(path)
+      local names = sys.fs_list(path)
       for at, file in ipairs(names) do
         names[at] = nfc(file)
       end
@@ -623,7 +577,7 @@ local api = {
       if order == "newest" then
         local times, at = {}, {}
         for i, file in ipairs(names) do
-          local real, modified = fs_stat_raw(path .. "/" .. file)
+          local real, modified = sys.fs_stat(path .. "/" .. file)
           times[file], at[file] = real and modified or -math.huge, i
         end
         table.sort(names, function(a, b)

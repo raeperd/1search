@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "sh scripts/vercel-ignore.sh"
+  "ignoreCommand": "sh ../.github/workflows/vercel-ignore.sh"
 }

@@ -10,7 +10,7 @@ fn enter_calls_run_which_can_exec() {
         &format!(
             r#"return {{ keyword = "touch", search = function(q)
                 return {{ {{ title = "touch " .. q, url = "https://example.com",
-                    run = function() onesearch.exec("/usr/bin/touch", {{ "{}" }}) end }} }}
+                    run = function() luacast.exec("/usr/bin/touch", {{ "{}" }}) end }} }}
             end }}"#,
             marker.display()
         ),
@@ -33,8 +33,8 @@ fn exec_returns_stdout_and_status() {
     launcher.install(
         "exec.lua",
         r#"return { search = function(q)
-            local out, status = onesearch.exec("/bin/echo", { q })
-            local _, failed, err = onesearch.exec("/bin/sh", { "-c", "echo oops >&2; exit 3" })
+            local out, status = luacast.exec("/bin/echo", { q })
+            local _, failed, err = luacast.exec("/bin/sh", { "-c", "echo oops >&2; exit 3" })
             return { { title = out:gsub("\n", "") .. " " .. status .. " " .. failed .. " " .. err:gsub("\n", "") } }
         end }"#,
     );
@@ -62,8 +62,8 @@ fn fs_lists_folders() {
     launcher.install(
         "files.lua",
         r#"return { search = function(q)
-            local dir = onesearch.dir .. "/files"
-            return { { title = table.concat(onesearch.fs.list(dir), ",") .. " " .. #onesearch.fs.list(dir .. "/none") } }
+            local dir = luacast.dir .. "/files"
+            return { { title = table.concat(luacast.fs.list(dir), ",") .. " " .. #luacast.fs.list(dir .. "/none") } }
         end }"#,
     );
     launcher.type_text("x");
@@ -87,10 +87,10 @@ fn fs_lists_the_entry_modified_last_first_when_asked() {
     launcher.install(
         "newest.lua",
         r#"return { search = function(q)
-            local dir = onesearch.dir .. "/files"
-            return { { title = table.concat(onesearch.fs.list(dir, "newest"), ",")
-                .. " " .. #onesearch.fs.list(dir .. "/none", "newest")
-                .. " " .. tostring(pcall(onesearch.fs.list, dir, "oldest")) } }
+            local dir = luacast.dir .. "/files"
+            return { { title = table.concat(luacast.fs.list(dir, "newest"), ",")
+                .. " " .. #luacast.fs.list(dir .. "/none", "newest")
+                .. " " .. tostring(pcall(luacast.fs.list, dir, "oldest")) } }
         end }"#,
     );
     launcher.type_text("x");
@@ -103,14 +103,14 @@ fn json_encodes_tables_with_sorted_keys() {
     launcher.install(
         "encode.lua",
         r#"return { search = function(q)
-            local value = onesearch.json.decode([[{"zeta": [1, 2.5, "a \"b\"\n"], "alpha": {"on": true, "none": null}}]])
+            local value = luacast.json.decode([[{"zeta": [1, 2.5, "a \"b\"\n"], "alpha": {"on": true, "none": null}}]])
             value.empty = {}
             value.added = { { name = q } }
-            local file = io.open(onesearch.dir .. "/encoded.json", "w")
-            file:write(onesearch.json.encode(value), "\n")
+            local file = io.open(luacast.dir .. "/encoded.json", "w")
+            file:write(luacast.json.encode(value), "\n")
             file:close()
-            return { { title = "encoded " .. tostring(pcall(onesearch.json.encode, { print }))
-                .. " " .. tostring(pcall(onesearch.json.encode, { [10] = "ten" })) } }
+            return { { title = "encoded " .. tostring(pcall(luacast.json.encode, { print }))
+                .. " " .. tostring(pcall(luacast.json.encode, { [10] = "ten" })) } }
         end }"#,
     );
     launcher.type_text("x");
@@ -144,8 +144,8 @@ fn store_keeps_values_in_the_extension_json_file() {
     launcher.install(
         "counter.lua",
         r#"return { search = function(q)
-            local count = (onesearch.store.get("count") or 0) + 1
-            onesearch.store.set("count", count)
+            local count = (luacast.store.get("count") or 0) + 1
+            luacast.store.set("count", count)
             return { { title = "count " .. count } }
         end }"#,
     );
@@ -165,7 +165,7 @@ fn clipboard_writes() {
     launcher.install(
         "clip.lua",
         r#"return { search = function(q)
-            onesearch.clipboard.write("after " .. q)
+            luacast.clipboard.write("after " .. q)
             return { { title = "wrote " .. q } }
         end }"#,
     );
@@ -180,7 +180,7 @@ fn open_opens_a_path() {
     launcher.install(
         "opens.lua",
         r#"return { search = function(q) return { { title = "open " .. q, run = function()
-            onesearch.open("/tmp/a b")
+            luacast.open("/tmp/a b")
         end } } end }"#,
     );
     launcher.type_text("x");
@@ -195,7 +195,7 @@ fn confirm_answers_from_the_environment() {
         let mut launcher = Launcher::start_with(&[], |command| _ = command.env("LUACAST_CONFIRM", answer));
         launcher.install(
             "ask.lua",
-            r#"return { search = function(q) return { { title = tostring(onesearch.confirm("Sure?")) } } end }"#,
+            r#"return { search = function(q) return { { title = tostring(luacast.confirm("Sure?")) } } end }"#,
         );
         launcher.type_text("x");
         launcher.listed(expected);
@@ -211,7 +211,7 @@ fn action_performs_the_selected_rows_nth_action() {
         &format!(
             r#"return {{ keyword = "file", search = function(q)
                 return {{ {{ title = "file " .. q, actions = {{
-                    {{ title = "Show in Finder", run = function() onesearch.exec("/usr/bin/touch", {{ "{}" }}) end }},
+                    {{ title = "Show in Finder", run = function() luacast.exec("/usr/bin/touch", {{ "{}" }}) end }},
                     {{ title = "Copy Path", copy = "/tmp/" .. q }},
                 }} }} }}
             end }}"#,
@@ -272,7 +272,7 @@ fn config_is_the_config_file_as_it_is_now() {
     launcher.install(
         "greet.lua",
         r#"return { search = function(q)
-            return { { title = q .. " " .. (onesearch.config.greeting or "default") } }
+            return { { title = q .. " " .. (luacast.config.greeting or "default") } }
         end }"#,
     );
     launcher.type_text("a");
@@ -319,13 +319,13 @@ fn config_takes_a_value_and_saves_the_file_with_its_other_fields() {
         "favor.lua",
         r#"return { search = function(q)
             if q == "clear" then
-                onesearch.config.favorites = {}
+                luacast.config.favorites = {}
             elseif q == "wrong" then
-                onesearch.config.favorites = "Calculator"
+                luacast.config.favorites = "Calculator"
             else
-                onesearch.config.favorites = { "Calendar", q }
+                luacast.config.favorites = { "Calendar", q }
             end
-            return { { title = q .. " " .. table.concat(onesearch.config.favorites, ",") } }
+            return { { title = q .. " " .. table.concat(luacast.config.favorites, ",") } }
         end }"#,
     );
     launcher.type_text("Chess");
@@ -351,10 +351,10 @@ fn fs_stat_follows_links_and_tells_when_a_file_changed() {
     launcher.install(
         "stat.lua",
         r#"return { search = function(q)
-            local stat = onesearch.fs.stat(onesearch.dir .. "/link")
+            local stat = luacast.fs.stat(luacast.dir .. "/link")
             local age = os.time() - stat.modified
             local fresh = age >= -1 and age < 60 and stat.added >= stat.modified - 1
-            return { { title = stat.real, subtitle = tostring(fresh) .. " " .. tostring(onesearch.fs.stat("/none")) } }
+            return { { title = stat.real, subtitle = tostring(fresh) .. " " .. tostring(luacast.fs.stat("/none")) } }
         end }"#,
     );
     launcher.type_text("x");
@@ -372,8 +372,8 @@ fn fs_lists_a_decomposed_hangul_name_composed() {
     launcher.install(
         "hangul.lua",
         r#"return { search = function(q)
-            local name = onesearch.fs.list(onesearch.dir .. "/files")[1]
-            return { { title = tostring(name == "한.txt") .. " " .. tostring(io.open(onesearch.dir .. "/files/" .. name) ~= nil) } }
+            local name = luacast.fs.list(luacast.dir .. "/files")[1]
+            return { { title = tostring(name == "한.txt") .. " " .. tostring(io.open(luacast.dir .. "/files/" .. name) ~= nil) } }
         end }"#,
     );
     launcher.type_text("x");
@@ -393,10 +393,10 @@ fn plist_reads_a_property_list_as_a_table() {
     launcher.install(
         "plist.lua",
         r#"return { search = function(q)
-            local info = onesearch.plist.read(onesearch.dir .. "/Info.plist")
+            local info = luacast.plist.read(luacast.dir .. "/Info.plist")
             return { { title = info.CFBundleIdentifier .. " " .. tostring(info.LSUIElement)
                 .. " " .. info.CFBundleDocumentTypes[1].CFBundleTypeName
-                .. " " .. tostring(onesearch.plist.read(onesearch.dir .. "/none.plist")) } }
+                .. " " .. tostring(luacast.plist.read(luacast.dir .. "/none.plist")) } }
         end }"#,
     );
     launcher.type_text("x");

@@ -14,8 +14,8 @@ local HALF_LIFE_MS = 10 * 24 * 60 * 60 * 1000
 -- milliseconds since 1970.
 local learned = {}
 for _, name in ipairs({ "usage", "picks" }) do
-  local file = io.open(onesearch.dir .. "/" .. name .. ".json")
-  local ok, saved = pcall(onesearch.json.decode, file and file:read("a") or "")
+  local file = io.open(luacast.dir .. "/" .. name .. ".json")
+  local ok, saved = pcall(luacast.json.decode, file and file:read("a") or "")
   if file then
     file:close()
   end
@@ -24,8 +24,8 @@ end
 
 local function save(name)
   local opens = learned[name]
-  local file = assert(io.open(onesearch.dir .. "/" .. name .. ".json", "w"))
-  file:write(next(opens) and onesearch.json.encode(opens) or "{}")
+  local file = assert(io.open(luacast.dir .. "/" .. name .. ".json", "w"))
+  file:write(next(opens) and luacast.json.encode(opens) or "{}")
   file:close()
 end
 
@@ -62,7 +62,7 @@ local function scopes()
       "/System/Cryptexes/App/System/Applications",
     }
   end
-  for _, dir in ipairs(onesearch.config.app_dirs or {}) do
+  for _, dir in ipairs(luacast.config.app_dirs or {}) do
     found[#found + 1] = dir:sub(1, 2) == "~/" and home .. dir:sub(2) or dir
   end
   return found
@@ -77,7 +77,7 @@ local function bundle(path, name, modified)
   if known and known.modified == modified then
     return known
   end
-  local info = onesearch.plist.read(path .. "/Contents/Info.plist") or {}
+  local info = luacast.plist.read(path .. "/Contents/Info.plist") or {}
   local function text(key)
     return type(info[key]) == "string" and info[key] or nil
   end
@@ -101,16 +101,16 @@ end
 
 -- An app reachable through two scopes, or through a link, is listed once, under the first path found.
 local function list()
-  local config = { aliases = onesearch.config.aliases or {}, hidden = {}, favorites = {} }
-  for _, name in ipairs(onesearch.config.hidden or {}) do
+  local config = { aliases = luacast.config.aliases or {}, hidden = {}, favorites = {} }
+  for _, name in ipairs(luacast.config.hidden or {}) do
     config.hidden[name] = true
   end
-  for at, name in ipairs(onesearch.config.favorites or {}) do
+  for at, name in ipairs(luacast.config.favorites or {}) do
     config.favorites[name] = config.favorites[name] or at
   end
   local apps, seen, copies = {}, {}, {}
   local function add(path)
-    local stat = onesearch.fs.stat(path)
+    local stat = luacast.fs.stat(path)
     if not stat or seen[stat.real] then
       return
     end
@@ -143,11 +143,11 @@ local function list()
     if scope:match("%.app$") then
       add(scope)
     else
-      for _, entry in ipairs(onesearch.fs.list(scope)) do
+      for _, entry in ipairs(luacast.fs.list(scope)) do
         if entry:match("%.app$") then
           add(scope .. "/" .. entry)
         else
-          for _, inner in ipairs(onesearch.fs.list(scope .. "/" .. entry)) do
+          for _, inner in ipairs(luacast.fs.list(scope .. "/" .. entry)) do
             if inner:match("%.app$") then
               add(scope .. "/" .. entry .. "/" .. inner)
             end
@@ -165,14 +165,14 @@ end
 
 -- The best of the name, the other names, the alias and the bundle identifier.
 local function match(query, needle, app)
-  local best = onesearch.match(query, app.name, nil, true)
+  local best = luacast.match(query, app.name, nil, true)
   local function consider(score)
     if score and (not best or score > best) then
       best = score
     end
   end
   for _, name in ipairs(app.bundle.names) do
-    consider(onesearch.match(query, name, nil, true))
+    consider(luacast.match(query, name, nil, true))
   end
   if app.bundle.id then
     local id = app.bundle.id:lower()
@@ -202,7 +202,7 @@ local pids, asked = {}, nil
 local function running(now)
   if now or asked ~= os.time() then
     pids, asked = {}, os.time()
-    local listed = onesearch.exec("/usr/bin/lsappinfo", { "list" })
+    local listed = luacast.exec("/usr/bin/lsappinfo", { "list" })
     for path, pid, state in listed:gmatch('bundle path="([^\n]*)"%s*\n[^\n]*\n%s*pid = (%d+)([^\n]*)') do
       if not state:find("(terminated)", 1, true) then
         pids[path] = pid
@@ -218,26 +218,26 @@ local function quit(app)
   if not pid then
     return false
   end
-  onesearch.exec("/usr/bin/osascript", {
+  luacast.exec("/usr/bin/osascript", {
     "-l", "JavaScript", "-e",
     'ObjC.import("AppKit"); function run(argv) {'
       .. " $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0])).terminate }",
     pid,
   })
   for _ = 1, 50 do
-    if select(2, onesearch.exec("/bin/kill", { "-0", pid })) ~= 0 then
+    if select(2, luacast.exec("/bin/kill", { "-0", pid })) ~= 0 then
       asked = nil
       return true
     end
-    onesearch.sleep(100)
+    luacast.sleep(100)
   end
   return false
 end
 
 local function favorites(change)
-  local names = onesearch.config.favorites or {}
+  local names = luacast.config.favorites or {}
   change(names)
-  onesearch.config.favorites = names
+  luacast.config.favorites = names
 end
 
 -- Show in Finder, Copy Path, Copy Bundle Identifier; Quit, Restart and Force Quit while it runs;
@@ -246,7 +246,7 @@ local function actions(app, pid)
   local list = {
     { title = "Show in Finder", run = function()
       -- -R selects the app in a Finder window. A test names another program in LUACAST_OPEN.
-      onesearch.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { "-R", app.path })
+      luacast.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { "-R", app.path })
     end },
     { title = "Copy Path", copy = app.path },
   }
@@ -260,13 +260,13 @@ local function actions(app, pid)
     add("Quit", function() quit(app) end)
     add("Restart", function()
       if quit(app) then
-        onesearch.open(app.path)
+        luacast.open(app.path)
       end
     end)
     add("Force Quit", function()
       local pid = running(true)[app.real]
       if pid then
-        onesearch.exec("/bin/kill", { "-9", pid })
+        luacast.exec("/bin/kill", { "-9", pid })
         asked = nil
       end
     end)
@@ -300,9 +300,9 @@ local function actions(app, pid)
     end)
   end
   add("Hide from Search", function()
-    local hidden = onesearch.config.hidden or {}
+    local hidden = luacast.config.hidden or {}
     hidden[#hidden + 1] = app.name
-    onesearch.config.hidden = hidden
+    luacast.config.hidden = hidden
   end)
   if app.learned then
     add("Reset Ranking", function()
@@ -337,7 +337,7 @@ local function row(app, needle, pid)
     actions = actions(app, pid),
     -- Opens the app and counts the open: for the app, and, after a search with text, for that text.
     run = function()
-      onesearch.open(app.path)
+      luacast.open(app.path)
       -- Picks are saved first, so once usage.json shows the open, picks.json is final.
       if needle ~= "" then
         learned.picks[needle] = learned.picks[needle] or {}

@@ -157,7 +157,7 @@ impl Launcher {
         self.wait_for("the config to load", |s| s.config == written);
     }
 
-    /// Where `onesearch.store` keeps each extension's JSON file; `onesearch.dir` is `home`.
+    /// Where `luacast.store` keeps each extension's JSON file; `luacast.dir` is `home`.
     pub fn data(&self) -> PathBuf {
         self.home.join("data")
     }

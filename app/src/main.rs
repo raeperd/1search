@@ -167,12 +167,12 @@ impl Launcher {
     }
 
     fn open_url(&mut self, url: &str) {
-        if url == "onesearch://quit" {
+        if url == "luacast://quit" {
             self.hide();
             return self.me.quit();
         }
         let raw =
-            url.strip_prefix("onesearch://search?").and_then(|q| q.split('&').find_map(|p| p.strip_prefix("text=")));
+            url.strip_prefix("luacast://search?").and_then(|q| q.split('&').find_map(|p| p.strip_prefix("text=")));
         if let Some(raw) = raw {
             self.show_search(&percent_encoding::percent_decode_str(&raw.replace('+', " ")).decode_utf8_lossy());
         }

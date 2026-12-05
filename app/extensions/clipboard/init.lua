@@ -8,14 +8,14 @@
 local color = require("color")
 
 local LIMIT = 200
-local file = onesearch.dir .. "/clipboard.json"
+local file = luacast.dir .. "/clipboard.json"
 
 -- Each entry is { text, kind, size, at, pinned }: `text` is the text, the files' paths one per
 -- line, or the image's PNG file, and names the entry. A pinned entry is listed first, never moved
 -- by a new copy and never dropped by the limit.
 local function history()
   local saved = io.open(file)
-  local entries = saved and onesearch.json.decode(saved:read("a")) or {}
+  local entries = saved and luacast.json.decode(saved:read("a")) or {}
   if saved then
     saved:close()
   end
@@ -39,7 +39,7 @@ local function update(change)
     end
   end
   local saved = assert(io.open(file, "w"))
-  saved:write(onesearch.json.encode(after))
+  saved:write(luacast.json.encode(after))
   saved:close()
 end
 
@@ -105,7 +105,7 @@ return {
 
   search = function(q, ctx)
     -- The app also runs keyword extensions on plain searches; the history is listed only for `clip`.
-    if not ctx.keyword or onesearch.config.clipboard_history == false then
+    if not ctx.keyword or luacast.config.clipboard_history == false then
       return {}
     end
     q = q:lower()
@@ -120,7 +120,7 @@ return {
     end
     local rows = {}
     -- A colour's swatch is a one-colour SVG in the history's folder, kept while an entry has the colour.
-    local swatches, kept = onesearch.dir .. "/clipboard/colors/", {}
+    local swatches, kept = luacast.dir .. "/clipboard/colors/", {}
     local entries = {}
     for _, pinned in ipairs({ true, false }) do
       for _, entry in ipairs(history()) do
@@ -161,7 +161,7 @@ return {
             .. '<rect width="16" height="16" rx="3" fill="%s"/></svg>'
           local file = io.open(icon, "w")
           if not file then
-            onesearch.exec("/bin/mkdir", { "-p", swatches })
+            luacast.exec("/bin/mkdir", { "-p", swatches })
             file = assert(io.open(icon, "w"))
           end
           file:write(svg:format(notations.hex))
@@ -172,13 +172,13 @@ return {
           subtitle = (entry.pinned and "Pinned · " or "") .. age(entry.at) .. (subtitle ~= "" and " · " .. subtitle or ""),
           icon = icon,
           run = function()
-            onesearch.paste(entry.text, entry.kind)
+            luacast.paste(entry.text, entry.kind)
           end,
           actions = {
             {
               title = "Copy to Clipboard",
               run = function()
-                onesearch.clipboard.write(entry.text, entry.kind)
+                luacast.clipboard.write(entry.text, entry.kind)
               end,
             },
             {
@@ -186,9 +186,9 @@ return {
               run = function()
                 if entry.kind == "image" then
                   -- An image has no text, so it pastes as an image.
-                  onesearch.paste(entry.text, entry.kind)
+                  luacast.paste(entry.text, entry.kind)
                 else
-                  onesearch.paste(entry.text:gsub("\r\n?", "\n"):match("^%s*(.-)%s*$"))
+                  luacast.paste(entry.text:gsub("\r\n?", "\n"):match("^%s*(.-)%s*$"))
                 end
               end,
             },
@@ -208,7 +208,7 @@ return {
         }
       end
     end
-    for _, name in ipairs(onesearch.fs.list(swatches)) do
+    for _, name in ipairs(luacast.fs.list(swatches)) do
       if not kept[name] then
         os.remove(swatches .. name)
       end

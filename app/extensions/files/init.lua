@@ -3,7 +3,7 @@ local home = os.getenv("HOME")
 local home_pattern = "^" .. home:gsub("%p", "%%%0")
 
 local function find(text, limit, ctx)
-  local out, status = onesearch.exec("mdfind", { "-name", text, "-onlyin", home })
+  local out, status = luacast.exec("mdfind", { "-name", text, "-onlyin", home })
   -- Text Spotlight cannot parse, such as `> echo hi`, fails with a message instead of paths.
   if ctx.cancelled() or status ~= 0 then
     return {}
@@ -13,7 +13,7 @@ local function find(text, limit, ctx)
   for path in out:gmatch("[^\n]+") do
     if not (path .. "/"):find(home_pattern .. "/Library/") and not path:find("%.app/") then
       local folder, name = path:match("^(.*)/([^/]+)$")
-      found[#found + 1] = { path = path, folder = folder, name = name, score = onesearch.match(text, name) or 0 }
+      found[#found + 1] = { path = path, folder = folder, name = name, score = luacast.match(text, name) or 0 }
       if #found >= 200 then
         break
       end
@@ -35,7 +35,7 @@ local function find(text, limit, ctx)
       title = file.name,
       subtitle = (file.folder:gsub(home_pattern, "~", 1)),
       run = function()
-        onesearch.open(file.path)
+        luacast.open(file.path)
       end,
     }
   end
@@ -53,7 +53,7 @@ return {
     if utf8.len(q) < 3 then
       return {}
     end
-    if onesearch.config.files_in_launcher ~= true then
+    if luacast.config.files_in_launcher ~= true then
       return {}
     end
     local rows = find(q, 5, ctx)

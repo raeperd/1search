@@ -1,12 +1,12 @@
 mod support;
 use support::*;
 
-/// An extension that answers with `title`, scored by `onesearch.match`, after `delay` milliseconds.
+/// An extension that answers with `title`, scored by `luacast.match`, after `delay` milliseconds.
 fn named(title: &str, delay: u64) -> String {
     format!(
         r#"return {{ search = function(q)
-            onesearch.sleep({delay})
-            return {{ {{ title = "{title}", score = onesearch.match(q, "{title}") }} }}
+            luacast.sleep({delay})
+            return {{ {{ title = "{title}", score = luacast.match(q, "{title}") }} }}
         end }}"#
     )
 }
@@ -42,10 +42,10 @@ fn match_returns_the_tier_of_the_best_match() {
             local words = { "editor", "plain" }
             local scores = {}
             for _, text in ipairs({ "text edit", "TEXT", "edit", "plai", "xt e", "zzz" }) do
-                scores[#scores + 1] = tostring(onesearch.match(text, "Text Edit", words))
+                scores[#scores + 1] = tostring(luacast.match(text, "Text Edit", words))
             end
             -- The letters in order count only when asked for.
-            scores[#scores + 1] = tostring(onesearch.match("txdt", "Text Edit", words, true))
+            scores[#scores + 1] = tostring(luacast.match("txdt", "Text Edit", words, true))
             return { { title = table.concat(scores, " ") } }
         end }"#,
     );
@@ -59,7 +59,7 @@ fn best_keeps_the_rows_the_list_puts_first() {
     launcher.install(
         "best.lua",
         r#"return { search = function(q)
-            return onesearch.best({
+            return luacast.best({
                 { title = "low", score = 40 },
                 { title = "first tie", score = 60 },
                 { title = "unscored" },

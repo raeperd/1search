@@ -9,9 +9,9 @@ return {
   end,
 
   search = function(query)
-    local body = onesearch.http.get("https://ac.stock.naver.com/ac?target=stock&q=" .. onesearch.url.encode(query))
+    local body = luacast.http.get("https://ac.stock.naver.com/ac?target=stock&q=" .. luacast.url.encode(query))
     local results = {}
-    for _, item in ipairs(onesearch.json.decode(body).items) do
+    for _, item in ipairs(luacast.json.decode(body).items) do
       results[#results + 1] = {
         title = item.name,
         subtitle = item.code .. " · " .. item.typeName,

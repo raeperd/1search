@@ -31,7 +31,7 @@ local actions = {
   { "Restart", "reboot", osa(events .. "restart"), true },
   { "Shut Down", "shutdown power off", osa(events .. "shut down"), true },
   { "Log Out", "logout sign out", osa(events .. "log out"), true },
-  { "Show Screen Saver", "", function() onesearch.open("/System/Library/CoreServices/ScreenSaverEngine.app") end },
+  { "Show Screen Saver", "", function() luacast.open("/System/Library/CoreServices/ScreenSaverEngine.app") end },
   { "Play / Pause", "media music resume", media(16) },
   { "Next Track", "media music skip", media(17) },
   { "Previous Track", "media music", media(18) },
@@ -77,13 +77,13 @@ local function result(action, score)
     subtitle = "System Action",
     score = score,
     run = function()
-      if ask and not onesearch.confirm(name .. "?") then
+      if ask and not luacast.confirm(name .. "?") then
         return
       end
       if type(command) == "function" then
         return command()
       end
-      local _, status, stderr = onesearch.exec(command[1], { table.unpack(command, 2) })
+      local _, status, stderr = luacast.exec(command[1], { table.unpack(command, 2) })
       if status ~= 0 then
         error(stderr ~= "" and stderr or name .. " failed", 0)
       end
@@ -100,11 +100,11 @@ return {
     -- The best 6; equal scores keep the list's order.
     local rows = {}
     for _, action in ipairs(actions) do
-      local score = onesearch.match(q, action[1], { action[2] })
+      local score = luacast.match(q, action[1], { action[2] })
       if score then
         rows[#rows + 1] = result(action, score)
       end
     end
-    return onesearch.best(rows, 6)
+    return luacast.best(rows, 6)
   end,
 }

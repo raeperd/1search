@@ -217,12 +217,12 @@ end
 local function answer_row(answer, subtitle)
   -- A direct answer to the typed text ranks above every name match.
   return { title = answer, subtitle = subtitle, score = 150, run = function()
-    onesearch.clipboard.write(answer)
-    local history = onesearch.store.get("history") or {}
+    luacast.clipboard.write(answer)
+    local history = luacast.store.get("history") or {}
     -- A currency subtitle's rates age is only true now, so the history leaves it out.
     table.insert(history, 1, { answer = answer, expression = (subtitle:gsub(" · rates .*$", "")) })
     history[51] = nil
-    onesearch.store.set("history", history)
+    luacast.store.set("history", history)
   end }
 end
 
@@ -232,7 +232,7 @@ return {
     -- `calc` alone lists the history; Enter copies an entry's answer again.
     if q == "" then
       local rows = {}
-      for _, entry in ipairs(onesearch.store.get("history") or {}) do
+      for _, entry in ipairs(luacast.store.get("history") or {}) do
         rows[#rows + 1] = { title = entry.answer, subtitle = entry.expression, copy = entry.answer }
       end
       return rows

@@ -176,7 +176,7 @@ fn reopening_soon_keeps_the_last_search_when_configured() {
 #[test]
 fn a_search_link_opens_the_launcher_with_its_text() {
     let mut launcher = Launcher::start();
-    launcher.send("open onesearch://search?text=activity%20mon");
+    launcher.send("open luacast://search?text=activity%20mon");
     let snapshot = launcher.listed("Activity Monitor");
     assert!(snapshot.visible);
     assert_eq!(snapshot.query, "activity mon");
@@ -265,7 +265,7 @@ fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
         "zz.lua",
         &format!(
             r#"return {{ keyword = "zz", search = function(q)
-                return {{ {{ title = "zz " .. q, run = function() onesearch.exec("/usr/bin/touch", {{ "{}" }}) end }} }}
+                return {{ {{ title = "zz " .. q, run = function() luacast.exec("/usr/bin/touch", {{ "{}" }}) end }} }}
             end }}"#,
             marker.display()
         ),

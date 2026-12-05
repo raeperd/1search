@@ -64,7 +64,7 @@ fn declining_empty_trash_leaves_the_trash_alone() {
         "probe.lua",
         &format!(
             r#"return {{ search = function() return {{ {{ title = "probe", run = function()
-                if not onesearch.confirm("probe?") then onesearch.exec("/usr/bin/touch", {{ "{}" }}) end
+                if not luacast.confirm("probe?") then luacast.exec("/usr/bin/touch", {{ "{}" }}) end
             end }} }} end }}"#,
             declined.display()
         ),

@@ -30,18 +30,18 @@ local ids = {}
 
 local function installed()
   local dirs = { "/Applications", home .. "/Applications" }
-  for _, dir in ipairs(onesearch.config.app_dirs or {}) do
+  for _, dir in ipairs(luacast.config.app_dirs or {}) do
     dirs[#dirs + 1] = expand(dir)
   end
   local apps = {}
   for _, dir in ipairs(dirs) do
-    for _, entry in ipairs(onesearch.fs.list(dir)) do
+    for _, entry in ipairs(luacast.fs.list(dir)) do
       local name = entry:match("^(.+)%.app$")
       if name then
         local path = dir .. "/" .. entry
         if ids[path] == nil then
           local plist = path .. "/Contents/Info.plist"
-          local out, status = onesearch.exec("/usr/bin/plutil", { "-extract", "CFBundleIdentifier", "raw", "-o", "-", plist })
+          local out, status = luacast.exec("/usr/bin/plutil", { "-extract", "CFBundleIdentifier", "raw", "-o", "-", plist })
           ids[path] = status == 0 and out:gsub("%s+$", "") or false
         end
         if ids[path] then
@@ -89,7 +89,7 @@ end
 local function row(app, apps, library)
   local found = {}
   for _, folder in ipairs(FOLDERS) do
-    for _, entry in ipairs(onesearch.fs.list(library .. "/" .. folder)) do
+    for _, entry in ipairs(luacast.fs.list(library .. "/" .. folder)) do
       if claims(app, apps, folder, entry) then
         found[#found + 1] = library .. "/" .. folder .. "/" .. entry
       end
@@ -102,20 +102,20 @@ local function row(app, apps, library)
     subtitle = items,
     run = function()
       local paths = table.concat(found, "\n")
-      if not onesearch.confirm(string.format("Move %s and %s to the Trash?\n\n%s\n%s", app.name, items, paths, app.path)) then
+      if not luacast.confirm(string.format("Move %s and %s to the Trash?\n\n%s\n%s", app.name, items, paths, app.path)) then
         return
       end
       local function running()
-        return onesearch.exec("/usr/bin/lsappinfo", { "find", "bundleid=" .. app.id }):find("ASN:") ~= nil
+        return luacast.exec("/usr/bin/lsappinfo", { "find", "bundleid=" .. app.id }):find("ASN:") ~= nil
       end
       if running() then
-        onesearch.exec("/usr/bin/osascript",
+        luacast.exec("/usr/bin/osascript",
           { "-e", "on run argv", "-e", "tell application id (item 1 of argv) to quit", "-e", "end run", app.id })
         for _ = 1, 50 do
           if not running() then
             break
           end
-          onesearch.sleep(100)
+          luacast.sleep(100)
         end
         if running() then
           error(app.name .. " did not quit")
@@ -124,7 +124,7 @@ local function row(app, apps, library)
       -- The app goes last, so after a failure the uninstaller still finds it and can run again.
       for _, paths in ipairs({ found, { app.path } }) do
         if #paths > 0 then
-          local _, status, err = onesearch.exec("/usr/bin/trash", paths)
+          local _, status, err = luacast.exec("/usr/bin/trash", paths)
           if status ~= 0 then
             error("trash failed: " .. err)
           end
@@ -141,24 +141,24 @@ return {
     if not ctx.keyword or q == "" then
       return {}
     end
-    local library = onesearch.config.library_dir
+    local library = luacast.config.library_dir
     library = library and expand(library) or home .. "/Library"
     local apps = installed()
     -- The best 8; equal scores keep the apps' order.
     local found = {}
     for _, app in ipairs(apps) do
-      local score = onesearch.match(q, app.name)
+      local score = luacast.match(q, app.name)
       if score then
         found[#found + 1] = { app = app, score = score }
       end
     end
     local rows = {}
-    for _, match in ipairs(onesearch.best(found, #found)) do
+    for _, match in ipairs(luacast.best(found, #found)) do
       if #rows == 8 then
         break
       end
       -- Apps that live under /System, such as Safari through its link in /Applications, are never listed.
-      if not onesearch.exec("/bin/realpath", { match.app.path }):find("^/System/") then
+      if not luacast.exec("/bin/realpath", { match.app.path }):find("^/System/") then
         rows[#rows + 1] = row(match.app, apps, library)
         rows[#rows].score = match.score
       end

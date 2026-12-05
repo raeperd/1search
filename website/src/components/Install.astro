@@ -1,0 +1,88 @@
+---
+// The install section: what you need as a checklist on the left, and the build as numbered steps
+// on the right, each with its own terminal. `prints` is what scripts/package.sh really prints.
+import Crescent from "./Crescent.astro";
+import Section from "./Section.astro";
+const { repo } = Astro.props;
+const needs = ["macOS on Apple silicon", "Rust", "Xcode command line tools"];
+const steps = [
+  { text: "Clone the repository and step into it.", title: "zsh", run: [`git clone ${repo}`, "cd luacast"] },
+  {
+    text: "Run the package script, which compiles a release build and lists the app and the disk image it made.",
+    title: "luacast — zsh",
+    run: ["scripts/package.sh"],
+    prints: [" 31M\tdist/luacast.app", " 14M\tdist/luacast.dmg"],
+  },
+  {
+    text: "Open the app: the first time, the launcher shows itself and names its hotkey.",
+    title: "luacast — zsh",
+    run: ["open dist/luacast.app"],
+  },
+  { text: "From then on, press the hotkey in any app to bring the launcher back.", keys: true },
+];
+const key =
+  "flex h-14 min-w-14 flex-col justify-between rounded-lg border border-b-4 border-rule bg-ground px-2 py-1.5 text-right font-system text-xs text-soft";
+---
+
+<Section id="install" title="Build it from source.">
+  <Fragment slot="lead">
+    <p>There is no download yet. The build is four steps in a terminal.</p>
+    <div>
+      <h3 class="border-b border-rule pb-2 font-mono text-xs tracking-widest uppercase">You need</h3>
+      <ul>
+        {
+          needs.map((need) => (
+            <li class="flex items-center gap-3 border-b border-rule py-3 text-ink">
+              <svg viewBox="0 0 16 16" aria-hidden="true" class="size-5 shrink-0 rounded-full bg-bar p-1 text-on-bar">
+                <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {need}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </Fragment>
+  <ol>
+    {
+      steps.map((step, index) => (
+        <li class="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4">
+          <div class="flex flex-col items-center">
+            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-bar font-mono text-sm font-semibold text-on-bar">
+              {index + 1}
+            </span>
+            {index < steps.length - 1 && <span class="w-px grow bg-rule" />}
+          </div>
+          <div class:list={["flex flex-col gap-3 pt-1", index < steps.length - 1 && "pb-10"]}>
+            <p class="max-w-[52ch] text-lg/6">{step.text}</p>
+            {step.run && (
+              <div class="overflow-hidden rounded-xl border border-rule bg-ground font-mono shadow-lg shadow-black/5">
+                <p class="flex items-center gap-1.5 border-b border-rule px-3.5 py-2 text-xs/4 text-soft" aria-hidden="true">
+                  <span class="size-2.5 rounded-full bg-rule" />
+                  <span class="size-2.5 rounded-full bg-rule" />
+                  <span class="size-2.5 rounded-full bg-rule" />
+                  <span class="ml-2">{step.title}</span>
+                </p>
+                <pre class="px-3.5 py-3 text-xs/6 wrap-anywhere whitespace-pre-wrap sm:px-4 sm:text-sm/6">{step.run.map((line) => (
+                  <span class="block pl-[2ch] -indent-[2ch]"><span class="text-soft select-none">$ </span>{line}</span>
+                ))}{step.prints?.map((line) => <span class="block text-soft select-none">{line}</span>)}</pre>
+              </div>
+            )}
+            {step.keys && (
+              <div class="flex flex-wrap items-center gap-2">
+                <kbd class={key}><span class="text-base/4">⌃</span>control</kbd>
+                <kbd class={key}><span class="text-base/4">⌥</span>option</kbd>
+                <kbd class:list={[key, "w-32 !text-center"]}><span />space</kbd>
+                <span class="px-1 text-soft max-sm:hidden" aria-hidden="true">→</span>
+                <p class="flex h-10 min-w-44 grow items-center gap-3 rounded-full bg-bar px-3 text-on-bar" aria-hidden="true">
+                  <Crescent class="mx-1 size-5 shrink-0" />
+                  <span class="-ml-1 h-6 w-0.5 bg-on-bar motion-safe:animate-caret" />
+                </p>
+              </div>
+            )}
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</Section>

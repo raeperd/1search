@@ -10,6 +10,10 @@ A change is ready when these pass:
 - `cargo clippy --all-targets -- -D warnings`
 - `scripts/test-e2e.sh <name>`, for each test file `app/tests/<name>.rs` you touched. Extra arguments go to cargo test as a filter. The script waits for a machine-wide lock, because each test starts the real app with its global shortcut and the system clipboard.
 
+## Comments
+
+A comment says what the code cannot: why it is written this way, a constraint from outside it, a gotcha, what a magic value or a tuple's fields mean. Whatever a name, a signature, a short body or this file already tells the reader stays out of comments.
+
 ## Tests
 
 Tests are integration tests against the real app, driven through the harness in `app/tests/support` (`mod support; use support::*;`). Each feature gets its own file `app/tests/<feature>.rs`; leave other features' test files alone. Run only the file you touched. Test real behaviour end to end: real extension files, real system apps, real HTTP servers on localhost, never mocks.

@@ -1,5 +1,4 @@
-// The launcher window and the config that shapes it, driven through the harness in support/.
-// Run with scripts/test-e2e.sh ui.
+// The launcher window and the config that shapes it.
 
 mod support;
 

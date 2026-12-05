@@ -1,8 +1,6 @@
-// The harness every e2e test file shares: `mod support;` then `use support::*;`.
 // The app runs with LUACAST_CONTROL, so it reads test commands on stdin and
 // prints its state as JSON on `snapshot`. Each test starts its own app in its
-// own folder. Run with scripts/test-e2e.sh: one app at a time on the machine,
-// since each registers the global shortcut and uses the system clipboard.
+// own folder.
 
 // Each test file uses only some of these helpers.
 #![allow(dead_code)]
@@ -14,7 +12,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-// The app's own declaration of what `snapshot` prints.
 #[path = "../../src/snapshot.rs"]
 mod snapshot;
 pub use snapshot::*;
@@ -24,7 +21,6 @@ impl Snapshot {
         self.rows.iter().map(|row| row.title.as_str()).collect()
     }
 
-    /// The rows that `source` listed, in the list's order.
     pub fn rows_from(&self, source: &str) -> Vec<&Row> {
         self.rows.iter().filter(|row| row.source == source).collect()
     }
@@ -252,7 +248,6 @@ impl Launcher {
         self.status(&format!("Loaded {name} in"), after);
     }
 
-    /// Waits for the app to quit on its own.
     pub fn wait_for_exit(&mut self) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while self.child.try_wait().unwrap().is_none() {
@@ -336,7 +331,6 @@ impl TestWindow {
         String::from_utf8(info).unwrap().trim().rsplit('=').next().unwrap().parse() == Ok(self.0.id())
     }
 
-    /// The text in the window's text view.
     pub fn text(&self) -> String {
         let read = format!(
             r#"tell application "System Events" to get value of text area 1 of window 1 of (first process whose unix id is {})"#,

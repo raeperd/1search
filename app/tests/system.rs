@@ -1,4 +1,3 @@
-// The bundled System Actions extension. Run with scripts/test-e2e.sh system.
 // Runs only harmless actions on this Mac: setting the volume, and declining a confirmed one.
 // Show Screen Saver runs too, since the harness opens nothing.
 
@@ -92,7 +91,6 @@ fn declining_empty_trash_leaves_the_trash_alone() {
     assert_eq!(ran.status_events, after, "running the action reported a status");
 }
 
-/// The titles of the System Action rows for `query`.
 fn actions(query: &str) -> Vec<String> {
     let mut launcher = Launcher::start();
     launcher.install_bundled("system");

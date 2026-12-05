@@ -1,4 +1,3 @@
-// The bundled `app` extension: luacast's own commands. Run with scripts/test-e2e.sh app.
 // Check for Updates does not run here: it asks GitHub.
 
 mod support;
@@ -210,7 +209,6 @@ const PNG: [u8; 73] = [
     185, 72, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
 
-/// Runs the command and returns once it finished.
 fn run(launcher: &mut Launcher, title: &str) {
     launcher.type_text(title);
     let after = launcher.listed(title).runs_finished;

@@ -99,7 +99,7 @@ return {
     if q == "" then
       return favourites(tone, pins)
     end
-    -- The best 30; text inside a keyword ranks below every other match, and equal scores keep the list's order.
+    -- Text inside a keyword ranks below every other match.
     local matches = {}
     for _, entry in ipairs(entries) do
       local score = luacast.match(q, entry.name, entry.words) or entry.keywords:find(q, 1, true) and 30

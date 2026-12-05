@@ -97,7 +97,6 @@ return {
     if #q < 2 then
       return {}
     end
-    -- The best 6; equal scores keep the list's order.
     local rows = {}
     for _, action in ipairs(actions) do
       local score = luacast.match(q, action[1], { action[2] })

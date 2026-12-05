@@ -1,5 +1,4 @@
-// Clipboard history: the recorder in the app and the bundled extension in
-// app/extensions/clipboard. Run with scripts/test-e2e.sh clipboard.
+// Clipboard history: the recorder in the app and the bundled extension.
 
 mod support;
 
@@ -308,7 +307,6 @@ fn with_clipboard() -> Launcher {
     launcher
 }
 
-/// Copies `text` and waits for the recorder to save it.
 fn copy(launcher: &Launcher, text: &str) {
     set_clipboard(text);
     wait_until(&format!("{text:?} to be recorded"), || newest(launcher).as_deref() == Some(text));

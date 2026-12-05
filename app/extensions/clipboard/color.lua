@@ -52,7 +52,6 @@ function color.parse(text)
   end
 end
 
---- Each notation of the colour, by name.
 function color.notations(r, g, b)
   return {
     hex = string.format("#%02X%02X%02X", r, g, b),

@@ -1,6 +1,3 @@
-// The bundled calculator extension, loaded from app/extensions/calculator.
-// Run with scripts/test-e2e.sh calculator.
-
 mod support;
 
 use std::io::{Read, Write};

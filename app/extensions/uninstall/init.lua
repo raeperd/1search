@@ -144,7 +144,6 @@ return {
     local library = luacast.config.library_dir
     library = library and expand(library) or home .. "/Library"
     local apps = installed()
-    -- The best 8; equal scores keep the apps' order.
     local found = {}
     for _, app in ipairs(apps) do
       local score = luacast.match(q, app.name)

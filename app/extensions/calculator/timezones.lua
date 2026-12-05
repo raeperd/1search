@@ -35,7 +35,6 @@ local zones = {
   cdt = "Etc/GMT+5", mst = "Etc/GMT+7", mdt = "Etc/GMT+6", pst = "Etc/GMT+8", pdt = "Etc/GMT+7",
 }
 
--- Runs /bin/date in a time zone and returns its trimmed output.
 local function date(zone, args)
   local argv = { "TZ=" .. zone, "/bin/date" }
   table.move(args, 1, #args, 3, argv)

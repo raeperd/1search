@@ -59,7 +59,6 @@ return {
     if #query < 2 then
       return {}
     end
-    -- The best 5; equal scores keep the list's order.
     local results = {}
     for _, pane in ipairs(panes) do
       local score = luacast.match(query, pane[1], pane[3])

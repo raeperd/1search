@@ -1,7 +1,6 @@
 #!/bin/sh
 # Runs the luacast.json RFC 8259 conformance checks and 1 KB / 56 KB / 1.1 MB
 # decode/encode benchmark against the bundled release Lua 5.4 binary and app/src/api.lua.
-# Usage: scripts/bench-json.sh
 set -eu
 cd "$(dirname "$0")/.."
 

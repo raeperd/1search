@@ -53,9 +53,14 @@ static int sys_fs_stat(lua_State *L) {
 }
 
 static int sys_sleep(lua_State *L) {
-    lua_Integer ms = luaL_checkinteger(L, 1);
+    lua_Number ms = luaL_checknumber(L, 1);
     if (ms > 0) {
-        struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+        double secs = ms / 1000.0;
+        time_t whole = (time_t)secs;
+        long nsec = (long)((secs - (double)whole) * 1e9);
+        if (nsec < 0) nsec = 0;
+        if (nsec > 999999999L) nsec = 999999999L;
+        struct timespec ts = { whole, nsec };
         nanosleep(&ts, NULL);
     }
     return 0;

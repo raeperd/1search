@@ -18,7 +18,7 @@ Use a bundled Lua 5.4 subprocess, not mlua.
 | Lua 5.4 (`//`, `utf8`) | Yes (5.4.9) | Yes (5.4.9) | Yes (5.4.9) | Not on LuaJIT (5.1) |
 | Cancel stuck code | Process-group `SIGKILL` | Hook + poll | Instruction hook | Process-group `SIGKILL` |
 | Call boundary | Stdin/stdout JSON | In-process | In-process | Stdin/stdout JSON |
-| Cost | `lua.c` (92 lines), `build.rs` (23), Lua JSON/plist | Already built (`mlua`, `ureq`, `plist`) | Manual `unsafe` stack FFI | Port to 5.1 or require Homebrew |
+| Cost | `lua.c` (97 lines), `build.rs` (24), Lua JSON/plist | Already built (`mlua`, `ureq`, `plist`) | Manual `unsafe` stack FFI | Port to 5.1 or require Homebrew |
 
 - One-way enforcement, zero Lua linkage in `luacast`, a self-contained `.app`, and Lua 5.4 support decided it.
 - `mlua` and raw C FFI win call latency and single-binary packaging, but both link C Lua into Rust and cannot enforce the boundary at the OS level.

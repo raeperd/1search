@@ -1,8 +1,16 @@
 -- The `luacast` API and one-way JSON-lines worker runtime. Runs inside a standalone Lua 5.4
 -- process spawned by extensions.rs: Rust sends requests on stdin; Lua replies with JSON + effects.
 
-local proto_out = io.output()
+local proto_in, proto_out = io.stdin, io.stdout
+local devnull = io.open("/dev/null", "r")
+if devnull then
+  io.input(devnull)
+  io.stdin = devnull
+end
 io.output(io.stderr)
+io.stdout = io.stderr
+local sys = _sys
+_sys = nil
 function print(...)
   local parts = {}
   for i = 1, select("#", ...) do
@@ -11,205 +19,384 @@ function print(...)
   io.stderr:write(table.concat(parts, "\t"), "\n")
 end
 
-local JSON_NULL = {}
-local ESC = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+local byte, sub, find = string.byte, string.sub, string.find
+local MAX_DEPTH = 128
+local JSON_NULL = setmetatable({}, {
+  __newindex = function()
+    error("luacast.json.null is read-only", 0)
+  end,
+  __tostring = function()
+    return "null"
+  end,
+  __metatable = false,
+})
+local JSON_OBJECTS = setmetatable({}, { __mode = "k" })
 
-local function encode_str(s)
-  return '"' .. s:gsub('[%z\1-\31\\"]', function(c)
-    return ESC[c] or string.format("\\u%04x", c:byte())
-  end) .. '"'
+local ESC = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+for b = 0, 31 do
+  local c = string.char(b)
+  if not ESC[c] then
+    ESC[c] = string.format("\\u%04x", b)
+  end
 end
 
-local function json_encode(v, pretty, depth)
+local INDENTS = setmetatable({}, {
+  __index = function(t, depth)
+    local s = "\n" .. string.rep("  ", depth)
+    t[depth] = s
+    return s
+  end,
+})
+
+local function sanitize_utf8(s)
+  local out, n, i, len = {}, 0, 1, #s
+  while i <= len do
+    local ok, err = utf8.len(s, i)
+    if ok then
+      n = n + 1
+      out[n] = sub(s, i)
+      break
+    end
+    if err > i then
+      n = n + 1
+      out[n] = sub(s, i, err - 1)
+    end
+    n = n + 1
+    out[n] = "\239\191\189"
+    i = err + 1
+  end
+  return table.concat(out, "", 1, n)
+end
+
+local function encode_str_into(s, buf, n)
+  local escaped = s:gsub('[%z\1-\31\\"]', ESC)
+  buf[n + 1] = '"'
+  buf[n + 2] = escaped
+  buf[n + 3] = '"'
+  return n + 3
+end
+
+local function encode_val(v, pretty, depth, buf, n, visiting)
   local t = type(v)
   if v == nil or v == JSON_NULL then
-    return "null"
+    buf[n + 1] = "null"
+    return n + 1
   elseif t == "boolean" then
-    return v and "true" or "false"
+    buf[n + 1] = v and "true" or "false"
+    return n + 1
   elseif t == "number" then
     if v ~= v or v == math.huge or v == -math.huge then
       error("cannot encode non-finite number as JSON", 0)
     end
-    return math.type(v) == "integer" and string.format("%d", v) or tostring(v)
+    if math.type(v) == "integer" then
+      buf[n + 1] = string.format("%d", v)
+    else
+      local s = tostring(v)
+      if tonumber(s) ~= v then
+        s = string.format("%.17g", v)
+      end
+      if find(s, ",", 1, true) then
+        s = (s:gsub(",", "."))
+      end
+      buf[n + 1] = s
+    end
+    return n + 1
   elseif t == "string" then
-    return encode_str(v)
+    return encode_str_into(v, buf, n)
   elseif t ~= "table" then
     error("cannot encode " .. t .. " as JSON", 0)
   end
-  if next(v) == nil then
-    return "[]"
+  if visiting[v] then
+    error("cannot encode cyclic table as JSON", 0)
   end
-  local count, max_i, all_int, all_str = 0, 0, true, true
+  if depth >= MAX_DEPTH then
+    error("JSON nesting depth exceeded", 0)
+  end
+  local count, max_i, all_int, all_str, keys = 0, 0, true, true, nil
   for k in pairs(v) do
     count = count + 1
-    if math.type(k) == "integer" and k >= 1 then
+    if type(k) == "string" then
+      all_int = false
+      if all_str then
+        if not keys then keys = {} end
+        keys[count] = k
+      end
+    elseif math.type(k) == "integer" and k >= 1 then
       if k > max_i then max_i = k end
       all_str = false
-    elseif type(k) == "string" then
-      all_int = false
     else
       all_int, all_str = false, false
     end
   end
-  depth = depth or 0
-  local pad = pretty and ("\n" .. string.rep("  ", depth + 1)) or ""
-  local close = pretty and ("\n" .. string.rep("  ", depth)) or ""
+  if count == 0 then
+    buf[n + 1] = JSON_OBJECTS[v] and "{}" or "[]"
+    return n + 1
+  end
+  visiting[v] = true
+  local pad = pretty and INDENTS[depth + 1] or ""
+  local close = pretty and INDENTS[depth] or ""
   local sep = pretty and ("," .. pad) or ","
   if all_int and max_i == count then
-    local parts = {}
+    n = n + 1
+    buf[n] = pretty and ("[" .. pad) or "["
     for i = 1, count do
-      parts[i] = json_encode(v[i], pretty, depth + 1)
+      if i > 1 then
+        n = n + 1
+        buf[n] = sep
+      end
+      n = encode_val(v[i], pretty, depth + 1, buf, n, visiting)
     end
-    return "[" .. pad .. table.concat(parts, sep) .. close .. "]"
+    n = n + 1
+    buf[n] = pretty and (close .. "]") or "]"
+    visiting[v] = nil
+    return n
   elseif all_str then
-    local keys, parts = {}, {}
-    for k in pairs(v) do
-      keys[#keys + 1] = k
+    if pretty then
+      table.sort(keys)
     end
-    table.sort(keys)
     local colon = pretty and ": " or ":"
-    for i, k in ipairs(keys) do
-      parts[i] = encode_str(k) .. colon .. json_encode(v[k], pretty, depth + 1)
+    n = n + 1
+    buf[n] = pretty and ("{" .. pad) or "{"
+    for i = 1, count do
+      if i > 1 then
+        n = n + 1
+        buf[n] = sep
+      end
+      local k = keys[i]
+      n = encode_str_into(k, buf, n)
+      n = n + 1
+      buf[n] = colon
+      n = encode_val(v[k], pretty, depth + 1, buf, n, visiting)
     end
-    return "{" .. pad .. table.concat(parts, sep) .. close .. "}"
+    n = n + 1
+    buf[n] = pretty and (close .. "}") or "}"
+    visiting[v] = nil
+    return n
   end
+  visiting[v] = nil
   error("cannot encode table with mixed or sparse keys as JSON", 0)
 end
 
-local UNESC = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
+local function json_encode(v, pretty)
+  local buf = {}
+  local n = encode_val(v, pretty, 0, buf, 0, {})
+  local out = table.concat(buf, "", 1, n)
+  if not utf8.len(out) then
+    out = sanitize_utf8(out)
+  end
+  return out
+end
+
+local UNESC_BYTE = { [34] = '"', [92] = "\\", [47] = "/", [98] = "\b", [102] = "\f", [110] = "\n", [114] = "\r", [116] = "\t" }
+
+local function skip_ws(s, i)
+  local b = byte(s, i)
+  while b == 32 or b == 9 or b == 10 or b == 13 do
+    i = i + 1
+    b = byte(s, i)
+  end
+  return i
+end
+
+local function parse_str(s, i)
+  i = i + 1
+  local j = find(s, '[%z\1-\31\\"]', i)
+  if not j then
+    error("unterminated JSON string", 0)
+  end
+  if byte(s, j) == 34 then
+    return sub(s, i, j - 1), j + 1
+  end
+  local out, n = {}, 0
+  while true do
+    if j > i then
+      n = n + 1
+      out[n] = sub(s, i, j - 1)
+    end
+    local b = byte(s, j)
+    if b == 34 then
+      return table.concat(out, "", 1, n), j + 1
+    elseif b == 92 then
+      local eb = byte(s, j + 1)
+      local un = UNESC_BYTE[eb]
+      if un then
+        n = n + 1
+        out[n] = un
+        i = j + 2
+      elseif eb == 117 then
+        if not find(s, "^%x%x%x%x", j + 2) then
+          error("invalid unicode escape", 0)
+        end
+        local cp = tonumber(sub(s, j + 2, j + 5), 16)
+        i = j + 6
+        if cp >= 0xD800 and cp <= 0xDBFF then
+          if byte(s, i) ~= 92 or byte(s, i + 1) ~= 117 or not find(s, "^%x%x%x%x", i + 2) then
+            error("unpaired high surrogate in JSON string", 0)
+          end
+          local lo = tonumber(sub(s, i + 2, i + 5), 16)
+          if lo < 0xDC00 or lo > 0xDFFF then
+            error("unpaired high surrogate in JSON string", 0)
+          end
+          cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
+          i = i + 6
+        elseif cp >= 0xDC00 and cp <= 0xDFFF then
+          error("unpaired low surrogate in JSON string", 0)
+        end
+        n = n + 1
+        out[n] = utf8.char(cp)
+      else
+        error("invalid escape \\" .. (eb and string.char(eb) or ""), 0)
+      end
+    else
+      error("unescaped control character in JSON string", 0)
+    end
+    j = find(s, '[%z\1-\31\\"]', i)
+    if not j then
+      error("unterminated JSON string", 0)
+    end
+  end
+end
+
+local function parse_num(s, i)
+  local start = i
+  local b = byte(s, i)
+  if b == 45 then
+    i = i + 1
+    b = byte(s, i)
+  end
+  if b == 48 then
+    i = i + 1
+    b = byte(s, i)
+  elseif b and b >= 49 and b <= 57 then
+    i = i + 1
+    b = byte(s, i)
+    while b and b >= 48 and b <= 57 do
+      i = i + 1
+      b = byte(s, i)
+    end
+  else
+    error("invalid JSON at byte " .. start, 0)
+  end
+  if b == 46 then
+    i = i + 1
+    b = byte(s, i)
+    if not (b and b >= 48 and b <= 57) then
+      error("invalid JSON number at byte " .. start, 0)
+    end
+    i = i + 1
+    b = byte(s, i)
+    while b and b >= 48 and b <= 57 do
+      i = i + 1
+      b = byte(s, i)
+    end
+  end
+  if b == 101 or b == 69 then
+    i = i + 1
+    b = byte(s, i)
+    if b == 43 or b == 45 then
+      i = i + 1
+      b = byte(s, i)
+    end
+    if not (b and b >= 48 and b <= 57) then
+      error("invalid JSON number at byte " .. start, 0)
+    end
+    i = i + 1
+    b = byte(s, i)
+    while b and b >= 48 and b <= 57 do
+      i = i + 1
+      b = byte(s, i)
+    end
+  end
+  local raw = sub(s, start, i - 1)
+  local num = tonumber(raw)
+  if not num and find(raw, ".", 1, true) then
+    num = tonumber((raw:gsub("%.", ",")))
+  end
+  if not num or num == math.huge or num == -math.huge then
+    error("JSON number out of range at byte " .. start, 0)
+  end
+  return num, i
+end
+
+local parse_val
+function parse_val(s, i, keep_null, depth)
+  i = skip_ws(s, i)
+  local b = byte(s, i)
+  if b == 34 then
+    return parse_str(s, i)
+  elseif b == 123 then
+    if depth >= MAX_DEPTH then
+      error("JSON nesting depth exceeded", 0)
+    end
+    i = skip_ws(s, i + 1)
+    local obj = {}
+    if byte(s, i) == 125 then
+      JSON_OBJECTS[obj] = true
+      return obj, i + 1
+    end
+    while true do
+      if byte(s, i) ~= 34 then error("expected string key", 0) end
+      local k
+      k, i = parse_str(s, i)
+      i = skip_ws(s, i)
+      if byte(s, i) ~= 58 then error("expected ':'", 0) end
+      local v
+      v, i = parse_val(s, i + 1, keep_null, depth + 1)
+      obj[k] = v
+      i = skip_ws(s, i)
+      local sep = byte(s, i)
+      if sep == 125 then
+        return obj, i + 1
+      elseif sep ~= 44 then
+        error("expected ',' or '}'", 0)
+      end
+      i = skip_ws(s, i + 1)
+    end
+  elseif b == 91 then
+    if depth >= MAX_DEPTH then
+      error("JSON nesting depth exceeded", 0)
+    end
+    i = skip_ws(s, i + 1)
+    local arr = {}
+    if byte(s, i) == 93 then
+      return arr, i + 1
+    end
+    local n = 0
+    while true do
+      local v
+      v, i = parse_val(s, i, keep_null, depth + 1)
+      n = n + 1
+      arr[n] = v
+      i = skip_ws(s, i)
+      local sep = byte(s, i)
+      if sep == 93 then
+        return arr, i + 1
+      elseif sep ~= 44 then
+        error("expected ',' or ']'", 0)
+      end
+      i = i + 1
+    end
+  elseif b == 116 and sub(s, i, i + 3) == "true" then
+    return true, i + 4
+  elseif b == 102 and sub(s, i, i + 4) == "false" then
+    return false, i + 5
+  elseif b == 110 and sub(s, i, i + 3) == "null" then
+    return keep_null and JSON_NULL or nil, i + 4
+  else
+    return parse_num(s, i)
+  end
+end
 
 local function json_decode(s, keep_null)
   if type(s) ~= "string" then
     error("expected JSON string", 0)
   end
-  local i, len = 1, #s
-  local function ws()
-    i = s:match("^[ \t\r\n]*()", i)
+  if not utf8.len(s) then
+    error("invalid UTF-8 in JSON", 0)
   end
-  local function parse_str()
-    i = i + 1
-    local out = {}
-    while i <= len do
-      local j = s:find('[%z\1-\31\\"]', i)
-      if not j then
-        error("unterminated JSON string", 0)
-      end
-      if j > i then
-        out[#out + 1] = s:sub(i, j - 1)
-      end
-      local c = s:sub(j, j)
-      if c == '"' then
-        i = j + 1
-        return table.concat(out)
-      elseif c == "\\" then
-        local e = s:sub(j + 1, j + 1)
-        if UNESC[e] then
-          out[#out + 1] = UNESC[e]
-          i = j + 2
-        elseif e == "u" then
-          local hex = s:sub(j + 2, j + 5)
-          local cp = #hex == 4 and tonumber(hex, 16)
-          if not cp then
-            error("invalid unicode escape", 0)
-          end
-          i = j + 6
-          if cp >= 0xD800 and cp <= 0xDBFF and s:sub(i, i + 1) == "\\u" then
-            local lo = tonumber(s:sub(i + 2, i + 5), 16)
-            if lo and lo >= 0xDC00 and lo <= 0xDFFF then
-              cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
-              i = i + 6
-            end
-          end
-          out[#out + 1] = utf8.char(cp)
-        else
-          error("invalid escape \\" .. e, 0)
-        end
-      else
-        error("unescaped control character in JSON string", 0)
-      end
-    end
-    error("unterminated JSON string", 0)
-  end
-  local parse
-  function parse()
-    ws()
-    local c = s:sub(i, i)
-    if c == '"' then
-      return parse_str()
-    elseif c == "{" then
-      i = i + 1
-      local obj = {}
-      ws()
-      if s:sub(i, i) == "}" then
-        i = i + 1
-        return obj
-      end
-      while true do
-        ws()
-        if s:sub(i, i) ~= '"' then error("expected string key", 0) end
-        local k = parse_str()
-        ws()
-        if s:sub(i, i) ~= ":" then error("expected ':'", 0) end
-        i = i + 1
-        obj[k] = parse()
-        ws()
-        local sep = s:sub(i, i)
-        if sep == "}" then
-          i = i + 1
-          return obj
-        elseif sep ~= "," then
-          error("expected ',' or '}'", 0)
-        end
-        i = i + 1
-      end
-    elseif c == "[" then
-      i = i + 1
-      local arr = {}
-      ws()
-      if s:sub(i, i) == "]" then
-        i = i + 1
-        return arr
-      end
-      while true do
-        arr[#arr + 1] = parse()
-        ws()
-        local sep = s:sub(i, i)
-        if sep == "]" then
-          i = i + 1
-          return arr
-        elseif sep ~= "," then
-          error("expected ',' or ']'", 0)
-        end
-        i = i + 1
-      end
-    elseif s:sub(i, i + 3) == "true" then
-      i = i + 4
-      return true
-    elseif s:sub(i, i + 4) == "false" then
-      i = i + 5
-      return false
-    elseif s:sub(i, i + 3) == "null" then
-      i = i + 4
-      return keep_null and JSON_NULL or nil
-    else
-      local num = s:match("^%-?0%.%d+[eE][+-]?%d+", i)
-        or s:match("^%-?[1-9]%d*%.%d+[eE][+-]?%d+", i)
-        or s:match("^%-?0[eE][+-]?%d+", i)
-        or s:match("^%-?[1-9]%d*[eE][+-]?%d+", i)
-        or s:match("^%-?0%.%d+", i)
-        or s:match("^%-?[1-9]%d*%.%d+", i)
-        or s:match("^%-?[1-9]%d*", i)
-        or s:match("^%-?0", i)
-      if not num then
-        error("invalid JSON at byte " .. i, 0)
-      end
-      i = i + #num
-      return tonumber(num)
-    end
-  end
-  local value = parse()
-  ws()
-  if i <= len then
+  local value, i = parse_val(s, 1, keep_null, 0)
+  i = skip_ws(s, i)
+  if i <= #s then
     error("trailing JSON at byte " .. i, 0)
   end
   return value
@@ -289,14 +476,21 @@ local function plist_parse(xml)
 end
 
 local function send(msg)
-  proto_out:write(json_encode(msg, false), "\n")
+  local ok, encoded = pcall(json_encode, msg, false)
+  if not ok then
+    local err = tostring(encoded)
+    if not utf8.len(err) then
+      err = sanitize_utf8(err)
+    end
+    encoded = '{"ok":false,"error":"' .. err:gsub('[%z\1-\31\\"]', ESC) .. '","effects":[]}'
+  end
+  proto_out:write(encoded, "\n")
   proto_out:flush()
 end
 
-local init = json_decode(assert(io.read("l")), false)
+local init = json_decode(assert(proto_in:read("l")), false)
 local name, entry = init.name, init.entry
 local current_config, effects, call_timeout = init.config or {}, {}, 5
-local errfile = os.tmpname()
 local home = os.getenv("HOME")
 
 local function sh_quote(s)
@@ -308,12 +502,18 @@ local function exec(prog, args)
   for _, a in ipairs(args or {}) do
     parts[#parts + 1] = sh_quote(a)
   end
-  local pipe = assert(io.popen(table.concat(parts, " ") .. " </dev/null 2>" .. sh_quote(errfile), "r"))
+  local errfile = os.tmpname()
+  local pipe, open_err = io.popen(table.concat(parts, " ") .. " </dev/null 2>" .. sh_quote(errfile), "r")
+  if not pipe then
+    os.remove(errfile)
+    error(open_err, 0)
+  end
   local out = pipe:read("a") or ""
   local _, why, code = pipe:close()
   local ef = io.open(errfile, "r")
   local err = ef and ef:read("a") or ""
   if ef then ef:close() end
+  os.remove(errfile)
   return out, why == "exit" and code or nil, err
 end
 
@@ -344,13 +544,14 @@ local function nfc(text)
 end
 
 local function is_str_array(v)
-  if type(v) ~= "table" then return false end
-  local n = 0
+  if type(v) ~= "table" or v == JSON_NULL then return false end
+  local n, max_i = 0, 0
   for k, val in pairs(v) do
     if math.type(k) ~= "integer" or k < 1 or type(val) ~= "string" then return false end
+    if k > max_i then max_i = k end
     n = n + 1
   end
-  return n == #v
+  return max_i == n
 end
 
 local function config_valid(field, v)
@@ -369,26 +570,26 @@ local function config_valid(field, v)
   elseif field == "app_dirs" or field == "hidden" or field == "favorites" or field == "disabled" then
     return is_str_array(v)
   elseif field == "aliases" then
-    if type(v) ~= "table" then return false end
+    if type(v) ~= "table" or v == JSON_NULL then return false end
     for k, val in pairs(v) do
       if type(k) ~= "string" or type(val) ~= "string" then return false end
     end
     return true
   elseif field == "hotkeys" then
-    if type(v) ~= "table" then return false end
+    if type(v) ~= "table" or v == JSON_NULL then return false end
     for k, val in pairs(v) do
-      if type(k) ~= "string" or not (type(val) == "string" or (type(val) == "table" and type(val.run) == "string")) then
+      if type(k) ~= "string" or not (type(val) == "string" or (type(val) == "table" and val ~= JSON_NULL and type(val.run) == "string")) then
         return false
       end
     end
     return true
   end
-  return true
+  return pcall(json_encode, v, false)
 end
 
 local function fs_list_raw(path)
-  if _sys then
-    return _sys.fs_list(path)
+  if sys then
+    return sys.fs_list(path)
   end
   local out, status = exec("/bin/ls", { "-A1", "--", path })
   local names = {}
@@ -401,8 +602,8 @@ local function fs_list_raw(path)
 end
 
 local function fs_stat_raw(path)
-  if _sys then
-    return _sys.fs_stat(path)
+  if sys then
+    return sys.fs_stat(path)
   end
   local real, rcode = exec("/bin/realpath", { path })
   if rcode ~= 0 then return nil end
@@ -417,8 +618,8 @@ local api = {
   exec = exec,
   sleep = function(ms)
     if ms > 0 then
-      if _sys then
-        _sys.sleep(ms)
+      if sys then
+        sys.sleep(ms)
       else
         exec("/bin/sleep", { string.format("%.3f", ms / 1000) })
       end
@@ -441,6 +642,12 @@ local api = {
     end,
   },
   json = {
+    null = JSON_NULL,
+    object = function(t)
+      t = t or {}
+      JSON_OBJECTS[t] = true
+      return t
+    end,
     decode = function(s)
       return json_decode(s, true)
     end,
@@ -450,10 +657,22 @@ local api = {
   },
   clipboard = {
     write = function(t, k)
+      if type(t) ~= "string" then
+        error("clipboard.write expects a string", 0)
+      end
+      if k ~= nil and type(k) ~= "string" then
+        error("clipboard.write media must be a string", 0)
+      end
       effects[#effects + 1] = { kind = "clipboard", text = t, media = k, paste = false }
     end,
   },
   paste = function(t, k)
+    if type(t) ~= "string" then
+      error("paste expects a string", 0)
+    end
+    if k ~= nil and type(k) ~= "string" then
+      error("paste media must be a string", 0)
+    end
     effects[#effects + 1] = { kind = "clipboard", text = t, media = k, paste = true }
   end,
   fs = {
@@ -517,7 +736,12 @@ local api = {
     __newindex = function(_, key, value)
       if config_valid(key, value) then
         current_config[key] = value
-        effects[#effects + 1] = { kind = "config_set", key = key, value = value }
+        local sent = value
+        if (key == "aliases" or key == "hotkeys") and next(value) == nil then
+          sent = {}
+          JSON_OBJECTS[sent] = true
+        end
+        effects[#effects + 1] = { kind = "config_set", key = key, value = sent }
       end
     end,
   }),
@@ -644,7 +868,7 @@ local function stored()
   end
   local text = assert(file:read("a"))
   file:close()
-  return api.json.decode(text)
+  return json_decode(text, false)
 end
 api.store = {
   get = function(key)
@@ -653,6 +877,9 @@ api.store = {
   set = function(key, value)
     local values = stored()
     values[key] = value
+    if next(values) == nil then
+      JSON_OBJECTS[values] = true
+    end
     local file = io.open(store, "w")
     if not file then
       api.exec("/bin/mkdir", { "-p", api.dir .. "/data" })
@@ -724,7 +951,6 @@ local ok_load, module = pcall(function()
 end)
 if not ok_load then
   send({ ok = false, error = tostring(module), effects = effects })
-  os.remove(errfile)
   return
 end
 
@@ -761,12 +987,13 @@ local function search(query, keyword)
     end
     next_id = next_id + 1
     callbacks[next_id], bucket[at] = fns, next_id
-    local icon = item.icon or default_icon
+    local icon = type(item.icon) == "string" and item.icon or default_icon
+    local subtitle = (item.subtitle == nil or item.subtitle == JSON_NULL) and "" or (item.subtitle .. "")
     rows[at] = {
       source = name,
       id = next_id,
       title = title,
-      subtitle = (item.subtitle or "") .. "",
+      subtitle = subtitle,
       icon = icon and (icon:sub(1, 1) == "/" and icon or dir .. "/" .. icon),
       actions = actions,
       score = item.score or 50,
@@ -791,14 +1018,14 @@ local function run(id, extra)
 end
 
 local declared = {
-  keyword = module.keyword,
+  keyword = type(module.keyword) == "string" and module.keyword or nil,
   query = module.query ~= nil,
   empty = module.empty == true,
   copied = module.copied ~= nil,
 }
 send({ ok = true, value = declared, effects = effects })
 
-for line in io.lines() do
+for line in proto_in:lines() do
   local req = json_decode(line, false)
   current_config, effects = req.config or {}, {}
   call_timeout = req.op == "run" and 30 or 5
@@ -819,4 +1046,3 @@ for line in io.lines() do
     send({ ok = false, error = tostring(result), effects = effects })
   end
 end
-os.remove(errfile)

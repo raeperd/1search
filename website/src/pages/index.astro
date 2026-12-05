@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import icon from "../assets/icon.svg?url";
 import Crescent from "../components/Crescent.astro";
+import Files from "../components/Files.astro";
 import Launcher from "../components/Launcher.astro";
 import Pairs from "../components/Pairs.astro";
 import Section from "../components/Section.astro";
@@ -140,27 +141,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
         />
       </Section>
 
-      <Section id="files" title="Settings are one JSON file.">
-        <p slot="lead">~/.luacast/config.json holds every setting. Changes apply when you save. Type theme, size, window, drag or login in the launcher to set those: the rows write the same file.</p>
-        <Pairs
-          title="~/.luacast"
-          pairs={[
-            ["config.json", "The hotkey, theme, window size, favourites and which extensions are off."],
-            ["extensions/", "Your Lua extensions."],
-          ]}
-        />
-        <Pairs
-          title="Keys"
-          pairs={[
-            ["⌃⌥Space", "Opens the launcher. Set another shortcut in config.json."],
-            ["↑ ↓ or ⌃N ⌃P", "Move the selection."],
-            ["↵", "Does the selected row's action."],
-            ["⌘K", "Opens the row's action menu."],
-            ["⌘1 to ⌘9", "Pick a row from an empty search."],
-            ["⌘,", "Opens config.json in your editor."],
-          ]}
-        />
-      </Section>
+      <Files />
 
       <Section id="install" title="Build it from source.">
         <p slot="lead">There is no download yet. You need macOS on Apple silicon, Rust and the Xcode command line tools.</p>

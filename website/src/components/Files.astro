@@ -1,0 +1,106 @@
+---
+// The #files section: ~/.luacast drawn as one window. Its folder is on the left and an example
+// config.json, a file the app accepts, on the right with a note beside the lines it explains.
+import { Code } from "astro:components";
+import example from "../assets/config.json?raw";
+import Pairs from "./Pairs.astro";
+
+const lines = example.trimEnd().split("\n");
+// The keys a note explains, how many lines from the first of them it spans, and the note.
+const notes: [string, number, string][] = [
+  ["hotkey", 1, "Opens the launcher."],
+  ["theme, size, window_mode, drag_to_move, launch_at_login", 5, "These five are also rows in the launcher: type theme, size, window, drag or login."],
+  ["keep_query_seconds", 1, "How long a closed search is kept."],
+  ["favorites", 1, "Listed first on an empty search."],
+  ["aliases", 1, "Type am to find Activity Monitor."],
+  ["hidden", 1, "Apps that never appear."],
+  ["disabled", 1, "Extensions that stay off."],
+  ["hotkeys", 4, "More shortcuts: one opens a search, the other runs a row."],
+];
+// Each group of the folder: its label, then its entries. A leading space puts one inside the folder above it.
+const folder: [string, string[]][] = [
+  ["You edit", ["config.json", "extensions/", " say.lua"]],
+  ["The app keeps", ["clipboard/", "clipboard.json", "data/", "picks.json", "position.json", "usage.json"]],
+];
+const numbered =
+  "[counter-reset:line] [&_.line]:before:mr-4 [&_.line]:before:inline-block [&_.line]:before:w-5 [&_.line]:before:text-right [&_.line]:before:text-soft/60 [&_.line]:before:content-[counter(line)] [&_.line]:before:[counter-increment:line]";
+---
+
+<section id="files" class="border-t border-rule">
+  <div class="mx-auto grid max-w-6xl gap-x-12 gap-y-10 px-5 py-16 lg:grid-cols-[5fr_7fr] lg:py-24">
+    <h2 class="font-display text-3xl/tight font-semibold tracking-tight text-balance sm:text-4xl/tight">Settings are one JSON file.</h2>
+    <div class="flex max-w-[60ch] flex-col gap-4 self-end text-soft">
+      <p>~/.luacast/config.json holds every setting. Changes apply when you save.</p>
+      <p>Type theme, size, window, drag or login in the launcher to set those: the rows write the same file.</p>
+    </div>
+
+    <figure class="grid min-w-0 overflow-hidden rounded-xl border border-rule bg-ground shadow-2xl shadow-black/15 lg:col-span-2 lg:grid-cols-[13rem_1fr]">
+      <figcaption class="sr-only">The folder ~/.luacast and an example config.json</figcaption>
+      <div class="flex flex-col border-rule bg-page/50 max-lg:border-b lg:border-r">
+        <p class="border-b border-rule px-4 py-2.5 font-mono text-sm">~/.luacast</p>
+        <div class="grid grid-cols-2 gap-x-4 gap-y-5 p-4 lg:grid-cols-1">
+          {
+            folder.map(([group, entries]) => (
+              <div>
+                <p class="font-mono text-xs tracking-widest text-soft uppercase">{group}</p>
+                <ul class="mt-2 font-mono text-sm/7">
+                  {entries.map((name) => (
+                    <li class:list={["-mx-2 truncate rounded-md px-2", name.startsWith(" ") && "ml-2 border-l border-rule pl-4 text-soft", name === "config.json" && "bg-rule"]}>
+                      {name.trim()}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          }
+          <p class="col-span-full text-xs/5 text-soft">
+            Clipboard history, the apps you open, each extension's store and where you dragged the window.
+          </p>
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <p class="flex items-end justify-between gap-4 border-b border-rule bg-page/50 px-4 pt-1.5 text-xs text-soft">
+          <span class="-mb-px rounded-t-md border border-rule border-b-ground bg-ground px-3 py-1.5 font-mono text-sm text-ink">config.json</span>
+          <span class="pb-2.5">⌘, opens this file</span>
+        </p>
+        <div class="grid lg:grid-cols-[auto_1fr]">
+          <Code
+            code={lines.join("\n")}
+            lang="json"
+            themes={{ light: "github-light", dark: "github-dark" }}
+            defaultColor="light-dark()"
+            class={`min-w-0 !bg-transparent p-4 text-sm/6 ${numbered}`}
+          />
+          <dl class="max-lg:border-t max-lg:border-rule lg:grid lg:py-4 lg:pr-4" style={`grid-template-rows: repeat(${lines.length}, 1.5rem)`}>
+            {
+              notes.map(([keys, span, note]) => (
+                <div
+                  class="flex gap-x-4 gap-y-1 border-rule px-4 py-3 max-lg:flex-col max-lg:not-last:border-b lg:my-1 lg:items-center lg:border-l lg:py-0 lg:pl-3"
+                  style={`grid-row: ${lines.findIndex((text) => text.startsWith(`  "${keys.split(",")[0]}"`)) + 1} / span ${span}`}
+                >
+                  <dt class="font-mono text-sm/6 lg:sr-only">{keys}</dt>
+                  <dd class:list={["text-sm/5 text-soft", span === 1 && "lg:truncate"]}>{note}</dd>
+                </div>
+              ))
+            }
+          </dl>
+        </div>
+      </div>
+    </figure>
+
+    <div class="lg:col-start-2">
+      <Pairs
+        title="Keys"
+        pairs={[
+          ["⌃⌥Space", "Opens the launcher. Set another shortcut in config.json."],
+          ["↑ ↓ or ⌃N ⌃P", "Move the selection."],
+          ["↵", "Does the selected row's action."],
+          ["⌘K", "Opens the row's action menu."],
+          ["⌘1 to ⌘9", "Pick a row from an empty search."],
+          ["⌘,", "Opens config.json in your editor."],
+        ]}
+      />
+    </div>
+  </div>
+</section>

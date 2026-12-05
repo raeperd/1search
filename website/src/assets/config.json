@@ -1,0 +1,17 @@
+{
+  "hotkey": "ctrl+alt+space",
+  "theme": "system",
+  "size": "default",
+  "window_mode": "expanded",
+  "drag_to_move": false,
+  "launch_at_login": true,
+  "keep_query_seconds": 30,
+  "favorites": ["Calendar", "Calculator"],
+  "aliases": { "Activity Monitor": "am" },
+  "hidden": ["Chess"],
+  "disabled": ["uninstall"],
+  "hotkeys": {
+    "ctrl+alt+c": "clip ",
+    "ctrl+alt+l": { "run": "lock screen" }
+  }
+}

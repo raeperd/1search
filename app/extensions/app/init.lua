@@ -1,5 +1,5 @@
 -- luacast's own commands: its settings, config file and folders, backups, updates, quitting.
-local repo = "https://github.com/raeperd/1search"
+local repo = "https://github.com/raeperd/luacast"
 local dir = luacast.dir
 -- Only opening the config file needs the file itself: where the app looks for it, as `config::path()` has it.
 local config_file = dir .. "/config.json"
@@ -54,7 +54,7 @@ local commands = {
   end },
   { title = "Check for Updates", run = function()
     -- Offline, or no release yet: the releases page.
-    local ok, body, status = pcall(luacast.http.get, "https://api.github.com/repos/raeperd/1search/releases/latest")
+    local ok, body, status = pcall(luacast.http.get, "https://api.github.com/repos/raeperd/luacast/releases/latest")
     local decoded, release = pcall(luacast.json.decode, ok and status == 200 and body or "")
     luacast.open(decoded and release.html_url or repo .. "/releases")
   end },

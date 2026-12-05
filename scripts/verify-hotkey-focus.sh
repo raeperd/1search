@@ -13,7 +13,7 @@ return { search = function(q) return { { title = "echo " .. q, copy = q } } end 
 LUA
 mkfifo "$work/control"
 LUACAST_CONTROL=1 LUACAST_DATA_DIR=$work \
-  app/target/debug/1search < "$work/control" > "$work/state" 2>/dev/null &
+  app/target/debug/luacast < "$work/control" > "$work/state" 2>/dev/null &
 app=$!
 exec 3> "$work/control"
 trap 'kill $app; rm -rf "$work"' EXIT

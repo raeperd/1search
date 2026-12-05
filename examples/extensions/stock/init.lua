@@ -1,4 +1,4 @@
--- Copy this folder to ~/.1search/extensions/. Try `stock 삼성`, or `삼전` through the query hook.
+-- Copy this folder to ~/.luacast/extensions/. Try `stock 삼성`, or `삼전` through the query hook.
 return {
   keyword = "stock",
 

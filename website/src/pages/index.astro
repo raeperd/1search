@@ -10,7 +10,7 @@ import "../styles/global.css";
 const repo = "https://github.com/raeperd/1search";
 const description =
   "A minimal launcher for macOS. One Rust process of about 1,350 lines, and most features are Lua files you can read and change.";
-const extension = `-- ~/.1search/extensions/say.lua
+const extension = `-- ~/.luacast/extensions/say.lua
 return {
   keyword = "say",  -- optional: \`say hello\` runs only this extension
   search = function(q)
@@ -24,8 +24,8 @@ return {
 }`;
 const build = `git clone ${repo}
 cd 1search
-scripts/package.sh       # builds dist/1search.app and dist/1search.dmg
-open dist/1search.app    # then press Control+Option+Space`;
+scripts/package.sh       # builds dist/luacast.app and dist/luacast.dmg
+open dist/luacast.app    # then press Control+Option+Space`;
 const themes = { light: "github-light", dark: "github-dark" } as const;
 const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
 ---
@@ -35,16 +35,16 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>1search, a minimal launcher for macOS</title>
+    <title>luacast, a minimal launcher for macOS</title>
     <meta name="description" content={description} />
-    <meta property="og:title" content="1search" />
+    <meta property="og:title" content="luacast" />
     <meta property="og:description" content={description} />
     <link rel="icon" type="image/svg+xml" href={icon} />
   </head>
   <body class="overflow-x-clip bg-page bg-linear-to-b from-ground to-page bg-size-[100%_48rem] bg-no-repeat font-sans text-ink antialiased">
     <header class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-5 text-sm">
       <a href="#top" class="mr-auto flex items-center gap-2 font-display text-lg font-semibold">
-        <img src={icon} alt="" class="size-7 rounded-[0.4rem] ring-1 ring-rule" />1search
+        <img src={icon} alt="" class="size-7 rounded-[0.4rem] ring-1 ring-rule" />luacast
       </a>
       <a href="#features" class="text-soft hover:text-ink max-sm:hidden">Features</a>
       <a href="#extensions" class="text-soft hover:text-ink max-sm:hidden">Extensions</a>
@@ -68,7 +68,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
       <div class="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-12 px-5 pt-12 pb-20 lg:grid-cols-[5fr_7fr] lg:pb-28">
         <div class="flex flex-col items-start gap-6">
           <p class="max-w-[44ch] text-lg text-soft">
-            1search is a minimal launcher for macOS. It is one Rust process of about 1,350 lines, and most
+            luacast is a minimal launcher for macOS. It is one Rust process of about 1,350 lines, and most
             features are Lua files you can read and change.
           </p>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -106,7 +106,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
 
       <Section id="extensions" title="A feature is one Lua file.">
         <Fragment slot="lead">
-          <p>Save it in ~/.1search/extensions/ and it loads at once. Ask a coding agent for the feature you miss, then type its keyword.</p>
+          <p>Save it in ~/.luacast/extensions/ and it loads at once. Ask a coding agent for the feature you miss, then type its keyword.</p>
           <p>Most of the features above are bundled extensions written the same way. Yours replaces a bundled one of the same name.</p>
         </Fragment>
         <Code code={extension} lang="lua" themes={themes} defaultColor="light-dark()" class={code} />
@@ -122,7 +122,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
 
       <Section id="left-out" title="What we left out.">
         <Fragment slot="lead">
-          <p>1search used to ship window management, snippets, notes and quicklinks. They came out, and the Rust core is about 1,350 lines.</p>
+          <p>luacast used to ship window management, snippets, notes and quicklinks. They came out, and the Rust core is about 1,350 lines.</p>
           <p>Write back the ones you miss, the way you want them.</p>
         </Fragment>
         <Pairs
@@ -139,9 +139,9 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
       </Section>
 
       <Section id="files" title="Settings are one JSON file.">
-        <p slot="lead">~/.1search/config.json holds every setting. Changes apply when you save. Type theme, size, window, drag or login in the launcher to set those: the rows write the same file.</p>
+        <p slot="lead">~/.luacast/config.json holds every setting. Changes apply when you save. Type theme, size, window, drag or login in the launcher to set those: the rows write the same file.</p>
         <Pairs
-          title="~/.1search"
+          title="~/.luacast"
           pairs={[
             ["config.json", "The hotkey, theme, window size, favourites and which extensions are off."],
             ["extensions/", "Your Lua extensions."],
@@ -168,7 +168,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
 
     <footer class="border-t border-rule">
       <div class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-5 py-8 text-sm text-soft">
-        <p class="mr-auto">1search is built with Rust, Rune and Lua 5.4.</p>
+        <p class="mr-auto">luacast is built with Rust, Rune and Lua 5.4.</p>
         <a href={repo} class="hover:text-ink">GitHub</a>
         <a href={`${repo}/issues`} class="hover:text-ink">Issues</a>
       </div>

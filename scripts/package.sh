@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/1search.app and dist/1search.dmg, versioned from app/Cargo.toml.
+# Builds dist/luacast.app and dist/luacast.dmg, versioned from app/Cargo.toml.
 # With SIGN_KEYCHAIN set to a keychain holding a Developer ID Application certificate, both are
 # signed for notarization; without it they are signed ad hoc, which only this Mac trusts.
 set -eu
@@ -13,10 +13,10 @@ sign() {
 }
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' app/Cargo.toml | head -n 1)
 cargo build --release --manifest-path app/Cargo.toml
-app=dist/1search.app
-rm -rf "$app" dist/1search.dmg
+app=dist/luacast.app
+rm -rf "$app" dist/luacast.dmg
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "${CARGO_TARGET_DIR:-app/target}/release/1search" "$app/Contents/MacOS/"
+cp "${CARGO_TARGET_DIR:-app/target}/release/luacast" "$app/Contents/MacOS/"
 if [ -d app/extensions ]; then
   cp -R app/extensions "$app/Contents/Resources/extensions"
 fi
@@ -32,9 +32,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>dev.1search.app</string>
-  <key>CFBundleName</key><string>1search</string>
-  <key>CFBundleExecutable</key><string>1search</string>
+  <key>CFBundleIdentifier</key><string>dev.luacast.app</string>
+  <key>CFBundleName</key><string>luacast</string>
+  <key>CFBundleExecutable</key><string>luacast</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
@@ -43,17 +43,17 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
-      <key>CFBundleURLName</key><string>dev.1search.app</string>
+      <key>CFBundleURLName</key><string>dev.luacast.app</string>
       <key>CFBundleURLSchemes</key><array><string>luacast</string></array>
     </dict>
   </array>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>1search runs AppleScript for system commands.</string>
+  <key>NSAppleEventsUsageDescription</key><string>luacast runs AppleScript for system commands.</string>
 </dict>
 </plist>
 PLIST
 # The hardened runtime notarization requires blocks Apple Events unless the app is entitled to them.
 sign --options runtime --entitlements app/assets/entitlements.plist "$app"
-hdiutil create -volname 1search -srcfolder "$app" -ov -format UDZO dist/1search.dmg >/dev/null
-sign dist/1search.dmg
-du -sh "$app" dist/1search.dmg
+hdiutil create -volname luacast -srcfolder "$app" -ov -format UDZO dist/luacast.dmg >/dev/null
+sign dist/luacast.dmg
+du -sh "$app" dist/luacast.dmg

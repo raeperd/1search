@@ -284,7 +284,7 @@ fn a_run_hotkey_performs_the_top_row_without_showing_the_launcher() {
 #[test]
 fn launch_at_login_writes_and_removes_the_launch_agent() {
     let mut launcher = Launcher::start();
-    let agent = launcher.home.join("LaunchAgents/dev.1search.app.plist");
+    let agent = launcher.home.join("LaunchAgents/dev.luacast.app.plist");
     launcher.send("set launch_at_login true");
     let deadline = Instant::now() + Duration::from_secs(5);
     while !agent.exists() {
@@ -292,7 +292,7 @@ fn launch_at_login_writes_and_removes_the_launch_agent() {
         thread::sleep(Duration::from_millis(50));
     }
     let plist = std::fs::read_to_string(&agent).unwrap();
-    assert!(plist.contains(env!("CARGO_BIN_EXE_1search")), "{plist}");
+    assert!(plist.contains(env!("CARGO_BIN_EXE_luacast")), "{plist}");
     assert!(plist.contains("<key>RunAtLoad</key><true/>"));
     launcher.send("set launch_at_login false");
     let deadline = Instant::now() + Duration::from_secs(5);

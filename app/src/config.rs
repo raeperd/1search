@@ -90,5 +90,5 @@ fn load() -> Arc<Raw> {
 pub fn data_dir() -> PathBuf {
     std::env::var_os("LUACAST_DATA_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".1search"))
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".luacast"))
 }

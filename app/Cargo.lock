@@ -1658,6 +1658,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "luacast"
+version = "0.1.0"
+dependencies = [
+ "dispatch2",
+ "libc",
+ "mlua",
+ "notify",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "percent-encoding",
+ "plist",
+ "rune",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "luajit-src"
 version = "210.7.5+63c8f1a"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2316,26 +2336,6 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
-
-[[package]]
-name = "onesearch"
-version = "0.1.0"
-dependencies = [
- "dispatch2",
- "libc",
- "mlua",
- "notify",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-foundation 0.3.2",
- "percent-encoding",
- "plist",
- "rune",
- "serde",
- "serde_json",
- "ureq",
-]
 
 [[package]]
 name = "orbclient"

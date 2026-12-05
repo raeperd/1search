@@ -51,7 +51,7 @@ local actions = {
     osa(events .. "set visible of every process whose background only is false and visible is false to true") },
   { "Quit All Applications", "close apps", osa([[
 tell application "System Events" to set ids to bundle identifier of every process ¬
-  whose background only is false and name is not "Finder" and name is not "1search"
+  whose background only is false and name is not "Finder" and name is not "luacast"
 repeat with id_ in ids
   try
     ignoring application responses

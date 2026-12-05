@@ -192,7 +192,7 @@ fn open_opens_a_path() {
 #[test]
 fn confirm_answers_from_the_environment() {
     for (answer, expected) in [("yes", "true"), ("no", "false")] {
-        let mut launcher = Launcher::start_with(&[], |command| _ = command.env("NATIVECAST_CONFIRM", answer));
+        let mut launcher = Launcher::start_with(&[], |command| _ = command.env("LUACAST_CONFIRM", answer));
         launcher.install(
             "ask.lua",
             r#"return { search = function(q) return { { title = tostring(onesearch.confirm("Sure?")) } } end }"#,

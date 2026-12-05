@@ -5,8 +5,8 @@ local dir = onesearch.dir
 local config_file = dir .. "/config.json"
 
 -- `open` itself, for the flags `onesearch.open` does not take: -t opens in the default text editor
--- and -R selects in a Finder window. A test names another program in NATIVECAST_OPEN.
-local open = os.getenv("NATIVECAST_OPEN") or "/usr/bin/open"
+-- and -R selects in a Finder window. A test names another program in LUACAST_OPEN.
+local open = os.getenv("LUACAST_OPEN") or "/usr/bin/open"
 
 local function open_config()
   local file = assert(io.open(config_file, "a"))

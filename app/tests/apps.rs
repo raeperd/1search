@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[test]
 fn the_default_scopes_find_finder_core_services_apps_and_safari_once() {
     let mut launcher = Launcher::start_with(&[], |command| {
-        command.env_remove("NATIVECAST_APP_DIRS");
+        command.env_remove("LUACAST_APP_DIRS");
     });
     for (query, path) in [
         ("Finder", "/System/Library/CoreServices/Finder.app"),
@@ -34,7 +34,7 @@ fn the_default_scopes_find_finder_core_services_apps_and_safari_once() {
 fn an_app_picked_for_a_text_ranks_higher_for_the_start_of_that_text_only() {
     // Calendar was opened three times from other searches.
     let mut launcher = Launcher::start_with(&[], |command| {
-        let home = Path::new(command.get_envs().find(|(key, _)| *key == "NATIVECAST_DATA_DIR").unwrap().1.unwrap());
+        let home = Path::new(command.get_envs().find(|(key, _)| *key == "LUACAST_DATA_DIR").unwrap().1.unwrap());
         let calendar = home.join("apps/Calendar.app");
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as f64;
         let seeded = serde_json::json!({ calendar.display().to_string(): { "count": 3, "at": now } });

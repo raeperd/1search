@@ -1,5 +1,5 @@
 // The harness every e2e test file shares: `mod support;` then `use support::*;`.
-// The app runs with NATIVECAST_CONTROL, so it reads test commands on stdin and
+// The app runs with LUACAST_CONTROL, so it reads test commands on stdin and
 // prints its state as JSON on `snapshot`. Each test starts its own app in its
 // own folder. Run with scripts/test-e2e.sh: one app at a time on the machine,
 // since each registers the global shortcut and uses the system clipboard.
@@ -61,7 +61,7 @@ impl Launcher {
     /// Every bundled extension loaded, with this text in the config file when given.
     pub fn start_with_every_bundled_and_config(config: Option<&str>) -> Self {
         Self::launch(&[], &[], config, |command| {
-            command.env("NATIVECAST_BUILTIN_DIR", Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions"));
+            command.env("LUACAST_BUILTIN_DIR", Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions"));
         })
     }
 
@@ -129,13 +129,13 @@ impl Launcher {
 
         let mut command = Command::new(env!("CARGO_BIN_EXE_1search"));
         command
-            .env("NATIVECAST_LAUNCH_AGENTS_DIR", home.join("LaunchAgents"))
-            .env("NATIVECAST_CONTROL", "1")
-            .env("NATIVECAST_BUILTIN_DIR", home.join("bundled"))
-            .env("NATIVECAST_DATA_DIR", &home)
-            .env("NATIVECAST_APP_DIRS", home.join("apps"))
+            .env("LUACAST_LAUNCH_AGENTS_DIR", home.join("LaunchAgents"))
+            .env("LUACAST_CONTROL", "1")
+            .env("LUACAST_BUILTIN_DIR", home.join("bundled"))
+            .env("LUACAST_DATA_DIR", &home)
+            .env("LUACAST_APP_DIRS", home.join("apps"))
             // Run in place of /usr/bin/open: it opens nothing and writes down what it was asked.
-            .env("NATIVECAST_OPEN", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/open"))
+            .env("LUACAST_OPEN", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/open"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

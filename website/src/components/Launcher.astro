@@ -1,6 +1,7 @@
 ---
-// The launcher window, drawn with the app's sizes and colours, once per example search.
-// Radio inputs switch between the searches, so the demo needs no script.
+// The launcher window, drawn with the app's sizes and colours, once per example search, under the
+// chips that pick the search. Radio inputs switch between the searches, so the demo needs no script.
+// The window fills the width it is given: from `sm` up it is zoomed, so it stays in proportion.
 import Crescent from "./Crescent.astro";
 const tile = "bg-page text-soft";
 const app = (name: string, tone: string) => ({
@@ -19,9 +20,9 @@ const searches = [
 ];
 ---
 
-<fieldset class="flex flex-wrap items-center gap-2">
+<fieldset class="mt-12 flex w-full min-w-0 flex-wrap items-center justify-center gap-2">
   <legend class="sr-only">Example searches</legend>
-  <span class="order-2 font-mono text-xs text-soft">Try</span>
+  <span class="font-mono text-xs text-soft sm:text-sm">Try</span>
   {
     searches.map(({ text, rows }, index) => (
       <>
@@ -34,11 +35,11 @@ const searches = [
         />
         <label
           for={`search-${index}`}
-          class="order-2 cursor-pointer rounded-full border border-rule px-3 py-1 font-mono text-xs outline-offset-2 outline-ink hover:border-ink"
+          class="cursor-pointer rounded-full border border-rule px-3 py-1 font-mono text-xs outline-offset-2 outline-ink hover:border-ink sm:px-4 sm:py-1.5 sm:text-sm"
         >
           {text}
         </label>
-        <div class="order-1 mb-3 hidden basis-full overflow-hidden rounded-xl border border-rule bg-linear-to-b from-ground to-page font-system shadow-2xl shadow-black/15">
+        <div class="order-1 mt-3 hidden basis-full overflow-hidden rounded-xl border border-rule bg-linear-to-b from-ground to-page text-left font-system shadow-2xl shadow-black/15 sm:mt-4 sm:[zoom:1.2] lg:[zoom:1.5]">
           <p class="mx-2 mt-1.5 flex h-10 items-center gap-3 rounded-full bg-bar px-3 text-xl/7 text-on-bar">
             <Crescent class="mx-1 size-5 shrink-0" />
             {text}

@@ -1,7 +1,6 @@
 name: Website preview
 
-# Vercel's own pull request comments are off, because it posts one on every pull request. This
-# posts the preview link only on pull requests that change website/.
+# Vercel's own pull request comments are off, because it posts one on every pull request.
 on: deployment_status
 
 permissions:

@@ -15,7 +15,7 @@ fn main() {
         .arg(lua.include_dir())
         .arg("lua.c")
         .arg(lua.lib_dir().join(format!("lib{}.a", lua.libs()[0])))
-        .args(["-lm", "-o"])
+        .args(["-framework", "CoreFoundation", "-lm", "-o"])
         .arg(&bin)
         .status()
         .expect("cc");

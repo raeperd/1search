@@ -480,6 +480,59 @@ fn plist_reads_a_property_list_as_a_table() {
 }
 
 #[test]
+fn plist_reads_binary_entities_utf8_numbers_dates_and_data() {
+    let mut launcher = Launcher::start();
+    let long = "가".repeat(120);
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Amp</key><string>A &amp; B &lt;C&gt;</string>
+<key>Hangul</key><string>카카오톡</string>
+<key>Long</key><string>{long}</string>
+<key>Count</key><integer>42</integer>
+<key>Ratio</key><real>1.5</real>
+<key>Flag</key><false/>
+<key>Stamp</key><date>2026-01-02T03:04:05Z</date>
+<key>Blob</key><data>aGVsbG8=</data>
+</dict></plist>"#
+    );
+    let xml_path = launcher.home.join("xml.plist");
+    let bin_path = launcher.home.join("bin.plist");
+    std::fs::write(&xml_path, xml).unwrap();
+    let status = std::process::Command::new("/usr/bin/plutil")
+        .args(["-convert", "binary1", "-o"])
+        .arg(&bin_path)
+        .arg(&xml_path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(std::fs::read(&bin_path).unwrap().starts_with(b"bplist"));
+    std::fs::write(launcher.home.join("bad.plist"), "not a plist").unwrap();
+
+    launcher.install(
+        "plist_rich.lua",
+        r#"return { search = function(q)
+            local function check(p)
+                local v = luacast.plist.read(p)
+                return v.Amp == "A & B <C>"
+                    and v.Hangul == "카카오톡"
+                    and v.Long == string.rep("가", 120)
+                    and v.Count == 42 and math.type(v.Count) == "integer"
+                    and v.Ratio == 1.5 and math.type(v.Ratio) == "float"
+                    and v.Flag == false
+                    and v.Stamp == 1767323045
+                    and v.Blob == "hello"
+            end
+            return { { title = tostring(check(luacast.dir .. "/xml.plist"))
+                .. " " .. tostring(check(luacast.dir .. "/bin.plist"))
+                .. " " .. tostring(luacast.plist.read(luacast.dir .. "/bad.plist")) } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("true true nil");
+}
+
+#[test]
 fn an_extension_that_asks_for_it_searches_an_empty_text() {
     let mut launcher = Launcher::start();
     launcher.install(

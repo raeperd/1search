@@ -6,7 +6,7 @@ local symbols = { ["$"] = "usd", ["€"] = "eur", ["£"] = "gbp", ["¥"] = "jpy"
 local settings = require("settings")
 
 local function rates_url()
-  local url = onesearch.config.rates_url
+  local url = luacast.config.rates_url
   return type(url) == "string" and url or "https://open.er-api.com/v6/latest/USD"
 end
 
@@ -14,15 +14,15 @@ end
 -- A failed fetch waits five minutes before the next try, so typing offline stays quick.
 local function load_rates(saved)
   if saved and os.time() - saved.fetched < 6 * 3600 then return saved end
-  if os.time() - (onesearch.store.get("rates_tried") or 0) < 300 then return saved end
-  onesearch.store.set("rates_tried", os.time())
+  if os.time() - (luacast.store.get("rates_tried") or 0) < 300 then return saved end
+  luacast.store.set("rates_tried", os.time())
   local ok, fresh = pcall(function()
-    local body, status = onesearch.http.get(rates_url())
+    local body, status = luacast.http.get(rates_url())
     if status ~= 200 then error("status " .. status) end
-    return { fetched = os.time(), rates = onesearch.json.decode(body).rates }
+    return { fetched = os.time(), rates = luacast.json.decode(body).rates }
   end)
   if ok and type(fresh.rates) == "table" then
-    onesearch.store.set("rates", fresh)
+    luacast.store.set("rates", fresh)
     return fresh
   end
   return saved
@@ -46,7 +46,7 @@ return function(text, evaluate_amount)
   local value, tidied = evaluate_amount(expression)
   if not value then return nil end
   from, to = from:upper(), to:upper()
-  local saved = onesearch.store.get("rates")
+  local saved = luacast.store.get("rates")
   -- Codes the stored rates lack are not currencies, so they are not worth a fetch.
   if saved and not (saved.rates[from] and saved.rates[to]) then return nil end
   saved = load_rates(saved)

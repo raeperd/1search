@@ -39,7 +39,7 @@ local zones = {
 local function date(zone, args)
   local argv = { "TZ=" .. zone, "/bin/date" }
   table.move(args, 1, #args, 3, argv)
-  local out, status, err = onesearch.exec("/usr/bin/env", argv)
+  local out, status, err = luacast.exec("/usr/bin/env", argv)
   if status ~= 0 then error(err, 0) end
   return (out:gsub("%s+$", ""))
 end

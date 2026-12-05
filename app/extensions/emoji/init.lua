@@ -32,10 +32,10 @@ local function row(entry, tone, pins)
     title = char .. " " .. entry.name,
     subtitle = entry.keywords,
     run = function()
-      local counts = onesearch.store.get("counts") or {}
+      local counts = luacast.store.get("counts") or {}
       counts[entry.char] = (counts[entry.char] or 0) + 1
-      onesearch.store.set("counts", counts)
-      onesearch.paste(char)
+      luacast.store.set("counts", counts)
+      luacast.paste(char)
     end,
     actions = {
       { title = "Copy to Clipboard", copy = char },
@@ -43,19 +43,19 @@ local function row(entry, tone, pins)
         title = "Unpin",
         run = function()
           local kept = {}
-          for _, pin in ipairs(onesearch.store.get("pins") or {}) do
+          for _, pin in ipairs(luacast.store.get("pins") or {}) do
             if pin ~= entry.char then
               kept[#kept + 1] = pin
             end
           end
-          onesearch.store.set("pins", kept)
+          luacast.store.set("pins", kept)
         end,
       } or {
         title = "Pin",
         run = function()
-          local saved = onesearch.store.get("pins") or {}
+          local saved = luacast.store.get("pins") or {}
           saved[#saved + 1] = entry.char
-          onesearch.store.set("pins", saved)
+          luacast.store.set("pins", saved)
         end,
       },
     },
@@ -71,7 +71,7 @@ local function favourites(tone, pins)
     end
   end
   local used = {}
-  for char, count in pairs(onesearch.store.get("counts") or {}) do
+  for char, count in pairs(luacast.store.get("counts") or {}) do
     if by_char[char] and not shown[char] then
       used[#used + 1] = { char = char, count = count }
     end
@@ -93,8 +93,8 @@ return {
     if not ctx.keyword then
       return {}
     end
-    local tone = tones[onesearch.config.skin_tone]
-    local pins = onesearch.store.get("pins") or {}
+    local tone = tones[luacast.config.skin_tone]
+    local pins = luacast.store.get("pins") or {}
     q = q:lower()
     if q == "" then
       return favourites(tone, pins)
@@ -102,13 +102,13 @@ return {
     -- The best 30; text inside a keyword ranks below every other match, and equal scores keep the list's order.
     local matches = {}
     for _, entry in ipairs(entries) do
-      local score = onesearch.match(q, entry.name, entry.words) or entry.keywords:find(q, 1, true) and 30
+      local score = luacast.match(q, entry.name, entry.words) or entry.keywords:find(q, 1, true) and 30
       if score then
         matches[#matches + 1] = { entry = entry, score = score }
       end
     end
     local results = {}
-    for i, match in ipairs(onesearch.best(matches, 30)) do
+    for i, match in ipairs(luacast.best(matches, 30)) do
       results[i] = row(match.entry, tone, pins)
       results[i].score = match.score
     end

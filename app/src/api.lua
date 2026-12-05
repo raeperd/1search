@@ -1,4 +1,4 @@
--- The `onesearch` API and extension loader, built over the minimal native primitives extensions.rs
+-- The `luacast` API and extension loader, built over the minimal native primitives extensions.rs
 -- provides. Runs once in each extension's Lua state.
 local name, entry, native = ...
 local home = os.getenv("HOME")
@@ -91,7 +91,7 @@ local api = {
     end,
   }),
 }
-onesearch = api
+luacast = api
 
 local INITIALS = {
   "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
@@ -252,7 +252,7 @@ end
 -- Opens a path or a URL as a double click in Finder would. A test names another program in
 -- LUACAST_OPEN, which runs in place of `open` and writes its arguments down.
 function api.open(target)
-  if target:find("^onesearch://") then
+  if target:find("^luacast://") then
     return native.link(target)
   end
   if select(2, api.exec(os.getenv("LUACAST_OPEN") or "/usr/bin/open", { target })) ~= 0 then

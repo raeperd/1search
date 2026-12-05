@@ -195,8 +195,8 @@ fn an_extension_can_fetch_json_over_http() {
         "fetch.lua",
         &format!(
             r#"return {{ search = function(q)
-                 local body, status = onesearch.http.get("http://127.0.0.1:{port}/?q=" .. onesearch.url.encode(q))
-                 local item = onesearch.json.decode(body).items[1]
+                 local body, status = luacast.http.get("http://127.0.0.1:{port}/?q=" .. luacast.url.encode(q))
+                 local item = luacast.json.decode(body).items[1]
                  return {{ {{ title = item.name .. " " .. status }} }}
                end }}"#
         ),
@@ -211,7 +211,7 @@ fn a_fast_source_shows_before_a_slow_one_finishes() {
     launcher.install("fast.lua", &echo("fast"));
     launcher.install(
         "slow.lua",
-        r#"return { search = function(q) onesearch.sleep(2000) return { { title = "slow " .. q } } end }"#,
+        r#"return { search = function(q) luacast.sleep(2000) return { { title = "slow " .. q } } end }"#,
     );
     launcher.type_text("nine");
     assert!(!launcher.listed("fast nine").titles().contains(&"slow nine"));
@@ -226,7 +226,7 @@ fn typing_on_cancels_earlier_searches_without_reporting_an_error() {
         "cancel.lua",
         &format!(
             r#"return {{ search = function(q, ctx)
-                 if not onesearch.sleep(800) then
+                 if not luacast.sleep(800) then
                    local log = io.open({log:?}, "a") log:write(q, "\n") log:close()
                    return {{}}
                  end

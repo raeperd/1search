@@ -44,7 +44,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <array>
     <dict>
       <key>CFBundleURLName</key><string>dev.1search.app</string>
-      <key>CFBundleURLSchemes</key><array><string>onesearch</string></array>
+      <key>CFBundleURLSchemes</key><array><string>luacast</string></array>
     </dict>
   </array>
   <key>NSHighResolutionCapable</key><true/>

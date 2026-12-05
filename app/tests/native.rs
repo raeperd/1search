@@ -26,6 +26,6 @@ fn run(launcher: &mut Launcher, body: &str) -> String {
 fn paste_types_the_text_into_the_frontmost_window() {
     let mut launcher = Launcher::start();
     let window = TestWindow::open("native-paste");
-    run(&mut launcher, r#"onesearch.paste("pasted by 1search") write("done")"#);
+    run(&mut launcher, r#"luacast.paste("pasted by 1search") write("done")"#);
     wait_until("the text to arrive", || window.text() == "pasted by 1search");
 }

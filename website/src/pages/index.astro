@@ -17,7 +17,7 @@ return {
     return {
       {
         title = "Say " .. q,
-        run = function() onesearch.exec("/usr/bin/say", { q }) end,
+        run = function() luacast.exec("/usr/bin/say", { q }) end,
       },
     }
   end,
@@ -114,7 +114,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
           title="What an extension gets"
           pairs={[
             ["rows", "A title, and optionally a subtitle, an icon, a score, an action and more actions for the ⌘K menu."],
-            ["onesearch", "HTTP, JSON, exec, files, a per-extension store and the clipboard."],
+            ["luacast", "HTTP, JSON, exec, files, a per-extension store and the clipboard."],
             ["its own thread", "A slow or broken extension leaves the others alone."],
           ]}
         />

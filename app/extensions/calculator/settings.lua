@@ -8,7 +8,7 @@ function settings.format_number(text)
   local sign, whole, fraction = text:match("^(%-?)(%d+)%.?(%d*)$")
   if not sign then return text end
   local group, mark = ",", "."
-  if onesearch.config.number_format == "1.234,56" then group, mark = ".", "," end
+  if luacast.config.number_format == "1.234,56" then group, mark = ".", "," end
   if #whole >= 5 then whole = whole:reverse():gsub("%d%d%d", "%0" .. group):reverse():gsub("^%" .. group, "") end
   return sign .. whole .. (fraction ~= "" and mark .. fraction or "")
 end

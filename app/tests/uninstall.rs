@@ -11,17 +11,17 @@ use support::*;
 
 /// What the extension must move to the Trash, the app last.
 const OWNED: [&str; 5] = [
-    "library/Preferences/dev.onesearch.test.fake.plist",
-    "library/Caches/dev.onesearch.test.fake",
-    "library/Group Containers/ABCDE12345.dev.onesearch.test.fake",
+    "library/Preferences/dev.luacast.test.fake.plist",
+    "library/Caches/dev.luacast.test.fake",
+    "library/Group Containers/ABCDE12345.dev.luacast.test.fake",
     "library/Application Support/Fake",
     "apps/Fake.app",
 ];
 
 /// Near misses it must leave alone.
 const KEPT: [&str; 4] = [
-    "library/Caches/dev.onesearch.test.fakeXtra",
-    "library/Preferences/dev.onesearch.test.plist",
+    "library/Caches/dev.luacast.test.fakeXtra",
+    "library/Preferences/dev.luacast.test.plist",
     "library/Application Support/Fake Reader",
     "library/Preferences/Fake",
 ];
@@ -80,7 +80,7 @@ fn start(confirm: &str) -> Launcher {
         &plist,
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.onesearch.test.fake</string></dict></plist>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.luacast.test.fake</string></dict></plist>
 "#,
     )
     .unwrap();

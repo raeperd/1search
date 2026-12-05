@@ -2,7 +2,7 @@
 
 ## Context
 
-The launcher must take typing while the previous app stays active. Otherwise `onesearch.paste` pastes into the wrong app. macOS needs a non-activating `NSPanel` for that.
+The launcher must take typing while the previous app stays active. Otherwise `luacast.paste` pastes into the wrong app. macOS needs a non-activating `NSPanel` for that.
 
 [Rune](https://github.com/anomalyco/rune) and [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) both have one. Rune has no release. GPUI ships Zed. The UI already runs on Rune.
 

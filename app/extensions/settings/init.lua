@@ -62,7 +62,7 @@ return {
     -- The best 5; equal scores keep the list's order.
     local results = {}
     for _, pane in ipairs(panes) do
-      local score = onesearch.match(query, pane[1], pane[3])
+      local score = luacast.match(query, pane[1], pane[3])
       if score then
         results[#results + 1] = {
           title = pane[1],
@@ -72,6 +72,6 @@ return {
         }
       end
     end
-    return onesearch.best(results, 5)
+    return luacast.best(results, 5)
   end,
 }

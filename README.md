@@ -31,14 +31,14 @@ scripts/verify-hotkey-focus.sh  # the real shortcut and Korean IME, on an unlock
 ## Extensions
 
 - A file `~/.1search/extensions/<name>.lua`, or a folder with `init.lua`, returning a table with `search`
-- The `onesearch` table gives HTTP, JSON, `exec`, files, a store and the clipboard
+- The `luacast` table gives HTTP, JSON, `exec`, files, a store and the clipboard
 - Example: copy `examples/extensions/stock` to `~/.1search/extensions/` and type `stock 삼성`
 
 ```lua
 return {
   keyword = "say",  -- optional: `say hello` runs only this extension
   search = function(q)
-    return { { title = "Say " .. q, run = function() onesearch.exec("/usr/bin/say", { q }) end } }
+    return { { title = "Say " .. q, run = function() luacast.exec("/usr/bin/say", { q }) end } }
   end,
 }
 ```

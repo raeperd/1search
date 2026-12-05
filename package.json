@@ -4,10 +4,10 @@
   "description": "Open-source macOS launcher with Lua extensions. Work in progress, nothing usable yet.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/raeperd/1search.git"
+    "url": "git+https://github.com/raeperd/luacast.git"
   },
-  "homepage": "https://github.com/raeperd/1search",
-  "bugs": "https://github.com/raeperd/1search/issues",
+  "homepage": "https://github.com/raeperd/luacast",
+  "bugs": "https://github.com/raeperd/luacast/issues",
   "keywords": ["launcher", "raycast-alternative", "macos", "extensions"],
   "files": ["README.md"],
   "scripts": {

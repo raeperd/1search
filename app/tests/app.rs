@@ -39,7 +39,7 @@ fn the_folder_commands_and_about_open_their_targets() {
     for (title, target) in [
         ("Open Data Folder", home.clone()),
         ("Open Extensions Folder", format!("{home}/extensions")),
-        ("About luacast", "https://github.com/raeperd/1search".to_string()),
+        ("About luacast", "https://github.com/raeperd/luacast".to_string()),
     ] {
         launcher.type_text(title);
         launcher.listed(title);

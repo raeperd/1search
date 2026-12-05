@@ -71,6 +71,21 @@ fn fs_lists_folders() {
 }
 
 #[test]
+fn fs_expands_the_home_folder() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "expand.lua",
+        r#"return { search = function(q)
+            local expand = luacast.fs.expand
+            return { { title = expand("~/a") .. " " .. expand("~") .. " " .. expand("/b/~/c") } }
+        end }"#,
+    );
+    launcher.type_text("x");
+    let home = std::env::var("HOME").unwrap();
+    launcher.listed(&format!("{home}/a {home} /b/~/c"));
+}
+
+#[test]
 fn fs_lists_the_entry_modified_last_first_when_asked() {
     let mut launcher = Launcher::start();
     let files = launcher.home.join("files");
@@ -263,6 +278,25 @@ fn open_opens_a_path() {
     launcher.listed("open x");
     launcher.send("enter");
     assert_eq!(launcher.opened(), ["/tmp/a b"]);
+}
+
+#[test]
+fn open_reveals_a_path_in_finder_or_opens_it_in_the_text_editor() {
+    let mut launcher = Launcher::start();
+    launcher.install(
+        "opens.lua",
+        r#"return { search = function(q) return { { title = "open " .. q, run = function()
+            luacast.open("/tmp/a b", "reveal")
+            luacast.open("/tmp/a b", "edit")
+            luacast.open("/tmp/a b", "print")
+        end } } end }"#,
+    );
+    launcher.type_text("x");
+    launcher.listed("open x");
+    launcher.send("enter");
+    assert_eq!(launcher.opened(), ["-R", "/tmp/a b"]);
+    assert_eq!(launcher.opened(), ["-t", "/tmp/a b"]);
+    launcher.wait_for("the unknown way refused", |s| s.status.contains(r#"open cannot "print""#));
 }
 
 #[test]

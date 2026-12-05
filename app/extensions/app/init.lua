@@ -4,17 +4,13 @@ local dir = luacast.dir
 -- Only opening the config file needs the file itself: where the app looks for it, as `config::path()` has it.
 local config_file = dir .. "/config.json"
 
--- `open` itself, for the flags `luacast.open` does not take: -t opens in the default text editor
--- and -R selects in a Finder window. A test names another program in LUACAST_OPEN.
-local open = os.getenv("LUACAST_OPEN") or "/usr/bin/open"
-
 local function open_config()
   local file = assert(io.open(config_file, "a"))
   if file:seek("end") == 0 then
     file:write("{}\n")
   end
   file:close()
-  luacast.exec(open, { "-t", config_file })
+  luacast.open(config_file, "edit")
 end
 
 -- `backup_dir` in the config, so a test can keep backups off the real Desktop.
@@ -37,7 +33,7 @@ local commands = {
     end
     local _, status, err = luacast.exec("/bin/sh", args)
     assert(status == 0, err)
-    luacast.exec(open, { "-R", out })
+    luacast.open(out, "reveal")
   end },
   { title = "Import Backup", run = function()
     local folder, newest = backup_dir(), nil

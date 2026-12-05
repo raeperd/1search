@@ -2,10 +2,10 @@
 local home = os.getenv("HOME")
 local home_pattern = "^" .. home:gsub("%p", "%%%0")
 
-local function find(text, limit, ctx)
+local function find(text, limit)
   local out, status = luacast.exec("mdfind", { "-name", text, "-onlyin", home })
   -- Text Spotlight cannot parse, such as `> echo hi`, fails with a message instead of paths.
-  if ctx.cancelled() or status ~= 0 then
+  if status ~= 0 then
     return {}
   end
   local found = {}
@@ -46,7 +46,7 @@ return {
   keyword = "file",
   search = function(q, ctx)
     if ctx.keyword then
-      return q == "" and {} or find(q, 20, ctx)
+      return q == "" and {} or find(q, 20)
     end
     -- In an ordinary search, files show only when the config turns them on, and then sit under
     -- named entries: a few, and only once the text says enough.
@@ -56,7 +56,7 @@ return {
     if luacast.config.files_in_launcher ~= true then
       return {}
     end
-    local rows = find(q, 5, ctx)
+    local rows = find(q, 5)
     for _, row in ipairs(rows) do
       row.score = 30
     end

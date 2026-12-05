@@ -83,7 +83,7 @@ impl Worker {
             .process_group(0)
             .spawn()
             .map_err(|e| format!("could not start lua: {e}"))?;
-        let (mut stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+        let (stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
         let (tx, lines) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -92,11 +92,11 @@ impl Worker {
                 }
             }
         });
+        let mut worker = Self { child, stdin, lines };
         let init = json!({ "name": name, "entry": entry, "dir": config::data_dir(), "config": *config::raw() });
-        write!(stdin, "{}\n{API_LUA}{init}\n", API_LUA.len())
-            .and_then(|()| stdin.flush())
+        write!(worker.stdin, "{}\n{API_LUA}{init}\n", API_LUA.len())
+            .and_then(|()| worker.stdin.flush())
             .map_err(|e| format!("could not initialize lua: {e}"))?;
-        let worker = Self { child, stdin, lines };
         let val = worker.recv(None, TIMEOUT).and_then(unpack).map_err(|e| e.unwrap_or_else(|| "cancelled".into()))?;
         let declared = serde_json::from_value(val).map_err(|e| format!("invalid extension declaration: {e}"))?;
         Ok((worker, declared))

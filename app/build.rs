@@ -8,7 +8,8 @@ fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     let lua = lua_src::Build::new().build(lua_src::Lua54);
     let bin = out.join("lua");
-    let status = Command::new("cc")
+    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
+    let status = Command::new(cc)
         .args(["-O2", "-Wall", "-Wextra"])
         .arg("-I")
         .arg(lua.include_dir())

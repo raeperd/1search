@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import icon from "../assets/icon.svg?url";
 import Crescent from "../components/Crescent.astro";
+import Keys from "../components/Keys.astro";
 import Launcher from "../components/Launcher.astro";
 import Pairs from "../components/Pairs.astro";
 import Section from "../components/Section.astro";
@@ -48,6 +49,7 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
       <a href="#top" class="mr-auto flex items-center gap-2 font-display text-lg font-semibold">
         <img src={icon} alt="" class="size-7 rounded-[0.4rem] ring-1 ring-rule" />luacast
       </a>
+      <a href="#keys" class="text-soft hover:text-ink max-sm:hidden">Keys</a>
       <a href="#features" class="text-soft hover:text-ink max-sm:hidden">Features</a>
       <a href="#extensions" class="text-soft hover:text-ink max-sm:hidden">Extensions</a>
       <a href="#left-out" class="text-soft hover:text-ink max-sm:hidden">Left out</a>
@@ -84,6 +86,8 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
         </div>
         <Launcher />
       </div>
+
+      <Keys />
 
       <Section id="features" title="It ships with the basics.">
         <Fragment slot="lead">
@@ -147,17 +151,6 @@ const code = "rounded-xl border border-rule !bg-ground p-4 text-sm/6";
           pairs={[
             ["config.json", "The hotkey, theme, window size, favourites and which extensions are off."],
             ["extensions/", "Your Lua extensions."],
-          ]}
-        />
-        <Pairs
-          title="Keys"
-          pairs={[
-            ["⌃⌥Space", "Opens the launcher. Set another shortcut in config.json."],
-            ["↑ ↓ or ⌃N ⌃P", "Move the selection."],
-            ["↵", "Does the selected row's action."],
-            ["⌘K", "Opens the row's action menu."],
-            ["⌘1 to ⌘9", "Pick a row from an empty search."],
-            ["⌘,", "Opens config.json in your editor."],
           ]}
         />
       </Section>
